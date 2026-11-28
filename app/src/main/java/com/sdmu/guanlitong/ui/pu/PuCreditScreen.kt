@@ -52,7 +52,7 @@ import kotlin.math.max
  * 不做合并、不四舍五入去掩盖差异——差异本身就是需要被用户看到的信息。
  */
 @Composable
-fun PuCreditScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PuCreditScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val store = rememberPuCredStore()
 
@@ -87,7 +87,7 @@ fun PuCreditScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         },
     ) { padding ->
         when {
-            !store.loggedIn -> PuLoginPrompt(onBack, Modifier.fillMaxSize().padding(padding))
+            !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize().padding(padding))
             authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize().padding(padding))
             loading && summary == null -> SdgyLoading("正在统计学时…", Modifier.fillMaxSize().padding(padding))
             error != null && summary == null -> PuErrorState(

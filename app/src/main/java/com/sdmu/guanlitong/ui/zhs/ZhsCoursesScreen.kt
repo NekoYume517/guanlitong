@@ -57,6 +57,7 @@ import com.sdmu.guanlitong.data.zhs.ZhsException
 import com.sdmu.guanlitong.data.zhs.ZhsHomework
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.zhsMessage
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.cx.CxColdStartLoading
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
@@ -278,31 +279,14 @@ private fun NotLoggedIn(
     onRelogin: () -> Unit,
     onOpenAccount: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            if (hasRememberedAccount) {
-                "知到需要重新登录，完成人机验证后会使用记住的账号自动登录"
-            } else {
-                "请先在「我的 → 知到」登录"
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(12.dp))
-        if (hasRememberedAccount) {
-            TextButton(onClick = onRelogin) { Text("重新登录") }
-            TextButton(onClick = onOpenAccount) { Text("切换账号") }
+    LoginRequired(
+        onLogin = onOpenAccount,
+        supportingText = if (hasRememberedAccount) {
+            "知到需要重新登录，完成人机验证后会使用记住的账号自动登录"
         } else {
-            TextButton(onClick = onOpenAccount) { Text("去登录") }
-        }
-    }
+            null
+        },
+    )
 }
 
 @Composable

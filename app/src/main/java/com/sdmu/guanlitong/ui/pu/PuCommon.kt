@@ -26,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,14 +47,12 @@ import com.sdmu.guanlitong.data.pu.PuActivity
 import com.sdmu.guanlitong.data.pu.PuCredStore
 import com.sdmu.guanlitong.data.pu.PuException
 import com.sdmu.guanlitong.data.pu.puMessage
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import java.util.Locale
-
-/** 未登录时各 PU 页面统一展示的引导文案。 */
-internal const val PU_LOGIN_HINT = "请先到「我的 → 第二课堂」登录"
 
 /** 服务端返回 body.code == 401 时统一提示。 */
 internal const val PU_AUTH_LOST = "登录已失效，请重新登录"
@@ -110,23 +107,13 @@ internal fun rememberPuCredStore(): PuCredStore {
     return remember(app) { PuCredStore(app) }
 }
 
-/** 未登录门：不发任何网络请求，只给一句引导和一个返回按钮（硬性要求 4）。 */
+/** 未登录门：不发网络请求，进入对应账号分区登录。 */
 @Composable
 internal fun PuLoginPrompt(
-    onBack: () -> Unit,
+    onLogin: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.padding(28.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                PU_LOGIN_HINT,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(14.dp))
-            OutlinedButton(onClick = onBack) { Text("返回") }
-        }
-    }
+    LoginRequired(onLogin = onLogin, modifier = modifier)
 }
 
 /** 错误态：文案来自 `puMessage()`，带重试。 */

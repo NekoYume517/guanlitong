@@ -94,6 +94,7 @@ fun AccountScreen(
     onSelectJwxtSource: ((JwxtSource) -> Unit)? = null,
     grabAccount: Account? = null,
     grabUrl: String = "",
+    onOpenSportsyunPassword: () -> Unit = {},
     onGrabLoginChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -240,6 +241,12 @@ fun AccountScreen(
                     service = service,
                     account = account,
                     store = store,
+                )
+
+                service.id == "sportsyun" -> SportsyunAccountSection(
+                    account = account,
+                    store = store,
+                    onChangePassword = onOpenSportsyunPassword,
                 )
 
                 service.loginMode == LoginMode.CREDENTIAL -> CredentialSection(

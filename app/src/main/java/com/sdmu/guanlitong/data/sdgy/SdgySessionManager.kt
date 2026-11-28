@@ -135,7 +135,7 @@ object SdgySessionManager {
                 store.markOk()
                 return SdgySessionCheck(SdgySessionState.Online)
             } catch (e: SdgyPasswordResetException) {
-                val message = "需要先在官方山管 App 重置密码；登录状态已保留"
+                val message = "账号需要更换密码，请到「我的 → 山管 App」登录并更换"
                 store.setError(message)
                 return SdgySessionCheck(SdgySessionState.WaitingRetry, message)
             } catch (e: SdgyException) {

@@ -82,6 +82,7 @@ import java.util.Locale
 fun PuActivityDetailScreen(
     activityId: Long,
     onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     onOpenSignCode: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -189,7 +190,7 @@ fun PuActivityDetailScreen(
         },
     ) { padding ->
         when {
-            !store.loggedIn -> PuLoginPrompt(onBack, Modifier.fillMaxSize().padding(padding))
+            !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize().padding(padding))
             authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize().padding(padding))
             loading -> SdgyLoading("正在打开活动…", Modifier.fillMaxSize().padding(padding))
             error != null && activity == null -> PuErrorState(

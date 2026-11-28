@@ -58,6 +58,8 @@ import com.sdmu.guanlitong.data.cx.pendingBrushableTasks
 import com.sdmu.guanlitong.service.CxTaskService
 import com.sdmu.guanlitong.service.CxTaskState
 import com.sdmu.guanlitong.service.CxTaskStatus
+import com.sdmu.guanlitong.ui.components.BrushBackgroundCard
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import com.sdmu.guanlitong.ui.sdgy.hasPermission
 import com.sdmu.guanlitong.ui.sdgy.rememberPermissionRequester
@@ -78,6 +80,7 @@ import kotlinx.coroutines.CancellationException
 fun CxCourseDetailScreen(
     course: CxCourse?,
     onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -163,6 +166,11 @@ fun CxCourseDetailScreen(
                     onRetry = { refreshKey++ },
                 )
 
+                snap == null && error?.contains("登录") == true -> LoginRequired(
+                    onLogin = onOpenAccount,
+                    supportingText = error,
+                )
+
                 snap == null -> SdgyMessage(
                     text = error.orEmpty(),
                     modifier = Modifier.fillMaxSize(),
@@ -225,6 +233,10 @@ private fun ChapterList(
                 onStartAll = onStartAll,
                 onCancel = onCancel,
             )
+        }
+
+        item(key = "background") {
+            BrushBackgroundCard()
         }
 
         error?.let { text ->

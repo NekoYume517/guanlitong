@@ -49,6 +49,7 @@ private val MINE_TABS = listOf(
 @Composable
 fun PuMineScreen(
     onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -118,7 +119,7 @@ fun PuMineScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when {
-                !store.loggedIn -> PuLoginPrompt(onBack, Modifier.fillMaxSize())
+                !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize())
                 authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize())
                 else -> {
                     TabRow(selectedTabIndex = tabIndex) {

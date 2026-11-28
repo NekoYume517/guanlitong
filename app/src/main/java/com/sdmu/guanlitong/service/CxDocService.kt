@@ -26,6 +26,7 @@ import com.sdmu.guanlitong.data.cx.CxDocItem
 import com.sdmu.guanlitong.data.cx.CxDocNoticeBuilder
 import com.sdmu.guanlitong.data.cx.CxDocParams
 import com.sdmu.guanlitong.data.cx.CxDocProgress
+import com.sdmu.guanlitong.data.cx.CxDocResume
 import com.sdmu.guanlitong.data.cx.CxDocTaskStatus
 import com.sdmu.guanlitong.data.cx.CxException
 import com.sdmu.guanlitong.data.cx.CxRemoteDocGateway
@@ -38,6 +39,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -59,11 +62,24 @@ class CxDocService : Service() {
     private var lastPostedText: String? = null
     private var lastPostedAtMillis = 0L
 
+    private lateinit var snapshots: TaskSnapshotStore
+    private lateinit var recovery: BrushRecoverySettings
+
+    private var activeArgs: Args? = null
+    private var docStartTs = 0L
+    private var docGeneration = 0
+
+    private val stallWatchdog = StallWatchdog()
+    private var watchdogJob: Job? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "service created")
+        snapshots = TaskSnapshotStore(this)
+        recovery = BrushRecoverySettings(this)
+        startStallWatchdog()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -88,32 +104,87 @@ class CxDocService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                CxDocTaskStatus.start(args.toCourse(), args.toItem(), args.speed, pageNum = 0)
-                startForegroundNotification("${args.docName} · 准备中")
-                job?.cancel()
-                job = scope.launch {
-                    // 每个 job 自己的锁：上一轮被 cancel 的收尾不会误放新任务的锁。
-                    val wakeLock = BrushWakeLock.create(this@CxDocService, WAKE_LOCK_TAG)
-                    if (wakeLock.acquire()) {
-                        Log.i(TAG, "wake lock acquired")
-                    } else {
-                        Log.w(TAG, "wake lock unavailable")
-                    }
-                    try {
-                        runDoc(args)
-                    } finally {
-                        wakeLock.release()
-                    }
-                }
+                startFresh(args)
+                return START_STICKY
             }
 
             else -> {
-                // 系统重启进程（intent=null）或未知动作：不续刷，直接退出。
+                // 系统重启进程（intent=null）：尝试按断点恢复；未知动作直接退出。
+                if (intent == null) return restoreFromSnapshot()
                 stopSelf()
                 return START_NOT_STICKY
             }
         }
-        return START_NOT_STICKY
+    }
+
+    private fun startFresh(args: Args) {
+        activeArgs = args
+        docStartTs = System.currentTimeMillis()
+        val generation = ++docGeneration
+        CxDocTaskStatus.start(args.toCourse(), args.toItem(), args.speed, pageNum = 0)
+        snapshots.write(snapshotOf(args, resume = null))
+        startForegroundNotification("${args.docName} · 准备中")
+        job?.cancel()
+        job = launchDoc(args, resume = null, generation = generation)
+    }
+
+    /** 恢复前重新取页面参数（enc/cpi）并保留原心跳序号，避免从头计一遍阅读时长。 */
+    private fun restoreFromSnapshot(): Int {
+        val snapshot = snapshots.read(SnapshotKind.CX_MATERIAL.value)
+        val args = snapshot?.let { argsOf(it) }
+        val decision = TaskSnapshotPolicy.decide(
+            snapshot = snapshot,
+            autoResumeEnabled = recovery.autoResumeEnabled,
+            now = System.currentTimeMillis(),
+        )
+        val reason = when {
+            snapshot == null -> null
+            decision != ResumeDecision.RESUME -> TaskSnapshotPolicy.reasonOf(decision)
+            args == null -> "断点缺少资料信息"
+            else -> null
+        }
+        if (snapshot != null && reason != null) {
+            snapshots.clear(SnapshotKind.CX_MATERIAL.value)
+            notifyDocNotResumed(snapshot, reason)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (snapshot == null || args == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        activeArgs = args
+        docStartTs = snapshot.startTs.takeIf { it > 0 } ?: System.currentTimeMillis()
+        val generation = ++docGeneration
+        val resume = CxDocResume(
+            startTs = docStartTs,
+            beat = snapshot.beat,
+            height = snapshot.height,
+        )
+        CxDocTaskStatus.start(args.toCourse(), args.toItem(), args.speed, pageNum = 0)
+        startForegroundNotification("${args.docName} · 恢复中")
+        job = launchDoc(args, resume = resume, generation = generation)
+        Log.i(TAG, "doc restored file=${args.docName} beat=${resume.beat} height=${resume.height}")
+        return START_STICKY
+    }
+
+    private fun launchDoc(args: Args, resume: CxDocResume?, generation: Int): Job = scope.launch {
+        // 每个 job 自己的锁：上一轮被 cancel 的收尾不会误放新任务的锁。
+        val wakeLock = BrushWakeLock.create(this@CxDocService, WAKE_LOCK_TAG)
+        if (wakeLock.acquire()) {
+            Log.i(TAG, "wake lock acquired")
+        } else {
+            Log.w(TAG, "wake lock unavailable")
+        }
+        try {
+            runDoc(args, resume)
+        } finally {
+            wakeLock.release()
+            if (generation == docGeneration && !CxDocTaskStatus.state.value.running) {
+                snapshots.clear(SnapshotKind.CX_MATERIAL.value)
+            }
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -129,7 +200,7 @@ class CxDocService : Service() {
         super.onDestroy()
     }
 
-    private suspend fun runDoc(args: Args) {
+    private suspend fun runDoc(args: Args, resume: CxDocResume?) {
         val repo = CxRepository(applicationContext)
         if (!repo.loggedIn) {
             CxDocTaskStatus.finish("未登录学习通", fatalError = "未登录学习通")
@@ -138,15 +209,30 @@ class CxDocService : Service() {
             return
         }
 
-        val course = args.toCourse()
+        val gateway = CxRemoteDocGateway(repo)
+        // 恢复时重取页面参数（enc/cpi 可能已随页面刷新变化），断点里不存这些临时值。
+        val course = if (resume != null) {
+            val params = gateway.params(args.courseId, args.clazzId, args.personId)
+            args.toCourse().copy(
+                cpi = params.cpi.ifBlank { args.cpi },
+                enc = params.enc.ifBlank { args.enc },
+            ).also { fresh -> CxDocTaskStatus.update { it.copy(course = fresh) } }
+        } else {
+            args.toCourse()
+        }
         val item = args.toItem()
-        Log.i(TAG, "start course=${args.courseName} file=${args.docName} speed=${args.speed}")
+        Log.i(
+            TAG,
+            "start course=${args.courseName} file=${args.docName} speed=${args.speed} " +
+                "restore=${resume != null}",
+        )
 
         try {
-            CxDocEngine(CxRemoteDocGateway(repo)).run(
+            CxDocEngine(gateway).run(
                 course = course,
                 item = item,
                 speed = args.speed,
+                resume = resume,
                 onProgress = { progress -> handleProgress(progress) },
             )
         } catch (e: CancellationException) {
@@ -173,7 +259,100 @@ class CxDocService : Service() {
                 message = "已上报 ${formatMinutes(progress.reportedSeconds)} 分钟",
             )
         }
+        persistProgressSnapshot(progress)
         notifyProgress()
+    }
+
+    /** 断点只记标识、倍速与心跳序号；enc/cpi 这类页面参数恢复时重取。 */
+    private fun snapshotOf(args: Args, resume: CxDocResume?): TaskSnapshot = TaskSnapshot(
+        kind = SnapshotKind.CX_MATERIAL.value,
+        savedAt = System.currentTimeMillis(),
+        courseId = args.courseId,
+        clazzId = args.clazzId,
+        personId = args.personId,
+        courseName = args.courseName,
+        itemId = args.dataId,
+        objectId = args.objectId,
+        itemName = args.docName,
+        itemType = args.type,
+        speed = args.speed,
+        beat = resume?.beat ?: 0,
+        height = resume?.height ?: 0,
+        startTs = resume?.startTs ?: docStartTs,
+    )
+
+    private fun persistProgressSnapshot(progress: CxDocProgress) {
+        val args = activeArgs ?: return
+        snapshots.saveThrottled(
+            snapshotOf(
+                args,
+                CxDocResume(startTs = docStartTs, beat = progress.beat, height = progress.height),
+            ),
+        )
+    }
+
+    private fun argsOf(snapshot: TaskSnapshot): Args? {
+        if (snapshot.courseId.isBlank() || snapshot.itemId.isBlank()) return null
+        return Args(
+            courseId = snapshot.courseId,
+            clazzId = snapshot.clazzId,
+            personId = snapshot.personId,
+            courseName = snapshot.courseName,
+            cpi = "",
+            enc = "",
+            dataId = snapshot.itemId,
+            objectId = snapshot.objectId,
+            type = snapshot.itemType.ifBlank { "doc" },
+            docName = snapshot.itemName,
+            speed = snapshot.speed,
+        )
+    }
+
+    private fun notifyDocNotResumed(snapshot: TaskSnapshot, reason: String) {
+        Log.i(TAG, "doc snapshot dropped: $reason")
+        createChannel()
+        val title = snapshot.itemName.ifBlank { "资料刷时长" }
+        getSystemService(NotificationManager::class.java)?.notify(
+            RESTORE_NOTIFICATION_ID,
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle("上次资料任务未完成")
+                .setContentText("$title：$reason，没有自动恢复")
+                .setStyle(NotificationCompat.BigTextStyle().bigText("$title：$reason，没有自动恢复"))
+                .setAutoCancel(true)
+                .setContentIntent(openAppIntent())
+                .build(),
+        )
+    }
+
+    /** 看门狗：心跳长时间不前进时发一次提示；有新进度后重新布防。 */
+    private fun startStallWatchdog() {
+        if (watchdogJob?.isActive == true) return
+        watchdogJob = scope.launch {
+            while (isActive) {
+                delay(WATCHDOG_INTERVAL_MS)
+                val state = CxDocTaskStatus.state.value
+                val running = state.running && job?.isActive == true
+                if (stallWatchdog.check(System.currentTimeMillis(), state.updatedAt, running)) {
+                    postStallNotice(state.fileName)
+                }
+            }
+        }
+    }
+
+    private fun postStallNotice(fileName: String) {
+        Log.w(TAG, "watchdog: doc stalled, file=$fileName")
+        createChannel()
+        getSystemService(NotificationManager::class.java)?.notify(
+            STALL_NOTIFICATION_ID,
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle("${fileName.ifBlank { "资料刷时长" }} 好像停住了")
+                .setContentText("超过 10 分钟没有心跳更新，点开看看或重新开始")
+                .setAutoCancel(true)
+                .setContentIntent(openAppIntent())
+                .build(),
+        )
     }
 
     private fun startForegroundNotification(text: String) {
@@ -351,6 +530,9 @@ class CxDocService : Service() {
     companion object {
         private const val TAG = "CxDocService"
         private const val WAKE_LOCK_TAG = "guanlitong:cx-material"
+        private const val WATCHDOG_INTERVAL_MS = 60_000L
+        private const val STALL_NOTIFICATION_ID = 2403
+        private const val RESTORE_NOTIFICATION_ID = 2404
         private const val CHANNEL_ID = CxDocNoticeBuilder.PROGRESS_CHANNEL_ID
         private const val NOTIFICATION_ID = 2305
         private const val FINAL_NOTIFICATION_ID = 2306

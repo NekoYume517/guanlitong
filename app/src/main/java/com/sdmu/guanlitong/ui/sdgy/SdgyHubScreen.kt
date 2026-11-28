@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ElectricalServices
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Login
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
@@ -93,6 +92,7 @@ import com.sdmu.guanlitong.data.sdgy.SdgyAppEntry
 import com.sdmu.guanlitong.data.sdgy.SdgyAppGroup
 import com.sdmu.guanlitong.data.sdgy.SdgyAppsStore
 import com.sdmu.guanlitong.ui.components.FlowChipRow
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
 import java.net.HttpURLConnection
 import java.net.URL
@@ -365,6 +365,10 @@ private fun AccountCard(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
+        if (!loggedIn) {
+            LoginRequired(onLogin = onOpenAccount, modifier = Modifier.fillMaxWidth())
+            return@Card
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -402,12 +406,6 @@ private fun AccountCard(
             }
             if (loggedIn) {
                 TextButton(onClick = onOpenAccount) { Text("账号") }
-            } else {
-                FilledTonalButton(onClick = onOpenAccount) {
-                    Icon(Icons.Outlined.Login, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("去登录")
-                }
             }
         }
     }

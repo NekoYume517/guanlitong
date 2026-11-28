@@ -1,0 +1,21 @@
+{
+  "base_url": "http://sdgl.sportsyun.cn/",
+  "authentication": {
+    "method": "form",
+    "session_cookie": "JSESSIONID",
+    "login_path": "servlet/adminservlet"
+  },
+  "readonly_endpoints": [
+    "student/queryHealthInfo.jsp",
+    "student/Historyhealth.jsp",
+    "sportPrescriptionServlet",
+    "SportWeb/essential_info/health_standard/exerPFB.jsp"
+  ],
+  "password_change_entry": "student/modifyPassword.jsp",
+  "notes": [
+    "学生初始密码与学号相同。",
+    "修改密码只有入口证据，没有表单字段、提交地址或成功响应证据。",
+    "历年明细需要登录后服务端生成的不透明参数，不自行构造，未标记为已验证接口。",
+    "此文件只保存匿名接口发现结果，不保存个人成绩、Cookie 或凭据。"
+  ]
+}

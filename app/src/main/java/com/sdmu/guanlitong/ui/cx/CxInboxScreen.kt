@@ -59,6 +59,7 @@ import com.sdmu.guanlitong.data.cx.restrictionBannerText
 import com.sdmu.guanlitong.data.cx.signAccountKey
 import com.sdmu.guanlitong.data.cx.successfulCheckinIds
 import com.sdmu.guanlitong.service.CxNotifySchedule
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -79,6 +80,7 @@ private const val TAG = "CxInboxScreen"
 @Composable
 fun CxInboxScreen(
     onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     onOpenWork: (actionUrl: String, title: String) -> Unit,
     onOpenGesture: (
         activeId: String,
@@ -251,10 +253,7 @@ fun CxInboxScreen(
             val list = notices
             val signs = openSigns.orEmpty()
             when {
-                !loggedIn -> SdgyMessage(
-                    text = "请先在「我的 → 学习通」登录",
-                    modifier = Modifier.fillMaxSize(),
-                )
+                !loggedIn -> LoginRequired(onLogin = onOpenAccount)
 
                 list == null && signs.isEmpty() && signScanError == null &&
                     signRestriction == null -> CxColdStartLoading(

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.data.sdgy.SdgyPayApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -241,17 +242,19 @@ fun SdgyPayScreen(
                 ui.error != null && ui.qr.isBlank() -> Box(
                     Modifier.fillMaxWidth().height(360.dp), Alignment.Center,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            ui.error!!,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        TextButton(onClick = {
-                            if (studentId.isBlank()) onOpenAccount() else reload++
-                        }) { Text(if (studentId.isBlank()) "去登录山管 App" else "重试") }
+                    if (studentId.isBlank()) {
+                        LoginRequired(onLogin = onOpenAccount)
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                ui.error!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            TextButton(onClick = { reload++ }) { Text("重试") }
+                        }
                     }
                 }
                 else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {

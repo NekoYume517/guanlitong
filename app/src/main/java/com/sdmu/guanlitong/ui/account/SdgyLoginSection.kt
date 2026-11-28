@@ -1,8 +1,5 @@
 package com.sdmu.guanlitong.ui.account
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -84,7 +81,8 @@ internal fun SdgyLoginSection(
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
-    var resetUrl by remember { mutableStateOf<String?>(null) }
+    var resetPassword by remember { mutableStateOf<SdgyPasswordResetException?>(null) }
+    var resetOldPassword by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf(sessionStore.lastError()) }
     var sessionReady by remember { mutableStateOf(sessionStore.load()?.hasSession == true) }
@@ -239,7 +237,7 @@ internal fun SdgyLoginSection(
                 } else {
                     loading = true
                     message = null
-                    resetUrl = null
+                    resetPassword = null
                     scope.launch {
                         val deviceId = sessionStore.deviceId()
                         try {
@@ -259,8 +257,9 @@ internal fun SdgyLoginSection(
                             message = if (saved) "登录成功" else "已登录，但没能保存，重启 App 后要重新登录"
                             messageIsError = !saved
                         } catch (e: SdgyPasswordResetException) {
-                            resetUrl = e.resetUrl
-                            message = "需要先在官方山管 App 重置密码"
+                            resetOldPassword = password
+                            resetPassword = e
+                            message = "请先更换密码"
                             messageIsError = true
                         } catch (e: SdgyException) {
                             message = e.sdgyMessage()
@@ -313,33 +312,31 @@ internal fun SdgyLoginSection(
         )
     }
 
-    resetUrl?.let { url ->
-        AlertDialog(
-            onDismissRequest = { resetUrl = null },
-            title = { Text("请先重置密码") },
-            text = {
-                Text(
-                    "该账号还没有在官方山管 App 里重置密码，暂时拿不到登录状态。\n\n" +
-                        "请先在官方「山管」App 完成密码重置，再回到这里登录。",
-                )
-            },
-            confirmButton = {
-                if (url.isNotBlank()) {
-                    TextButton(
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
-                                as ClipboardManager
-                            clipboard.setPrimaryClip(
-                                ClipData.newPlainText("山管密码重置链接", url),
-                            )
-                            resetUrl = null
-                            toast("重置链接已复制")
-                        },
-                    ) { Text("复制重置链接") }
+    resetPassword?.let { required ->
+        val submittedOldPassword = resetOldPassword
+        SdgyPasswordResetDialog(
+            oldPassword = submittedOldPassword,
+            onSubmit = { oldPassword, newPassword, confirmation ->
+                val client = SdgyClient(sessionStore.deviceId(), required.session)
+                withContext(Dispatchers.IO) {
+                    client.changePassword(oldPassword, newPassword, confirmation)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { resetUrl = null }) { Text("关闭") }
+            onDismiss = {
+                resetPassword = null
+                resetOldPassword = ""
+            },
+            onChanged = {
+                // 禁止旧密码再进入后台自动重登；保留账号名供用户填写新密码。
+                sessionStore.clear()
+                store.signOut("sdgy", clearPassword = true)
+                password = ""
+                resetOldPassword = ""
+                rememberPassword = false
+                statusError = null
+                sessionReady = false
+                resetPassword = null
+                toast("密码已更换，请用新密码登录")
             },
         )
     }

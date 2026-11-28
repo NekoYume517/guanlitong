@@ -93,6 +93,7 @@ import com.sdmu.guanlitong.data.sdgy.SdgyClassmate
 import com.sdmu.guanlitong.data.sdgy.SdgyCourseSupplement
 import com.sdmu.guanlitong.data.sdgy.SdgyRepository
 import com.sdmu.guanlitong.data.sdgy.SdgyTimetableSource
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.format.formatMonthDayTime
 import com.sdmu.guanlitong.ui.format.semesterText
 import java.time.LocalDate
@@ -382,58 +383,44 @@ private fun FailedView(
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+        if (sessionExpired) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                LoginRequired(
+                    onLogin = onNativeLogin,
+                    supportingText = if (message.contains("已失效")) "登录已失效，请重新登录" else null,
+                )
+                TextButton(onClick = onOpenWeb) { Text("网页登录") }
+            }
+        } else {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
             ) {
-                Icon(
-                    imageVector = if (sessionExpired) Icons.Outlined.CalendarMonth else Icons.Outlined.CloudOff,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(40.dp),
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = if (sessionExpired) "需要登录$loginTitle" else "课表没加载出来",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(20.dp))
-                if (sessionExpired) {
-                    Button(
-                        onClick = onNativeLogin,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(
-                            Icons.Outlined.CalendarMonth,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (loginTitle == "抢课助手") "登录抢课助手" else "登录教务系统")
-                    }
-                    TextButton(onClick = onOpenWeb, modifier = Modifier.fillMaxWidth()) {
-                        Icon(
-                            Icons.AutoMirrored.Outlined.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("网页登录")
-                    }
-                } else {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "课表没加载出来",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(20.dp))
                     Button(
                         onClick = onRetry,
                         modifier = Modifier.fillMaxWidth(),

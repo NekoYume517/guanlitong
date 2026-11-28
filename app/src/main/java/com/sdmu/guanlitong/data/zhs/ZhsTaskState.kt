@@ -78,7 +78,7 @@ data class ZhsTaskState(
      * 才发终态通知并停掉自己，避免启动瞬间把「未开始」误判成「已结束」。
      */
     val hasResult: Boolean
-        get() = mode != ZhsTaskMode.NONE && !running
+        get() = !running && (mode != ZhsTaskMode.NONE || summary != null || error != null)
 }
 
 /** 前台服务读到某个状态时该做什么。 */

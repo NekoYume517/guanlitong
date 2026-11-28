@@ -6,6 +6,11 @@ import com.sdmu.guanlitong.service.BrushTaskRegistry
 import com.sdmu.guanlitong.service.BrushTaskRoutes
 import com.sdmu.guanlitong.service.BrushTaskSnapshot
 import com.sdmu.guanlitong.service.BrushTaskSource
+import com.sdmu.guanlitong.service.ResumeDecision
+import com.sdmu.guanlitong.service.SnapshotKind
+import com.sdmu.guanlitong.service.TaskSnapshot
+import com.sdmu.guanlitong.service.TaskSnapshotPolicy
+import com.sdmu.guanlitong.service.TaskSnapshotStore
 import com.sdmu.guanlitong.service.ZhsTaskService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
@@ -44,17 +50,54 @@ object ZhsTaskController {
 
     val speedChoice: ZhsSpeedChoice get() = speed.choice
 
+    private var snapshots: TaskSnapshotStore? = null
+    private var lastCourse: ZhsCourse? = null
+
     /** 注册到共享任务表：浮球据此显示知到任务；结束时移除，终态通知不受影响。 */
     init {
         scope.launch {
             machine.state.collect { st ->
                 when {
                     st.mode == ZhsTaskMode.NONE -> Unit
-                    st.running -> BrushTaskRegistry.register(snapshot(st))
-                    else -> BrushTaskRegistry.unregister(TASK_ID)
+                    st.running -> {
+                        BrushTaskRegistry.register(snapshot(st))
+                        persistSnapshot(st)
+                    }
+                    else -> {
+                        BrushTaskRegistry.unregister(TASK_ID)
+                        persistTerminal(st)
+                    }
                 }
             }
         }
+    }
+
+    /** 断点：只存课程 id、目标/已新增与当前项；不存账号、Cookie 或会话。 */
+    private fun persistSnapshot(st: ZhsTaskState, force: Boolean = false) {
+        val store = snapshots ?: return
+        val course = lastCourse ?: return
+        val snapshot = TaskSnapshot(
+                kind = SnapshotKind.ZHS_STUDY.value,
+                savedAt = System.currentTimeMillis(),
+                courseId = course.courseId.toString(),
+                courseName = st.courseName,
+                itemName = st.currentName,
+                itemType = st.mode.name,
+                speed = st.speed.rate,
+                targetSec = st.target,
+                gainedSec = st.gained,
+                currentIndex = st.lessonsDone,
+                total = st.totalLessons,
+                currentName = st.currentName,
+                message = st.summary.orEmpty(),
+            )
+        if (force) store.write(snapshot) else store.saveThrottled(snapshot)
+    }
+
+    /** 终态清理；还没开始过（NONE 且无错误）不算终态，不能误删别的新断点。 */
+    private fun persistTerminal(st: ZhsTaskState) {
+        if (!st.hasResult) return
+        snapshots?.clear(SnapshotKind.ZHS_STUDY.value)
     }
 
     private fun snapshot(st: ZhsTaskState): BrushTaskSnapshot = BrushTaskSnapshot(
@@ -81,6 +124,7 @@ object ZhsTaskController {
         choice: ZhsSpeedChoice = speed.choice,
     ) {
         if (state.value.running) return
+        lastCourse = course
         // 先同步写状态、再起协程与服务：服务 observe 的首帧就能看到 running=true，
         // 不会把「还没开始」误判成「已结束」而摘掉通知、停掉服务。
         machine.beginBatch(course.courseId, course.name, minutes * 60, choice)
@@ -105,6 +149,7 @@ object ZhsTaskController {
         choice: ZhsSpeedChoice = speed.choice,
     ) {
         if (state.value.running) return
+        lastCourse = course
         machine.beginItem(course.courseId, course.name, item, choice)
         start(context, choice) { repo ->
             val outcome = repo.brushItem(
@@ -131,6 +176,76 @@ object ZhsTaskController {
         machine.chooseSpeed(choice)
     }
 
+    /**
+     * 进程重启后恢复未完成的批量刷课：先重查课程与章节（远端进度），
+     * 再按「目标 - 已新增」续刷，避免重复计时。失败写终态并回调原因。
+     */
+    fun resume(context: Context, onDrop: (String) -> Unit) {
+        if (state.value.running || job?.isActive == true) return
+        val appContext = context.applicationContext
+        val store = snapshots ?: TaskSnapshotStore(appContext).also { snapshots = it }
+        val snapshot = store.read(SnapshotKind.ZHS_STUDY.value)
+        if (snapshot == null) {
+            onDrop(TaskSnapshotPolicy.reasonOf(ResumeDecision.NONE))
+            return
+        }
+        if (snapshot.itemType == ZhsTaskMode.ITEM.name) {
+            store.clear(SnapshotKind.ZHS_STUDY.value)
+            onDrop("单节任务不自动恢复")
+            return
+        }
+        val target = if (snapshot.targetSec > 0) snapshot.remainingTargetSec else 0
+        if (snapshot.targetSec > 0 && target <= 0) {
+            store.clear(SnapshotKind.ZHS_STUDY.value)
+            onDrop("目标任务已经完成")
+            return
+        }
+        job = scope.launch {
+            try {
+                val repo = repository ?: ZhsRepository(appContext).also { repository = it }
+                val courses = repo.courses()
+                val course = (courses.shared + courses.flipped)
+                    .firstOrNull { it.courseId.toString() == snapshot.courseId }
+                    ?: throw ZhsException("课程已不在列表里", ZhsErrorKind.PARSE)
+                // 重查远端章节与观看进度：引擎按每节 studyTime 跳过已看完的条目。
+                val detail = repo.courseDetail(course)
+                if (detail.chapters.isEmpty()) {
+                    throw ZhsException("没有可恢复的章节", ZhsErrorKind.PARSE)
+                }
+                val choice = if (snapshot.speed <= 1.0) {
+                    ZhsSpeedChoice.DEFAULT
+                } else {
+                    ZhsSpeedChoice.custom(snapshot.speed)
+                }
+                withContext(Dispatchers.Main.immediate) {
+                    lastCourse = course
+                    stopRequested = false
+                    speed.choice = choice
+                    machine.beginBatch(course.courseId, course.name, target, choice)
+                }
+                val outcome = repo.brush(
+                    course = course,
+                    chapters = detail.chapters,
+                    speed = speed,
+                    targetSec = target,
+                    onProgress = machine::onProgress,
+                    onLog = machine::onLog,
+                    shouldStop = { stopRequested },
+                )
+                machine.finish(outcome)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w(TAG, "resume failed kind=${(e as? ZhsException)?.kind}")
+                machine.fail(
+                    e.zhsMessage(),
+                    expired = (e as? ZhsException)?.kind == ZhsErrorKind.EXPIRED,
+                )
+                onDrop(e.zhsMessage())
+            }
+        }
+    }
+
     private fun start(
         context: Context,
         choice: ZhsSpeedChoice,
@@ -139,6 +254,9 @@ object ZhsTaskController {
         stopRequested = false
         speed.choice = choice
         val appContext = context.applicationContext
+        snapshots = snapshots ?: TaskSnapshotStore(appContext)
+        // 状态在调用方已同步写入，这里立刻落一份参数断点，避免刚启动就被杀后无法恢复。
+        persistSnapshot(state.value, force = true)
         val generationAtStart = ZhsAuthCenter.generation.value
         job = scope.launch {
             try {
