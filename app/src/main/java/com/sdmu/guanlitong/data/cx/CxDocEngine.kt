@@ -48,6 +48,13 @@ internal object CxDocHeight {
  * 心跳连续失败（非 200）3 次才中止；302/401 交回登录失效，202/403 交回风控，
  * 与其它学习通接口一致，不上报任何正文或签名。
  */
+/** 资料任务的断点：心跳序号、已上报高度与原始起始时间，恢复时接着往后编号。 */
+data class CxDocResume(
+    val startTs: Long,
+    val beat: Int,
+    val height: Int,
+)
+
 class CxDocEngine(
     private val gateway: CxDocGateway,
     private val pause: suspend (Long) -> Unit = { delay(it) },
@@ -59,6 +66,7 @@ class CxDocEngine(
         course: CxDocCourse,
         item: CxDocItem,
         speed: Double,
+        resume: CxDocResume? = null,
         onProgress: (CxDocProgress) -> Unit = {},
     ) {
         if (item.isFolder) throw CxException("文件夹不能刷时长", 400)
@@ -86,9 +94,9 @@ class CxDocEngine(
         runCatching { gateway.updateReadCount(course, item.id) }
             .onFailure { Log.w(TAG, "update-read-count 失败：${it.javaClass.simpleName}") }
 
-        val startTs = nowMs()
-        var lastBeat = 0
-        var lastHeight = 0
+        val startTs = resume?.startTs?.takeIf { it > 0 } ?: nowMs()
+        var lastBeat = resume?.beat?.coerceAtLeast(0) ?: 0
+        var lastHeight = resume?.height?.coerceAtLeast(0) ?: 0
 
         fun beatOf(state: Int, height: Int, beatIndex: Int) = CxDocBeat(
             courseId = course.courseId,
@@ -104,9 +112,14 @@ class CxDocEngine(
         )
 
         try {
-            // 起始心跳：s=1、h=0，时间戳就是开始时间。
-            checkBeat(gateway.beat(course, beatOf(1, 0, 0)))
-            var beatIndex = 0
+            // 起始心跳：s=1、h=0，时间戳就是开始时间。恢复时不重发，
+            // 直接从断点的序号继续，服务端看到的阅读时间戳保持连续。
+            if (lastBeat <= 0) {
+                checkBeat(gateway.beat(course, beatOf(1, 0, 0)))
+                lastBeat = 0
+                lastHeight = 0
+            }
+            var beatIndex = lastBeat
             var failures = 0
             while (true) {
                 beatIndex++

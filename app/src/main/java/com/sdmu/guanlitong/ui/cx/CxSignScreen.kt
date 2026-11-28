@@ -65,6 +65,7 @@ import com.sdmu.guanlitong.data.cx.cxSignActionLabel
 import com.sdmu.guanlitong.data.cx.cxSignPageState
 import com.sdmu.guanlitong.data.cx.signAccountKey
 import com.sdmu.guanlitong.data.cx.successfulCheckinIds
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -88,6 +89,7 @@ private const val TAG = "CxSignScreen"
 @Composable
 fun CxSignScreen(
     onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCourse: (CxCourse) -> Unit,
     onOpenWork: (actionUrl: String, title: String) -> Unit,
@@ -297,11 +299,9 @@ fun CxSignScreen(
         },
     ) { padding ->
         if (state.showLoginRequired) {
-            SdgyMessage(
-                text = "请先在「我的 → 学习通」登录",
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = padding.calculateTopPadding()),
+            LoginRequired(
+                onLogin = onOpenAccount,
+                modifier = Modifier.padding(top = padding.calculateTopPadding()),
             )
             return@Scaffold
         }

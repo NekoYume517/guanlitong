@@ -31,7 +31,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -56,11 +58,19 @@ class ZhsTaskService : Service() {
     private var wakeLock: BrushWakeLock? = null
     private var lastPhase: ZhsServicePhase? = null
 
+    private lateinit var snapshots: TaskSnapshotStore
+    private lateinit var recovery: BrushRecoverySettings
+    private val stallWatchdog = StallWatchdog()
+    private var watchdogJob: Job? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "service created")
+        snapshots = TaskSnapshotStore(this)
+        recovery = BrushRecoverySettings(this)
+        startStallWatchdog()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -71,12 +81,106 @@ class ZhsTaskService : Service() {
                 START_NOT_STICKY
             }
 
-            else -> {
+            ACTION_START -> {
                 startForegroundNotification()
                 observe()
+                START_STICKY
+            }
+
+            else -> {
+                if (intent == null) return restoreFromSnapshot()
                 START_NOT_STICKY
             }
         }
+    }
+
+    /**
+     * 进程被杀后由系统拉回（intent=null）：开关打开且断点未过期才恢复；
+     * 否则清掉断点并说明原因。恢复本身由控制器重查课程/章节后发起。
+     */
+    private fun restoreFromSnapshot(): Int {
+        val snapshot = snapshots.read(SnapshotKind.ZHS_STUDY.value)
+        val decision = TaskSnapshotPolicy.decide(
+            snapshot = snapshot,
+            autoResumeEnabled = recovery.autoResumeEnabled,
+            now = System.currentTimeMillis(),
+        )
+        val reason = when {
+            snapshot == null -> null
+            decision != ResumeDecision.RESUME -> TaskSnapshotPolicy.reasonOf(decision)
+            else -> null
+        }
+        if (snapshot != null && reason != null) {
+            snapshots.clear(SnapshotKind.ZHS_STUDY.value)
+            notifyNotResumed(snapshot, reason)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (snapshot == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        Log.i(TAG, "restoring task course=${snapshot.courseName}")
+        startForegroundNotification()
+        observe()
+        ZhsTaskController.resume(this) { dropReason ->
+            snapshots.clear(SnapshotKind.ZHS_STUDY.value)
+            // 已经写入终态时由 observe 的收尾通知说明原因，避免两条重复提醒。
+            if (!ZhsTaskController.state.value.hasResult) {
+                notifyNotResumed(snapshot, dropReason)
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun notifyNotResumed(snapshot: TaskSnapshot, reason: String) {
+        Log.i(TAG, "zhs snapshot dropped: $reason")
+        ensureChannel()
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.notify(
+            RESTORE_NOTIFICATION_ID,
+            NotificationCompat.Builder(this, PROGRESS_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle("上次知到刷课未完成")
+                .setContentText(
+                    "${snapshot.courseName.ifBlank { "知到刷课" }}：$reason，没有自动恢复",
+                )
+                .setAutoCancel(true)
+                .setContentIntent(openAppIntent())
+                .build(),
+        )
+    }
+
+    /** 看门狗：状态长时间不前进时发一次提示，有新进度后重新布防。 */
+    private fun startStallWatchdog() {
+        if (watchdogJob?.isActive == true) return
+        watchdogJob = scope.launch {
+            while (isActive) {
+                delay(WATCHDOG_INTERVAL_MS)
+                val state = ZhsTaskController.state.value
+                val running = state.running && observer != null
+                if (stallWatchdog.check(System.currentTimeMillis(), state.updatedAt, running)) {
+                    postStallNotice(state)
+                }
+            }
+        }
+    }
+
+    private fun postStallNotice(state: ZhsTaskState) {
+        Log.w(TAG, "watchdog: zhs stalled, updatedAt=${state.updatedAt}")
+        ensureChannel()
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.notify(
+            STALL_NOTIFICATION_ID,
+            NotificationCompat.Builder(this, PROGRESS_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle("${state.courseName.ifBlank { "知到刷课" }} 好像停住了")
+                .setContentText("超过 10 分钟没有进度更新，点开看看或重新开始")
+                .setAutoCancel(true)
+                .setContentIntent(openAppIntent())
+                .build(),
+        )
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -105,6 +209,7 @@ class ZhsTaskService : Service() {
 
                     ZhsServicePhase.FINISHED -> {
                         notifyFinal(state)
+                        snapshots.clear(SnapshotKind.ZHS_STUDY.value)
                         finishForeground()
                     }
 
@@ -303,6 +408,9 @@ class ZhsTaskService : Service() {
     companion object {
         private const val TAG = "ZhsTaskService"
         private const val WAKE_LOCK_TAG = "guanlitong:zhs-study"
+        private const val WATCHDOG_INTERVAL_MS = 60_000L
+        private const val STALL_NOTIFICATION_ID = 2405
+        private const val RESTORE_NOTIFICATION_ID = 2406
         private const val PROGRESS_CHANNEL_ID = "zhs_task"
         private const val NOTIFICATION_ID = 2003
         private const val FINAL_NOTIFICATION_ID = 2301

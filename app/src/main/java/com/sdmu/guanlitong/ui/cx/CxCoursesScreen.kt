@@ -47,6 +47,7 @@ import com.sdmu.guanlitong.data.cx.CxRepository
 import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.service.CxNotifySchedule
 import com.sdmu.guanlitong.service.CxSignRecovery
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
@@ -64,6 +65,7 @@ private const val IMAGE_REFERER = "https://mooc1.chaoxing.com/"
 @Composable
 fun CxCoursesScreen(
     onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     onOpenCourse: (CxCourse) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -75,7 +77,7 @@ fun CxCoursesScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableStateOf(0) }
 
-    // 会话状态不是 Snapshot 状态；这个页面不提供登录/退出，进入后读一次即可。
+    // 会话状态不是 Snapshot 状态；页面登录状态由当前账号仓库提供。
     val loggedIn = repo.loggedIn
 
     // 自动签到开关还开着、进程被杀过的话，进学习通页面时把前台服务拉回来。
@@ -130,10 +132,7 @@ fun CxCoursesScreen(
                 .padding(top = padding.calculateTopPadding()),
         ) {
             when {
-                !loggedIn -> SdgyMessage(
-                    text = "请先在「我的 → 学习通」登录",
-                    modifier = Modifier.fillMaxSize(),
-                )
+                !loggedIn -> LoginRequired(onLogin = onOpenAccount)
 
                 loading && courses == null -> CxColdStartLoading(
                     text = "正在读取课程列表",

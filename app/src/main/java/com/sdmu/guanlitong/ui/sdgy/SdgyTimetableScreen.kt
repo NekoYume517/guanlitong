@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.data.sdgy.SdgyRepository
 import org.json.JSONArray
 import org.json.JSONObject
@@ -224,6 +225,7 @@ fun SdgyTimetableScreen(
 
             when {
                 loading && courses.isEmpty() -> SdgyLoading("正在加载课表…")
+                courses.isEmpty() && error?.contains("登录") == true -> LoginRequired(onLogin = onOpenAccount)
                 courses.isEmpty() -> Column(
                     Modifier.fillMaxSize().padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -235,10 +237,6 @@ fun SdgyTimetableScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-                    if (error?.contains("登录") == true) {
-                        Spacer(Modifier.height(12.dp))
-                        TextButton(onClick = onOpenAccount) { Text("去登录山管 App") }
-                    }
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = { tick++ }) { Text("重试") }
                 }

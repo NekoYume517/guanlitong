@@ -11,6 +11,9 @@ import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ElectricalServices
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.LockReset
+import androidx.compose.material.icons.outlined.MedicalServices
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HowToReg
@@ -37,6 +40,9 @@ enum class CxPage { Courses, CourseDetail, Materials, Sign, SignSettings, Inbox 
 
 /** 知到（智慧树）内置的原生页面。 */
 enum class ZhsPage { Courses }
+
+/** 体质测试的五个入口共用一套认证会话。 */
+enum class SportsyunPage { Current, History, Prescription, Standards, Password }
 
 /** 山管官方网页功能，使用与服务端功能表一致的免登路由。 */
 data class SdgyWebAction(
@@ -69,6 +75,9 @@ sealed interface FeatureAction {
 
     /** 知到（智慧树）内置原生页面。 */
     data class Zhs(val page: ZhsPage) : FeatureAction
+
+    /** 体质测试成绩、报告、标准与修改密码。 */
+    data class Sportsyun(val page: SportsyunPage) : FeatureAction
 
     /** 打开某个服务的网页；[url] 为空时用服务配置的地址。 */
     data class Web(val serviceId: String, val url: String? = null) : FeatureAction
@@ -111,6 +120,7 @@ val ServiceFeature.targetServiceId: String
         is FeatureAction.Pu -> serviceId
         is FeatureAction.Cx -> serviceId
         is FeatureAction.Zhs -> serviceId
+        is FeatureAction.Sportsyun -> serviceId
         FeatureAction.Srun -> "srun"
         is FeatureAction.SdgyApp -> serviceId
         FeatureAction.Timetable -> serviceId
@@ -294,6 +304,46 @@ ServiceFeature(
             subtitle = "共享课 · 翻转课",
             icon = Icons.Outlined.CastForEducation,
             action = FeatureAction.Zhs(ZhsPage.Courses),
+        ),
+        ServiceFeature(
+            id = "sportsyun.current",
+            serviceId = "sportsyun",
+            title = "当前体测",
+            subtitle = "项目成绩 · 总分与结论",
+            icon = Icons.Outlined.FitnessCenter,
+            action = FeatureAction.Sportsyun(SportsyunPage.Current),
+        ),
+        ServiceFeature(
+            id = "sportsyun.history",
+            serviceId = "sportsyun",
+            title = "历年体测",
+            subtitle = "学年成绩与等级",
+            icon = Icons.Outlined.History,
+            action = FeatureAction.Sportsyun(SportsyunPage.History),
+        ),
+        ServiceFeature(
+            id = "sportsyun.prescription",
+            serviceId = "sportsyun",
+            title = "运动处方",
+            subtitle = "健康诊断与锻炼建议",
+            icon = Icons.Outlined.MedicalServices,
+            action = FeatureAction.Sportsyun(SportsyunPage.Prescription),
+        ),
+        ServiceFeature(
+            id = "sportsyun.standards",
+            serviceId = "sportsyun",
+            title = "评分标准",
+            subtitle = "男女生 · BMI · 加分",
+            icon = Icons.Outlined.Assessment,
+            action = FeatureAction.Sportsyun(SportsyunPage.Standards),
+        ),
+        ServiceFeature(
+            id = "sportsyun.password",
+            serviceId = "sportsyun",
+            title = "修改密码",
+            subtitle = "修改体测账号密码",
+            icon = Icons.Outlined.LockReset,
+            action = FeatureAction.Sportsyun(SportsyunPage.Password),
         ),
         ServiceFeature(
             id = "srun.login",

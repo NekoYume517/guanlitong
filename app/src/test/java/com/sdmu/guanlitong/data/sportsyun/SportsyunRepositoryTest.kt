@@ -1,0 +1,190 @@
+package com.sdmu.guanlitong.data.sportsyun
+
+import com.sdmu.guanlitong.data.Account
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SportsyunRepositoryTest {
+    @Test fun expiredSessionReloginsOnceAndRetries() = runBlocking {
+        val transport = FakeTransport(::fixture)
+        val repo = repository(transport)
+        val result = repo.current()
+        assertEquals(2, transport.currentReads.get())
+        assertEquals(1, transport.logins.get())
+        assertEquals("71.4", result.totalScore)
+    }
+
+    @Test fun concurrentExpiredCallsShareOneLogin() = runBlocking {
+        val transport = FakeTransport(::fixture)
+        val repo = repository(transport)
+        val results = (1..4).map { async { repo.current() } }.awaitAll()
+        assertEquals(1, transport.logins.get())
+        assertEquals(5, transport.currentReads.get())
+        assertEquals(4, results.size)
+    }
+
+    @Test fun initialPasswordBlocksEveryDataRequest() = runBlocking {
+        val transport = FakeTransport(::fixture)
+        val repo = repository(transport, initialPassword = true)
+        val failures = listOf<suspend () -> Any>(
+            { repo.current() }, { repo.history() }, { repo.prescription() }, { repo.standards() },
+        ).map { call -> runCatching { call() }.exceptionOrNull() }
+        assertTrue(failures.all { (it as? SportsyunException)?.kind == SportsyunErrorKind.INITIAL_PASSWORD })
+        assertEquals(0, transport.logins.get())
+        assertEquals(0, transport.currentReads.get())
+    }
+
+    @Test fun signOutRequiresLoginEvenWithSavedSession() = runBlocking {
+        val transport = FakeTransport(::fixture)
+        val repo = repository(transport)
+        repo.signOut()
+        val error = runCatching { repo.current() }.exceptionOrNull() as SportsyunException
+        assertEquals(SportsyunErrorKind.AUTH, error.kind)
+        assertEquals(0, transport.logins.get())
+    }
+
+    @Test fun missingPasswordDoesNotReloginOrClearAccount() = runBlocking {
+        val transport = FakeTransport(::fixture)
+        val state = FakeAccountState()
+        val repo = repository(transport, accountState = state, password = null)
+        val error = runCatching { repo.current() }.exceptionOrNull() as SportsyunException
+        assertEquals(SportsyunErrorKind.AUTH, error.kind)
+        assertTrue(state.account.loggedIn)
+        assertEquals(0, transport.logins.get())
+        assertEquals(1, transport.currentReads.get())
+    }
+
+    @Test fun failedReloginKeepsAccountAndSavedPassword() = runBlocking {
+        val transport = FakeTransport(::fixture).apply { failLogin = true }
+        val state = FakeAccountState()
+        val repo = repository(transport, accountState = state)
+        val error = runCatching { repo.current() }.exceptionOrNull() as SportsyunException
+        assertEquals(SportsyunErrorKind.AUTH, error.kind)
+        assertTrue(state.account.loggedIn)
+        assertEquals("fake-password", repo.savedPassword)
+        assertEquals(1, transport.logins.get())
+        assertEquals(1, transport.currentReads.get())
+    }
+
+    @Test fun firstLoginSucceedsWithoutOldSession() = runBlocking {
+        val transport = FakeTransport(::fixture).apply { currentReads.set(1) }
+        val state = FakeAccountState()
+        val repo = repository(transport, accountState = state, savedSession = null, initiallyLoggedIn = false)
+        repo.login("student", "fake-password", rememberPassword = true)
+        assertEquals("71.4", repo.current().totalScore)
+        assertEquals(1, transport.logins.get())
+        assertEquals(2, transport.currentReads.get())
+    }
+
+    @Test fun notRememberedPasswordIsClearedAfterLogin() = runBlocking {
+        val transport = FakeTransport(::fixture)
+        val repo = repository(transport, password = null)
+        repo.login("student", "temporary-password", rememberPassword = false)
+        assertEquals(null, repo.savedPassword)
+        repo.forgetPassword()
+    }
+
+    @Test fun passwordWebViewUsesOnlyExistingSession() = runBlocking {
+        val transport = FakeTransport(::fixture)
+        val repo = repository(transport)
+        assertEquals("old", repo.webSession?.cookies?.get("JSESSIONID"))
+        repo.markInitialPasswordRequired()
+        assertEquals(null, repo.webSession)
+        assertEquals(0, transport.logins.get())
+        assertEquals(0, transport.currentReads.get())
+    }
+
+    @Test fun confirmingWebPasswordChangeClearsSessionAndPassword() = runBlocking {
+        val transport = FakeTransport(::fixture)
+        val state = FakeAccountState()
+        val repo = repository(transport, accountState = state)
+        repo.completePasswordChange()
+        state.account = state.account.copy(loggedIn = false)
+        repo.refreshAccount()
+        assertEquals(null, repo.savedPassword)
+        assertEquals(null, repo.webSession)
+        assertFalse(repo.loggedIn.value)
+        assertFalse(repo.needsInitialPasswordChange.value)
+        val error = runCatching { repo.current() }.exceptionOrNull() as SportsyunException
+        assertEquals(SportsyunErrorKind.AUTH, error.kind)
+        assertEquals(0, transport.logins.get())
+        assertEquals(0, transport.currentReads.get())
+    }
+
+    private class FakeTransport(private val fixtures: (String) -> String) : SportsyunTransport {
+        val logins = AtomicInteger()
+        val currentReads = AtomicInteger()
+        var failLogin = false
+        override suspend fun login(username: String, password: String): SportsyunSession {
+            logins.incrementAndGet()
+            if (failLogin) throw SportsyunException(SportsyunErrorKind.AUTH, "登录失败")
+            return SportsyunSession(mapOf("JSESSIONID" to "new"))
+        }
+        override suspend fun restore(session: SportsyunSession) {}
+        override suspend fun current(): String {
+            if (currentReads.incrementAndGet() == 1) {
+                throw SportsyunException(SportsyunErrorKind.AUTH, "过期")
+            }
+            kotlinx.coroutines.delay(30)
+            return fixtures("current.html")
+        }
+        override suspend fun history() = fixtures("history.html")
+        override suspend fun prescription() = fixtures("prescription.html")
+        override suspend fun standards() = fixtures("standards.html")
+    }
+
+    private class FakeAccountState(initiallyLoggedIn: Boolean = true) {
+        var account = Account(serviceId = SPORTSYUN_SERVICE_ID, username = "student", loggedIn = initiallyLoggedIn)
+    }
+
+    private fun repository(
+        transport: SportsyunTransport,
+        initialPassword: Boolean = false,
+        accountState: FakeAccountState = FakeAccountState(),
+        password: String? = "fake-password",
+        savedSession: SportsyunSession? = SportsyunSession(mapOf("JSESSIONID" to "old")),
+        initiallyLoggedIn: Boolean = true,
+    ): SportsyunRepository {
+        accountState.account = accountState.account.copy(loggedIn = initiallyLoggedIn)
+        val manager = SportsyunSessionManager(
+            preferences = object : SportsyunPreferences {
+                var required = initialPassword
+                override fun initialPasswordRequired() = required
+                override fun setInitialPasswordRequired(value: Boolean) { required = value }
+            },
+            vault = object : SportsyunPasswordVault {
+                var saved: String? = password
+                override fun read() = saved
+                override fun write(password: String) { saved = password }
+                override fun clear() { saved = null }
+            },
+            sessionStore = object : SportsyunSessionStore {
+                var saved: SportsyunSession? = savedSession
+                override fun read() = saved
+                override fun write(session: SportsyunSession) { saved = session }
+                override fun clear() { saved = null }
+            },
+            transport = transport,
+            accountProvider = { accountState.account },
+        )
+        return SportsyunRepository(manager)
+    }
+
+    private fun fixture(name: String): String {
+        var dir = Path.of("").toAbsolutePath()
+        repeat(6) {
+            val candidate = dir.resolve("sportsyun-api/fixtures/$name")
+            if (Files.isRegularFile(candidate)) return Files.readString(candidate)
+            dir = dir.parent ?: return@repeat
+        }
+        error("找不到匿名测试样例 $name")
+    }
+}

@@ -94,12 +94,21 @@ class SdgyClient(
         session.user = user
         session.savedAt = System.currentTimeMillis()
 
-        val resetUrl = user.optString("updateSecret_url")
-        if (resetUrl.isNotEmpty()) throw SdgyPasswordResetException(resetUrl)
+        val resetUrl = SdgyPasswordResetProtocol.requiredResetUrl(user)
+        if (resetUrl != null) throw SdgyPasswordResetException(resetUrl, session)
         if (session.sessionKey.isBlank()) {
             throw SdgyException("登录响应缺少会话，请稍后再试")
         }
         return session
+    }
+
+    /** 使用登录响应中的会话改密；成功后服务端要求退出旧会话并重新登录。 */
+    fun changePassword(oldPassword: String, newPassword: String, confirmation: String) {
+        encryptedCall(
+            SdgyConst.PATH_PASSWORD_RESET,
+            "POST",
+            body = SdgyPasswordResetProtocol.requestBody(oldPassword, newPassword, confirmation),
+        )
     }
 
     /** 会话探测：任一加密接口成功即在线；被顶号时服务端返回 1000/1003/1006。 */
@@ -237,9 +246,7 @@ class SdgyClient(
         if (status !in 200..299) {
             throw SdgyException("山管服务器返回 HTTP $status", status.toString())
         }
-        val envelope = runCatching { JSONObject(text) }.getOrNull()
-            ?: throw SdgyException("山管服务器返回了无法识别的数据")
-        return parseEnvelope(envelope, sk)
+        return parseEnvelope(text) { data -> SdgyCrypto.aesDecrypt(data, sk) }
     }
 
     private fun baseHeaders(sk: String): Map<String, String> = mapOf(
@@ -248,17 +255,6 @@ class SdgyClient(
         "Unique-Code" to session.onlyCode,
         "Access-Token" to SdgyCrypto.aesEncrypt(session.identityJson(), sk),
     )
-
-    private fun parseEnvelope(envelope: JSONObject, sk: String): Any {
-        val code = envelope.optString("code")
-        if (code != "0") {
-            throw SdgyException(envelope.optString("msg").ifBlank { "业务错误 $code" }, code)
-        }
-        val data = envelope.opt("data")
-        if (data !is String || data.isEmpty()) return JSONObject()
-        val plain = SdgyCrypto.aesDecrypt(data, sk)
-        return if (plain.trimStart().startsWith("[")) JSONArray(plain) else JSONObject(plain)
-    }
 
     private fun open(
         url: String,

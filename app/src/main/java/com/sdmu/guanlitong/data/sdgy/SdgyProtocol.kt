@@ -19,6 +19,7 @@ internal object SdgyConst {
 
     const val PATH_KEY = "/$API/open/security/asym/key"
     const val PATH_LOGIN = "/$API/open/auth/login"
+    const val PATH_PASSWORD_RESET = "/$API/api/user/changePasswByOldPassw"
     const val PATH_LOGOUT = "/$API/open/auth/logout"
     const val PATH_SYSINFO = "/$API/api/globalInfo/getInfo"
     const val PATH_APP_LIST = "/$API/api/app/list"
@@ -53,9 +54,9 @@ class SdgyException(message: String, val code: String = "") : Exception(message)
     }
 }
 
-/** 登录成功但账号还没在官方 App 里重置密码，服务端只回 updateSecret_url。 */
-class SdgyPasswordResetException(val resetUrl: String) :
-    Exception("请先在官方山管 App 重置密码")
+/** 登录成功但账号需要强制改密；重置地址可能为空，改密仍走 App 接口。 */
+class SdgyPasswordResetException(val resetUrl: String?, val session: SdgySession) :
+    Exception("请先更换密码")
 
 /**
  * 一次山管登录的完整会话。

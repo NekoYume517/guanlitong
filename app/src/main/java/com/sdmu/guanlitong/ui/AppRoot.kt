@@ -65,6 +65,8 @@ import com.sdmu.guanlitong.data.SdgyPage
 import com.sdmu.guanlitong.data.CxPage
 import com.sdmu.guanlitong.data.PuPage
 import com.sdmu.guanlitong.data.ZhsPage
+import com.sdmu.guanlitong.data.SportsyunPage
+import com.sdmu.guanlitong.data.sportsyun.SportsyunRepository
 import com.sdmu.guanlitong.data.cx.CxCourse
 import com.sdmu.guanlitong.data.cx.CxCredStore
 import com.sdmu.guanlitong.data.cx.CxDocTaskStatus
@@ -138,6 +140,12 @@ import com.sdmu.guanlitong.ui.sdgy.SdgyShotScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyTimetableScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyWebScreen
 import com.sdmu.guanlitong.ui.srun.SrunScreen
+import com.sdmu.guanlitong.ui.sportsyun.SportsyunCurrentScreen
+import com.sdmu.guanlitong.ui.sportsyun.SportsyunHistoryScreen
+import com.sdmu.guanlitong.ui.sportsyun.SportsyunPasswordScreen
+import com.sdmu.guanlitong.ui.sportsyun.SportsyunPasswordHelpDialog
+import com.sdmu.guanlitong.ui.sportsyun.SportsyunPrescriptionScreen
+import com.sdmu.guanlitong.ui.sportsyun.SportsyunStandardsScreen
 import com.sdmu.guanlitong.ui.update.UpdateDialog
 import com.sdmu.guanlitong.ui.update.UpdateState
 import com.sdmu.guanlitong.ui.web.ServiceWebScreen
@@ -168,6 +176,9 @@ private sealed interface Dest {
 
     /** 校园网认证：独立的账号输入与门户状态页，不进入其他服务的账号面板。 */
     data object Srun : Dest
+
+    /** 体测五个页面共用进程内会话，不经过 WebView。 */
+    data class Sportsyun(val page: SportsyunPage) : Dest
 
     /** 某门课程自己的功能页（课程名 + 模块列表）；不占用 [CxPage]，功能页入口保持原样。 */
     data class CxCourseHome(val course: CxCourse? = null) : Dest
@@ -357,6 +368,11 @@ fun AppRoot(repository: AppRepository) {
         overlay = if (destHistory.isEmpty()) null else destHistory.removeAt(destHistory.lastIndex)
     }
 
+    fun replaceOverlay(dest: Dest) {
+        pageDirection = -1
+        overlay = dest
+    }
+
     // 通知 / 冷启动的深链：MainActivity 解析后放进 CxDeepLink，这里只消费一次就清空。
     // 已经在目标页时不重复入栈（例如连续点两条同一活动的通知）。
     LaunchedEffect(Unit) {
@@ -412,6 +428,8 @@ fun AppRoot(repository: AppRepository) {
             is FeatureAction.Zhs -> goForward(Dest.Zhs(action.page))
 
             FeatureAction.Srun -> goForward(Dest.Srun)
+
+            is FeatureAction.Sportsyun -> goForward(Dest.Sportsyun(action.page))
 
             is FeatureAction.SdgyApp -> {
                 val web = action.action
@@ -696,6 +714,9 @@ fun AppRoot(repository: AppRepository) {
                                     },
                                     grabAccount = accounts["grab"],
                                     grabUrl = grabUrl,
+                                    onOpenSportsyunPassword = {
+                                        goForward(Dest.Sportsyun(SportsyunPage.Password))
+                                    },
                                     onGrabLoginChanged = { jwxtRefreshToken++ },
                                 )
                             }
@@ -726,40 +747,48 @@ fun AppRoot(repository: AppRepository) {
                             SdgyPage.Shot -> SdgyShotScreen(onBack = { goBack() })
                         }
 
-                        is Dest.Pu -> when (dest.page) {
+                        is Dest.Pu -> run {
+                            val openPuAccount = { goForward(Dest.Account("pu")) }
+                            when (dest.page) {
                             PuPage.Activities -> if (dest.activityId != null) {
                                 PuActivityDetailScreen(
                                     activityId = dest.activityId,
                                     onBack = { goBack() },
+                                    onOpenAccount = openPuAccount,
                                     onOpenSignCode = { goForward(Dest.Pu(PuPage.SignCode, it)) },
                                 )
                             } else {
                                 PuActivitiesScreen(
                                     onBack = { goBack() },
+                                    onOpenAccount = openPuAccount,
                                     onOpenActivity = { goForward(Dest.Pu(PuPage.Activities, it)) },
                                 )
                             }
 
                             PuPage.Mine -> PuMineScreen(
                                 onBack = { goBack() },
+                                onOpenAccount = openPuAccount,
                                 onOpenActivity = { goForward(Dest.Pu(PuPage.Activities, it)) },
                             )
 
-                            PuPage.Credit -> PuCreditScreen(onBack = { goBack() })
+                            PuPage.Credit -> PuCreditScreen(onBack = { goBack() }, onOpenAccount = openPuAccount)
 
-                            PuPage.Friends -> PuFriendsScreen(onBack = { goBack() })
+                            PuPage.Friends -> PuFriendsScreen(onBack = { goBack() }, onOpenAccount = openPuAccount)
 
-                            PuPage.PersonalCode -> PuPersonalCodeScreen(onBack = { goBack() })
+                            PuPage.PersonalCode -> PuPersonalCodeScreen(onBack = { goBack() }, onOpenAccount = openPuAccount)
 
                             PuPage.Scan -> PuScanScreen(
                                 onBack = { goBack() },
+                                onOpenAccount = openPuAccount,
                                 onOpenActivity = { goForward(Dest.Pu(PuPage.Activities, it)) },
                             )
 
                             PuPage.SignCode -> PuSignCodeScreen(
                                 onBack = { goBack() },
+                                onOpenAccount = openPuAccount,
                                 initialActivityId = dest.activityId,
                             )
+                            }
                         }
 
                         is Dest.CxCourseHome -> CxCourseHomeScreen(
@@ -773,6 +802,7 @@ fun AppRoot(repository: AppRepository) {
                         is Dest.Cx -> when (dest.page) {
                             CxPage.Courses -> CxCoursesScreen(
                                 onBack = { goBack() },
+                                onOpenAccount = { goForward(Dest.Account("cx")) },
                                 // 先到这门课的功能页，再按模块进具体功能。
                                 onOpenCourse = { goForward(Dest.CxCourseHome(it)) },
                             )
@@ -780,15 +810,18 @@ fun AppRoot(repository: AppRepository) {
                             CxPage.CourseDetail -> CxCourseDetailScreen(
                                 course = dest.course,
                                 onBack = { goBack() },
+                                onOpenAccount = { goForward(Dest.Account("cx")) },
                             )
 
                             CxPage.Materials -> CxMaterialsScreen(
                                 course = dest.course,
                                 onBack = { goBack() },
+                                onOpenAccount = { goForward(Dest.Account("cx")) },
                             )
 
                             CxPage.Sign -> CxSignScreen(
                                 onBack = { goBack() },
+                                onOpenAccount = { goForward(Dest.Account("cx")) },
                                 onOpenSettings = { goForward(Dest.Cx(CxPage.SignSettings)) },
                                 // 签到页的「点课程去签到」也先落课程功能页，再进章节刷课。
                                 onOpenCourse = { goForward(Dest.CxCourseHome(it)) },
@@ -814,6 +847,7 @@ fun AppRoot(repository: AppRepository) {
 
                             CxPage.Inbox -> CxInboxScreen(
                                 onBack = { goBack() },
+                                onOpenAccount = { goForward(Dest.Account("cx")) },
                                 onOpenWork = { actionUrl, title ->
                                     goForward(Dest.CxWork(actionUrl, title))
                                 },
@@ -879,6 +913,38 @@ fun AppRoot(repository: AppRepository) {
                             onBack = { goBack() },
                             onOpenAccount = { goForward(Dest.Account(ZhsRepository.SERVICE_ID)) },
                         )
+
+                        is Dest.Sportsyun -> {
+                            val repo = remember { SportsyunRepository.get(context, repository.accounts) }
+                            val openLogin = { goForward(Dest.Account("sportsyun")) }
+                            val openPassword = {
+                                repo.markInitialPasswordRequired()
+                                goForward(Dest.Sportsyun(SportsyunPage.Password))
+                            }
+                            if (dest.page != SportsyunPage.Password) {
+                                val required by repo.needsInitialPasswordChange.collectAsState()
+                                if (required) {
+                                    SportsyunPasswordHelpDialog(
+                                        onOpenPassword = openPassword,
+                                        onDismiss = { goBack() },
+                                    )
+                                }
+                            }
+                            when (dest.page) {
+                                SportsyunPage.Current -> SportsyunCurrentScreen(repo, { goBack() }, openLogin, openPassword)
+                                SportsyunPage.History -> SportsyunHistoryScreen(repo, { goBack() }, openLogin, openPassword)
+                                SportsyunPage.Prescription -> SportsyunPrescriptionScreen(repo, { goBack() }, openLogin, openPassword)
+                                SportsyunPage.Standards -> SportsyunStandardsScreen(repo, { goBack() }, openLogin, openPassword)
+                                SportsyunPage.Password -> SportsyunPasswordScreen(
+                                repo = repo,
+                                onBack = { goBack() },
+                                onRelogin = {
+                                    repo.completePasswordChange()
+                                    replaceOverlay(Dest.Account("sportsyun"))
+                                },
+                            )
+                            }
+                        }
 
                         Dest.Srun -> SrunScreen(
                             accounts = repository.accounts,

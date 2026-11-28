@@ -64,6 +64,8 @@ import com.sdmu.guanlitong.data.cx.CxRemoteDocGateway
 import com.sdmu.guanlitong.data.cx.CxRepository
 import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.service.CxDocService
+import com.sdmu.guanlitong.ui.components.BrushBackgroundCard
+import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import com.sdmu.guanlitong.ui.sdgy.hasPermission
 import com.sdmu.guanlitong.ui.sdgy.rememberPermissionRequester
@@ -83,6 +85,7 @@ import java.util.Locale
 fun CxMaterialsScreen(
     course: CxCourse?,
     onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -264,6 +267,11 @@ fun CxMaterialsScreen(
                     onRetry = { refreshKey++ },
                 )
 
+                list.isNullOrEmpty() && error?.contains("登录") == true -> LoginRequired(
+                    onLogin = onOpenAccount,
+                    supportingText = error,
+                )
+
                 list.isNullOrEmpty() && error != null -> SdgyMessage(
                     text = "读取资料失败：$error",
                     onRetry = { refreshKey++ },
@@ -295,6 +303,8 @@ fun CxMaterialsScreen(
                             onClose = { selected = null },
                         )
                     }
+
+                    BrushBackgroundCard()
 
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),

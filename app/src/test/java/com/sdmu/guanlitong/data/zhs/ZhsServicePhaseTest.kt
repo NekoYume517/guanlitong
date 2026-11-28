@@ -79,6 +79,17 @@ class ZhsServicePhaseTest {
     }
 
     @Test
+    fun failureBeforeBeginIsStillTerminal() {
+        // 恢复失败可能发生在 beginBatch 之前：mode 仍是 NONE，但有 error 就是终态，
+        // 服务必须收尾，不能一直停在「等待开始」。
+        val m = machine()
+        m.fail("课程已不在列表里")
+        val st = m.state.value
+        assertEquals(ZhsServicePhase.FINISHED, st.servicePhase())
+        assertTrue(st.hasResult)
+    }
+
+    @Test
     fun manualStopKeepsTaskRunningUntilThisSectionEnds() {
         val m = machine()
         m.beginBatch(7, "课程", 1500, ZhsSpeedChoice.DEFAULT)

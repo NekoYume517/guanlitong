@@ -109,6 +109,33 @@ class CxDocEngineTest {
     }
 
     @Test
+    fun resumeContinuesFromSavedBeatWithoutRestartBeat() = runBlocking {
+        val gateway = FakeGateway()
+        val progress = mutableListOf<CxDocProgress>()
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                CxDocEngine(
+                    gateway,
+                    pause = cancellingPause(1),
+                    jitter = { 0 },
+                    nowMs = { 999_000L },
+                ).run(
+                    course = course,
+                    item = item,
+                    speed = 10.0,
+                    resume = CxDocResume(startTs = 1_000L, beat = 10, height = 100),
+                ) { progress += it }
+            }
+        }
+
+        // 恢复时不重发 s=1 的起始心跳，所有心跳都是「进行中」。
+        assertTrue(gateway.beats.all { it.state == 2 })
+        // 时间戳沿用原起始时间、按断点序号继续，不会从头再算一遍。
+        assertEquals(1_000L + 11 * 10 * 5_000, gateway.beats.first().timestampMs)
+        assertEquals(550L, progress.first().reportedSeconds)
+    }
+
+    @Test
     fun metaFailureFallsBackToDefaults() = runBlocking {
         val gateway = FakeGateway().apply {
             metaError = CxException("meta 挂了", 502)

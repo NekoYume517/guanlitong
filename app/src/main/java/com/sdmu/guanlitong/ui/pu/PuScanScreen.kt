@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun PuScanScreen(
     onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -87,7 +88,7 @@ fun PuScanScreen(
 
     SdgyScaffold(title = "扫一扫", onBack = onBack, modifier = modifier) { padding ->
         when {
-            !store.loggedIn -> PuLoginPrompt(onBack, Modifier.fillMaxSize().padding(padding))
+            !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize().padding(padding))
 
             authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize().padding(padding))
 

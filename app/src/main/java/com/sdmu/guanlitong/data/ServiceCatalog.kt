@@ -3,6 +3,7 @@ package com.sdmu.guanlitong.data
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.CastForEducation
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -77,6 +78,17 @@ SchoolService(
             requiresAccount = true,
         ),
         SchoolService(
+            id = "sportsyun",
+            name = "体测查询",
+            summary = "体测成绩 · 运动处方 · 评分标准",
+            defaultUrl = "http://sdgl.sportsyun.cn/",
+            loginMode = LoginMode.CREDENTIAL,
+            icon = Icons.Outlined.FitnessCenter,
+            accent = Color(0xFF167C80),
+            configurable = false,
+            requiresAccount = true,
+        ),
+        SchoolService(
             id = "srun",
             name = "校园网认证",
             summary = "深澜门户 · 登录 · 注销",
@@ -91,13 +103,13 @@ SchoolService(
     /** 「功能」页顶部的分类：教务系统、山管 App、第二课堂、学习通与校园网认证。 */
     val featureServices: List<SchoolService>
         get() = services.filter {
-            it.id == "jwxt" || it.id == "sdgy" || it.id == "pu" || it.id == "cx" || it.id == "zhs" || it.id == "srun"
+            it.id == "jwxt" || it.id == "sdgy" || it.id == "pu" || it.id == "cx" || it.id == "zhs" || it.id == "srun" || it.id == "sportsyun"
         }
 
     /** 「我的」与概览「账号状态」展示需要独立登录的服务；抢课助手只作为数据源。 */
     val accountServices: List<SchoolService>
         get() = services.filter {
-            it.id == "jwxt" || it.id == "sdgy" || it.id == "pu" || it.id == "cx" || it.id == "zhs"
+            it.id == "jwxt" || it.id == "sdgy" || it.id == "pu" || it.id == "cx" || it.id == "zhs" || it.id == "sportsyun"
         }
 
     fun byId(id: String): SchoolService? = services.firstOrNull { it.id == id }

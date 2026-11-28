@@ -71,15 +71,34 @@ class CxTaskService : Service() {
     private var lastPostedText: String? = null
     private var lastPostedAtMillis = 0L
 
+    private lateinit var snapshots: TaskSnapshotStore
+    private lateinit var recovery: BrushRecoverySettings
+
+    /** 当前刷课任务的课程参数；断点快照与恢复都靠它重建任务。 */
+    private var studyCourse: CxCourse? = null
+    private var studyOnlyJobid: String? = null
+
+    /** 每次开始/恢复加一，避免上一轮 job 的收尾清掉新一轮的断点。 */
+    private var studyGeneration = 0
+
+    private val stallWatchdog = StallWatchdog()
+    private var watchdogJob: Job? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "service created")
+        snapshots = TaskSnapshotStore(this)
+        recovery = BrushRecoverySettings(this)
         // 刷课进度落盘给桌面小组件；签到启动时初始状态为空，persistStudySnapshot 会跳过。
         scope.launch {
-            CxTaskStatus.state.collect { persistStudySnapshot(it) }
+            CxTaskStatus.state.collect {
+                persistStudySnapshot(it)
+                persistRecoverySnapshot(it)
+            }
         }
+        startStallWatchdog()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -139,6 +158,10 @@ class CxTaskService : Service() {
                     return START_NOT_STICKY
                 }
                 val onlyJobid = intent.getStringExtra(EXTRA_JOBID)?.takeIf { it.isNotBlank() }
+                studyCourse = course
+                studyOnlyJobid = onlyJobid
+                val generation = ++studyGeneration
+                saveInitialRecoverySnapshot(course, onlyJobid)
                 startForegroundNotification("${course.name} · 准备中")
                 job?.cancel()
                 job = scope.launch {
@@ -155,6 +178,9 @@ class CxTaskService : Service() {
                     } finally {
                         // 正常结束、取消、异常都走这里；进程被杀时锁随进程一起释放。
                         wakeLock.release()
+                        if (generation == studyGeneration && !CxTaskStatus.state.value.running) {
+                            snapshots.clear(SnapshotKind.CX_STUDY.value)
+                        }
                     }
                 }
             }
@@ -184,7 +210,10 @@ class CxTaskService : Service() {
         super.onTaskRemoved(rootIntent)
     }
 
-    /** START_STICKY 重启（intent=null）：应开监控就重新进前台并拉起轮询。 */
+    /**
+     * START_STICKY 重启（intent=null）：先尝试恢复未完成的刷课断点，再按需恢复签到。
+     * 刷课和签到可以同时跑；刷课在跑时前台通知归刷课（签到只发结果通知）。
+     */
     private fun restoreOnStickyRestart(): Int {
         val appContext = applicationContext
         val monitorEnabled: Boolean
@@ -194,18 +223,26 @@ class CxTaskService : Service() {
             loggedIn = CxRepository(appContext).loggedIn
         } catch (e: Throwable) {
             Log.w(TAG, "sticky restart: state read failed", e)
+            snapshots.clear(SnapshotKind.CX_STUDY.value)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        if (!loggedIn || !monitorEnabled) {
-            Log.i(TAG, "sticky restart: no monitor, stop")
+        val studyRestored = restorePendingStudy(loggedIn)
+        val signWanted = loggedIn && monitorEnabled
+        if (signWanted) {
+            startSignJob(foreground = !studyRestored)
+        }
+        if (!studyRestored && !signWanted) {
+            Log.i(TAG, "sticky restart: nothing to restore")
             stopSelf()
             return START_NOT_STICKY
         }
+        return START_STICKY
+    }
 
-        // 重启后刷课 job 已经没了，前台通知归签到用。
-        startSignForeground(SIGN_FOREGROUND_TEXT)
+    private fun startSignJob(foreground: Boolean) {
+        if (foreground) startSignForeground(SIGN_FOREGROUND_TEXT)
         if (signLoop.begin()) {
             signJob?.cancel()
             signJob = scope.launch {
@@ -216,7 +253,6 @@ class CxTaskService : Service() {
                 }
             }
         }
-        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -407,6 +443,159 @@ private fun persistStudySnapshot(state: CxTaskState) {
             fatalError = state.fatalError,
             incomplete = state.incomplete,
         ),
+    )
+}
+
+/**
+ * 断点：进度变化时节流落盘，服务重启后据此恢复。只存课程标识与进度，
+ * 不存 Cookie/密码；恢复时靠现有登录态重新扫描。
+ */
+private fun persistRecoverySnapshot(state: CxTaskState) {
+    if (!state.running) return
+    val course = studyCourse ?: return
+    snapshots.saveThrottled(
+        TaskSnapshot(
+            kind = SnapshotKind.CX_STUDY.value,
+            savedAt = System.currentTimeMillis(),
+            courseId = course.courseId,
+            clazzId = course.clazzId,
+            personId = course.personId,
+            courseName = course.name,
+            teacher = course.teacher,
+            coverUrl = course.coverUrl,
+            link = course.link,
+            itemId = studyOnlyJobid.orEmpty(),
+            currentIndex = state.currentIndex,
+            total = state.total,
+            currentName = state.currentTask,
+            message = state.message,
+        ),
+    )
+}
+
+private fun saveInitialRecoverySnapshot(course: CxCourse, onlyJobid: String?) {
+    snapshots.write(
+        TaskSnapshot(
+            kind = SnapshotKind.CX_STUDY.value,
+            savedAt = System.currentTimeMillis(),
+            courseId = course.courseId,
+            clazzId = course.clazzId,
+            personId = course.personId,
+            courseName = course.name,
+            teacher = course.teacher,
+            coverUrl = course.coverUrl,
+            link = course.link,
+            itemId = onlyJobid.orEmpty(),
+        ),
+    )
+}
+
+private fun snapshotCourse(snapshot: TaskSnapshot): CxCourse? =
+    snapshot.courseId.takeIf { it.isNotBlank() }?.let {
+        CxCourse(
+            courseId = snapshot.courseId,
+            clazzId = snapshot.clazzId,
+            personId = snapshot.personId,
+            name = snapshot.courseName,
+            teacher = snapshot.teacher,
+            coverUrl = snapshot.coverUrl,
+            link = snapshot.link,
+        )
+    }
+
+/**
+ * 进程被杀后由系统以 null intent 拉回：开关打开且断点未过期时重新扫章节续刷；
+ * 否则清掉断点并发一次说明，避免断点一直挂着或反复重试。
+ */
+private fun restorePendingStudy(loggedIn: Boolean): Boolean {
+    val snapshot = snapshots.read(SnapshotKind.CX_STUDY.value) ?: return false
+    val decision = TaskSnapshotPolicy.decide(
+        snapshot = snapshot,
+        autoResumeEnabled = recovery.autoResumeEnabled,
+        now = System.currentTimeMillis(),
+    )
+    val course = snapshotCourse(snapshot)
+    val reason = when {
+        !loggedIn -> "未登录学习通"
+        decision != ResumeDecision.RESUME -> TaskSnapshotPolicy.reasonOf(decision)
+        course == null -> "断点缺少课程信息"
+        else -> null
+    }
+    if (reason != null || course == null) {
+        snapshots.clear(SnapshotKind.CX_STUDY.value)
+        notifyStudyNotResumed(snapshot, reason ?: "断点不完整")
+        return false
+    }
+
+    studyCourse = course
+    studyOnlyJobid = snapshot.itemId.takeIf { it.isNotBlank() }
+    val generation = ++studyGeneration
+    startForegroundNotification("${course.name} · 恢复中")
+    job = scope.launch {
+        val wakeLock = BrushWakeLock.create(this@CxTaskService, WAKE_LOCK_TAG)
+        if (wakeLock.acquire()) {
+            Log.i(TAG, "wake lock acquired (restore)")
+        } else {
+            Log.w(TAG, "wake lock unavailable (restore)")
+        }
+        try {
+            runStudy(course, studyOnlyJobid)
+        } finally {
+            wakeLock.release()
+            if (generation == studyGeneration && !CxTaskStatus.state.value.running) {
+                snapshots.clear(SnapshotKind.CX_STUDY.value)
+            }
+        }
+    }
+    Log.i(TAG, "study restored course=${course.name} jobid=${snapshot.itemId}")
+    return true
+}
+
+private fun notifyStudyNotResumed(snapshot: TaskSnapshot, reason: String) {
+    Log.i(TAG, "study snapshot dropped: $reason")
+    ensureSignChannel()
+    val title = snapshot.courseName.ifBlank { "学习通刷课" }
+    getSystemService(NotificationManager::class.java)?.notify(
+        RESTORE_NOTIFICATION_ID,
+        NotificationCompat.Builder(this, SIGN_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("上次刷课未完成")
+            .setContentText("$title：$reason，没有自动恢复")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$title：$reason，没有自动恢复"))
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent())
+            .build(),
+    )
+}
+
+/** 看门狗：状态长时间不前进时发一次提示；有新进度后重新布防。 */
+private fun startStallWatchdog() {
+    if (watchdogJob?.isActive == true) return
+    watchdogJob = scope.launch {
+        while (isActive) {
+            delay(WATCHDOG_INTERVAL_MS)
+            val state = CxTaskStatus.state.value
+            val running = state.running && studyRunning()
+            if (stallWatchdog.check(System.currentTimeMillis(), state.updatedAt, running)) {
+                postStallNotice(state)
+            }
+        }
+    }
+}
+
+private fun postStallNotice(state: CxTaskState) {
+    Log.w(TAG, "watchdog: study stalled, updatedAt=${state.updatedAt}")
+    ensureSignChannel()
+    val title = state.courseName.ifBlank { "刷课" }
+    getSystemService(NotificationManager::class.java)?.notify(
+        STALL_NOTIFICATION_ID,
+        NotificationCompat.Builder(this, SIGN_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("$title 好像停住了")
+            .setContentText("超过 10 分钟没有进度更新，点开看看或重新开始")
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent())
+            .build(),
     )
 }
 
@@ -747,6 +936,9 @@ private fun handleEvent(event: CxStudyEvent) {
     companion object {
         private const val TAG = "CxTaskService"
         private const val WAKE_LOCK_TAG = "guanlitong:cx-study"
+        private const val WATCHDOG_INTERVAL_MS = 60_000L
+        private const val STALL_NOTIFICATION_ID = 2401
+        private const val RESTORE_NOTIFICATION_ID = 2402
         private const val CHANNEL_ID = "cx_task"
         private const val NOTIFICATION_ID = 2001
 

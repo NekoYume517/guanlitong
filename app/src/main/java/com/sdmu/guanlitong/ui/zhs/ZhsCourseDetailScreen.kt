@@ -89,6 +89,7 @@ import com.sdmu.guanlitong.data.zhs.formatSpan
 import com.sdmu.guanlitong.data.zhs.ZhsSummary
 import com.sdmu.guanlitong.data.zhs.ZhsVideo
 import com.sdmu.guanlitong.data.zhs.progressPercent
+import com.sdmu.guanlitong.ui.components.BrushBackgroundCard
 import com.sdmu.guanlitong.ui.sdgy.hasPermission
 import com.sdmu.guanlitong.ui.sdgy.rememberPermissionRequester
 import com.sdmu.guanlitong.data.zhs.zhsMessage
@@ -420,6 +421,7 @@ private fun ChaptersContent(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "summary") { SummaryCard(course, detail.summary) }
+            item(key = "background") { BrushBackgroundCard() }
             item(key = "brush") {
                 BrushCard(
                     state = brush,

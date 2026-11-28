@@ -64,6 +64,7 @@ private const val SIGN_REFRESH_MAX = 600
 @Composable
 fun PuSignCodeScreen(
     onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     initialActivityId: Long? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -162,7 +163,7 @@ fun PuSignCodeScreen(
         },
     ) { padding ->
         when {
-            !store.loggedIn -> PuLoginPrompt(onBack, Modifier.fillMaxSize().padding(padding))
+            !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize().padding(padding))
 
             authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize().padding(padding))
 

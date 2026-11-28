@@ -86,6 +86,7 @@ private val SCOPE_LABELS = listOf("本校活动", "部落活动", "全国活动"
 @Composable
 fun PuActivitiesScreen(
     onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -224,7 +225,7 @@ fun PuActivitiesScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when {
-                !store.loggedIn -> PuLoginPrompt(onBack, Modifier.fillMaxSize())
+                !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize())
                 authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize())
                 else -> {
                     AnimatedVisibility(

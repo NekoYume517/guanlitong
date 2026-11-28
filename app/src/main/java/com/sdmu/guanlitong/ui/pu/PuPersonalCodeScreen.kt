@@ -56,7 +56,7 @@ private const val REFRESH_MAX_SECONDS = 600
  * `LaunchedEffect` 随页面离开而取消，不会在后台空转。
  */
 @Composable
-fun PuPersonalCodeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PuPersonalCodeScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val store = rememberPuCredStore()
 
@@ -117,7 +117,7 @@ fun PuPersonalCodeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         },
     ) { padding ->
         when {
-            !store.loggedIn -> PuLoginPrompt(onBack, Modifier.fillMaxSize().padding(padding))
+            !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize().padding(padding))
 
             authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize().padding(padding))
 

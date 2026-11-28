@@ -1,5 +1,7 @@
 package com.sdmu.guanlitong.data.zhs
 
+import com.sdmu.guanlitong.service.NetworkRetryPolicy
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -39,7 +41,33 @@ internal class ZhsHttp(
         )
     }
 
+    /**
+     * 有限重试：只对连接/读超时这类 [IOException] 重试，次数与退避都有上限。
+     * HTTP 状态码不重试（风控/登录失效交给上层判断）。
+     */
     private fun execute(
+        method: String,
+        url: String,
+        body: String?,
+        extraHeaders: Map<String, String>,
+    ): Response {
+        var last: IOException? = null
+        for (attempt in 1..NetworkRetryPolicy.MAX_ATTEMPTS) {
+            if (attempt > 1) {
+                val wait = NetworkRetryPolicy.delayBefore(attempt)
+                if (wait > 0) Thread.sleep(wait)
+            }
+            try {
+                return executeOnce(method, url, body, extraHeaders)
+            } catch (e: IOException) {
+                last = e
+                if (!NetworkRetryPolicy.canRetry(attempt)) break
+            }
+        }
+        throw last ?: IOException("网络请求失败")
+    }
+
+    private fun executeOnce(
         method: String,
         url: String,
         body: String?,

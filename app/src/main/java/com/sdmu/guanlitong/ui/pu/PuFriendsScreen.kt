@@ -69,7 +69,7 @@ private val FRIEND_TABS = listOf(
  * 点击条目打开好友主页（`otherUser`），主页里也能关注/取关。
  */
 @Composable
-fun PuFriendsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PuFriendsScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val store = rememberPuCredStore()
     val scope = rememberCoroutineScope()
@@ -162,7 +162,7 @@ fun PuFriendsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when {
-                !store.loggedIn -> PuLoginPrompt(onBack, Modifier.fillMaxSize())
+                !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize())
                 authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize())
                 else -> {
                     TabRow(selectedTabIndex = tabIndex) {
