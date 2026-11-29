@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-25T16:25:23Z",
-  "updated_at": "2026-11-29T04:50:03Z",
+  "updated_at": "2026-11-29T05:19:44Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -29,9 +29,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "c4a3b88cfb14dafb609caf2c60dd8c919eb84f614d44f4e61d839bf9a3c1a59e",
+      "sha256": "2627bc44e79c6fc19a21f691663ef962931eeb976b50ee8558c0e3c5d2adaf3f",
       "size": 227588,
-      "normalized_sha256": "c4a3b88cfb14dafb609caf2c60dd8c919eb84f614d44f4e61d839bf9a3c1a59e"
+      "normalized_sha256": "2627bc44e79c6fc19a21f691663ef962931eeb976b50ee8558c0e3c5d2adaf3f"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -47,9 +47,9 @@
     },
     "app/build.gradle.kts": {
       "role": "index",
-      "sha256": "ec0380e1f827988e82d7b9d5c44f7628e118003742149f3b8a3a187da8a2b3a7",
+      "sha256": "771927c21e559c824d6d7c6f61cca6eff2f693d422df5f8618bf84fca74c1a11",
       "size": 4331,
-      "normalized_sha256": "ec0380e1f827988e82d7b9d5c44f7628e118003742149f3b8a3a187da8a2b3a7"
+      "normalized_sha256": "771927c21e559c824d6d7c6f61cca6eff2f693d422df5f8618bf84fca74c1a11"
     },
     "app/proguard-rules.pro": {
       "role": "index",
