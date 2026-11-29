@@ -133,9 +133,11 @@ import com.sdmu.guanlitong.ui.pu.PuMineScreen
 import com.sdmu.guanlitong.ui.pu.PuPersonalCodeScreen
 import com.sdmu.guanlitong.ui.pu.PuScanScreen
 import com.sdmu.guanlitong.ui.pu.PuSignCodeScreen
+import com.sdmu.guanlitong.ui.sdgy.SdgyFreeClassroomScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyHubScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyPayScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyPowerScreen
+import com.sdmu.guanlitong.ui.sdgy.SdgySchoolCalendarScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyShotScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyTimetableScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyWebScreen
@@ -784,6 +786,13 @@ fun AppRoot(repository: AppRepository) {
                             )
 
                             SdgyPage.Power -> SdgyPowerScreen(onBack = { goBack() })
+
+                            SdgyPage.FreeClassroom -> SdgyFreeClassroomScreen(
+                                onBack = { goBack() },
+                                onOpenAccount = { goForward(Dest.Account("sdgy")) },
+                            )
+
+                            SdgyPage.SchoolCalendar -> SdgySchoolCalendarScreen(onBack = { goBack() })
 
                             SdgyPage.Shot -> SdgyShotScreen(onBack = { goBack() })
                         }

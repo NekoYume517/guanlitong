@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.ElectricalServices
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
@@ -229,7 +230,7 @@ fun SdgyAppsContent(
             onOpenFeature(FeatureCatalog.sdgyApp(entry))
             return
         }
-        val native = entry.nativePage
+        val native = entry.resolvedNativePage
         if (native != null) {
             onOpenNative(native)
             return
@@ -590,7 +591,7 @@ private fun AppChip(
                 Spacer(Modifier.width(4.dp))
             }
             val remote = rememberRemoteIcon(entry.iconUrl)
-            val page = entry.nativePage
+            val page = entry.resolvedNativePage
             when {
                 remote != null -> Image(
                     bitmap = remote,
@@ -660,7 +661,7 @@ private fun AppCell(entry: SdgyAppEntry, modifier: Modifier, onOpen: (SdgyAppEnt
         ) {
             Box(contentAlignment = Alignment.Center) {
                 val remote = rememberRemoteIcon(entry.iconUrl)
-                val page = entry.nativePage
+                val page = entry.resolvedNativePage
                 when {
                     remote != null -> Image(
                         bitmap = remote,
@@ -707,6 +708,8 @@ private fun SdgyPage.icon(): ImageVector = when (this) {
     SdgyPage.Power -> Icons.Outlined.ElectricalServices
     SdgyPage.Shot -> Icons.Outlined.EditNote
     SdgyPage.Hub -> Icons.Outlined.Search
+    SdgyPage.FreeClassroom -> Icons.Outlined.MeetingRoom
+    SdgyPage.SchoolCalendar -> Icons.Outlined.CalendarMonth
 }
 
 private fun toast(context: Context, text: String) {

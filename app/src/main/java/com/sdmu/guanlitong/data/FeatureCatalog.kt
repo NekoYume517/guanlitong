@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.ElectricalServices
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LockReset
+import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.MedicalServices
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.History
@@ -30,7 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 enum class JwxtPage { Timetable, Hub, Grades, Exams, Selection, Tasks }
 
 /** 山管app 内置的原生页面。 */
-enum class SdgyPage { Hub, Timetable, Pay, Power, Shot }
+enum class SdgyPage { Hub, Timetable, Pay, Power, Shot, FreeClassroom, SchoolCalendar }
 
 /** 第二课堂内置的原生页面。 */
 enum class PuPage { Activities, Mine, Credit, Friends, PersonalCode, Scan, SignCode }
@@ -362,7 +363,7 @@ ServiceFeature(
         features.firstOrNull { it.id == id }
 
     fun sdgyApp(entry: com.sdmu.guanlitong.data.sdgy.SdgyAppEntry): ServiceFeature {
-        val native = entry.nativePage
+        val native = entry.resolvedNativePage
         val action = if (native == SdgyPage.Timetable) {
             FeatureAction.Timetable
         } else if (native != null) {
@@ -396,6 +397,8 @@ ServiceFeature(
         entry.name.contains("请假") || entry.name.contains("办事") -> Icons.Outlined.EventNote
         entry.name.contains("卡") || entry.name.contains("余额") || entry.name.contains("账单") ->
             Icons.Outlined.CreditCard
+        entry.name.contains("空闲教室") -> Icons.Outlined.MeetingRoom
+        entry.name.contains("校历") -> Icons.Outlined.CalendarMonth
         entry.name.contains("电") || entry.name.contains("宿舍") -> Icons.Outlined.ElectricalServices
         entry.name.contains("选课") -> Icons.Outlined.HowToReg
         else -> Icons.Outlined.PhoneAndroid
