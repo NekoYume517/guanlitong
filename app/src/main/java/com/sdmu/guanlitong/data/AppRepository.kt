@@ -14,6 +14,7 @@ class AppRepository(context: Context) {
             .map { it.id },
     )
     val favorites = FavoriteStore(context)
+    val recentFeatures = RecentFeatureStore(context)
 
     fun urlFor(service: SchoolService): String = settings.urlFor(service)
 }

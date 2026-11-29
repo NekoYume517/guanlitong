@@ -153,11 +153,14 @@ object SdgyPowerApi {
         )
     }
 
-    /** 最近 N 天每日用量（按日期倒序返回） */
-    fun dailyUsage(meterId: String, days: Int = 14): List<DayUsage> {
+    /**
+     * 最近 N 天每日用量（含当天，按接口原顺序返回）。
+     * 空列表既可能是没有样本，也可能是请求失败，由 lastErr 区分。
+     */
+    fun dailyUsage(meterId: String, days: Int = 30): List<DayUsage> {
         val cal = Calendar.getInstance()
         val end = cal.clone() as Calendar
-        cal.add(Calendar.DAY_OF_YEAR, -(days - 1))
+        cal.add(Calendar.DAY_OF_YEAR, -days)
         val f = { c: Calendar -> "${c.get(Calendar.YEAR)}/${c.get(Calendar.MONTH) + 1}/${c.get(Calendar.DAY_OF_MONTH)}" }
         val xml = get("/getMeterDayValue", mapOf(
             "AmMeter_ID" to meterId,

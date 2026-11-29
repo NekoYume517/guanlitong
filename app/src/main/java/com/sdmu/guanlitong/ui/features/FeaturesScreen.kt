@@ -33,6 +33,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.HistoryToggleOff
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
@@ -81,6 +83,8 @@ import com.sdmu.guanlitong.data.FavoriteStore
 import com.sdmu.guanlitong.data.FeatureAction
 import com.sdmu.guanlitong.data.FeatureCatalog
 import com.sdmu.guanlitong.data.LoginMode
+import com.sdmu.guanlitong.data.RecentFeatureCount
+import com.sdmu.guanlitong.data.RecentFeatureStore
 import com.sdmu.guanlitong.data.SchoolService
 import kotlinx.coroutines.launch
 import com.sdmu.guanlitong.data.SdgyPage
@@ -124,10 +128,11 @@ fun FeaturesScreen(
     grabSource: Boolean = false,
     /** 功能页的收藏；由 AppRoot 持有，切换页面后收藏不丢。 */
     favorites: FavoriteStore,
+    recentFeatures: RecentFeatureStore,
 ) {
     val context = LocalContext.current
-    // 「收藏」排在分类最前面，点开后只看收藏过的功能。
-    val services = remember { listOf(FAVORITES_TAB) + ServiceCatalog.featureServices }
+    // 「最近使用」插在收藏和教务系统之间；两个特殊分类都不需要登录服务。
+    val services = remember { listOf(FAVORITES_TAB, RECENT_TAB) + ServiceCatalog.featureServices }
     val selected = services.firstOrNull { it.id == selectedServiceId } ?: ServiceCatalog.featureServices.first()
     val account = accounts[selected.id]
 
@@ -141,6 +146,21 @@ fun FeaturesScreen(
         favoriteIds.mapNotNull { id -> resolveFavorite(id, sdgyGroups) }
     }
     val favoriteIdSet = remember(favoriteIds) { favoriteIds.toSet() }
+    val recentCounts by recentFeatures.counts.collectAsState()
+    val recentFeaturesList = remember(recentCounts, sdgyGroups) {
+        recentCounts.mapNotNull { count ->
+            resolveFeature(count.featureId, sdgyGroups)?.let { count to it }
+        }
+    }
+    LaunchedEffect(selectedServiceId) {
+        if (selectedServiceId == RECENT_ID) {
+            recentFeatures.refresh()
+            while (true) {
+                kotlinx.coroutines.delay(60_000)
+                recentFeatures.refresh()
+            }
+        }
+    }
 
     // 右上角三个点切换布局：按分类查看（默认），或把全部服务平铺成一页。
     // 选择存在本机，下次打开还是上次那种。
@@ -185,7 +205,11 @@ fun FeaturesScreen(
     val openMenuFor: (ServiceFeature, Rect) -> Unit = remember(favorites) {
         { feature, anchor ->
             if (menuTarget == null) {
-                menuTarget = LongPressTarget(feature, anchor)
+                menuTarget = LongPressTarget(
+                    feature = feature,
+                    anchor = anchor,
+                    favorited = favorites.isFavorite(feature.id),
+                )
                 menuVisible = true
             }
         }
@@ -194,10 +218,28 @@ fun FeaturesScreen(
         { entry, anchor -> openMenuFor(FeatureCatalog.sdgyApp(entry), anchor) }
     }
     // 「收藏」分类里的胶囊不标星，浮起的那份也保持一致。
-    val openMenuForFavorite: (ServiceFeature, Rect) -> Unit = remember {
+    val openMenuForFavorite: (ServiceFeature, Rect) -> Unit = remember(favorites) {
         { feature, anchor ->
             if (menuTarget == null) {
-                menuTarget = LongPressTarget(feature, anchor, star = false)
+                menuTarget = LongPressTarget(
+                    feature = feature,
+                    anchor = anchor,
+                    favorited = false,
+                )
+                menuVisible = true
+            }
+        }
+    }
+    val openMenuForRecent: (ServiceFeature, RecentFeatureCount, Rect) -> Unit = remember(favorites) {
+        { feature, count, anchor ->
+            if (menuTarget == null) {
+                menuTarget = LongPressTarget(
+                    feature = feature,
+                    anchor = anchor,
+                    favorited = favorites.isFavorite(feature.id),
+                    recentCount = count,
+                    showRemoveRecent = true,
+                )
                 menuVisible = true
             }
         }
@@ -325,8 +367,10 @@ fun FeaturesScreen(
                     StackedFeaturesPane(
                         services = services,
                         favoriteFeatures = favoriteFeatures,
+                        recentFeatures = recentFeaturesList,
                         favoriteIds = favoriteIdSet,
                         onOpenMenuForFavorite = openMenuForFavorite,
+                        onOpenMenuForRecent = openMenuFor,
                         sdgyGroups = sdgyGroups,
                         grabSource = grabSource,
                         onOpenFeature = onOpenFeature,
@@ -368,9 +412,11 @@ fun FeaturesScreen(
                     sdgyGroups = sdgyGroups,
                     onSdgyGroupsChange = { sdgyGroups = it },
                     favoriteFeatures = favoriteFeatures,
+                    recentFeatures = recentFeaturesList,
                     favoriteIds = favoriteIdSet,
                     onOpenMenuFor = openMenuFor,
                     onOpenMenuForFavorite = openMenuForFavorite,
+                    onOpenMenuForRecent = openMenuForRecent,
                     onOpenMenuForEntry = openMenuForEntry,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
@@ -426,9 +472,11 @@ fun FeaturesScreen(
                         sdgyGroups = sdgyGroups,
                         onSdgyGroupsChange = { sdgyGroups = it },
                         favoriteFeatures = favoriteFeatures,
+                        recentFeatures = recentFeaturesList,
                         favoriteIds = favoriteIdSet,
                         onOpenMenuFor = openMenuFor,
                         onOpenMenuForFavorite = openMenuForFavorite,
+                    onOpenMenuForRecent = openMenuForRecent,
                         onOpenMenuForEntry = openMenuForEntry,
                         modifier = Modifier.weight(1f),
                     )
@@ -450,7 +498,7 @@ fun FeaturesScreen(
             BackHandler(enabled = true) { closeMenu() }
             FeatureLongPressMenu(
                 anchor = target.anchor.translate(-pageOrigin.x, -pageOrigin.y),
-                itemCount = 1,
+                itemCount = if (target.showRemoveRecent) 2 else 1,
                 // 页面自身占的范围，菜单不会压到底部导航栏上。
                 bounds = Rect(
                     0f,
@@ -462,12 +510,21 @@ fun FeaturesScreen(
                 onDismiss = { menuTarget = null },
                 onRequestClose = closeMenu,
                 modifier = Modifier.fillMaxSize(),
-                // 被长按的胶囊浮在最上层，保持清晰。
+                // 普通分类保持原胶囊；最近使用全宽行必须复用同一行绘制和尺寸。
                 lifted = {
-                    FeatureChipBody(
-                        feature = target.feature,
-                        favorited = target.star && target.feature.id in favoriteIdSet,
-                    )
+                    val recentCount = target.recentCount
+                    if (recentCount != null) {
+                        RecentFeatureRow(
+                            count = recentCount,
+                            feature = target.feature,
+                            onClick = {},
+                        )
+                    } else {
+                        FeatureChipBody(
+                            feature = target.feature,
+                            favorited = target.favorited,
+                        )
+                    }
                 },
             ) {
                 // 已收藏的用实心星，和「取消收藏」对应；没收藏的是描边星。
@@ -482,6 +539,19 @@ fun FeaturesScreen(
                     },
                     onClick = { toggleFavorite(target.feature) },
                 )
+                if (target.showRemoveRecent) {
+                    LongPressMenuItem(
+                        text = "从最近使用移除",
+                        icon = {
+                            Icon(Icons.Outlined.HistoryToggleOff, contentDescription = null)
+                        },
+                        onClick = {
+                            // 独立删除事件，不走 openFeature；关闭/取消菜单不调用这里。
+                            recentFeatures.remove(target.feature.id)
+                            closeMenu()
+                        },
+                    )
+                }
             }
         }
     }
@@ -562,12 +632,14 @@ private fun LayoutMenuItem(text: String, selected: Boolean, onClick: () -> Unit)
 private fun StackedFeaturesPane(
     services: List<SchoolService>,
     favoriteFeatures: List<ServiceFeature>,
+    recentFeatures: List<Pair<RecentFeatureCount, ServiceFeature>>,
     favoriteIds: Set<String>,
     sdgyGroups: List<SdgyAppGroup>,
     grabSource: Boolean,
     onOpenFeature: (ServiceFeature) -> Unit,
     onOpenMenuFor: (ServiceFeature, Rect) -> Unit,
     onOpenMenuForFavorite: (ServiceFeature, Rect) -> Unit,
+    onOpenMenuForRecent: (ServiceFeature, Rect) -> Unit,
     scrollState: ScrollState,
     modifier: Modifier = Modifier,
 ) {
@@ -580,8 +652,17 @@ private fun StackedFeaturesPane(
             StackedSectionTitle("收藏")
             FeatureChipRows(favoriteFeatures, onOpenFeature, onOpenMenuForFavorite)
         }
+        if (recentFeatures.isNotEmpty()) {
+            StackedSectionTitle("最近使用")
+            FeatureChipRows(
+                recentFeatures.map { it.second },
+                onOpenFeature,
+                onOpenMenuForRecent,
+                favoriteIds = favoriteIds,
+            )
+        }
 
-        services.filter { it.id != FAVORITES_ID }.forEach { service ->
+        services.filter { it.id != FAVORITES_ID && it.id != RECENT_ID }.forEach { service ->
             if (service.id == "sdgy") {
                 StackedSectionTitle(service.name)
                 sdgyGroups.forEach { group ->
@@ -646,9 +727,11 @@ private fun FeaturePaneContent(
     sdgyGroups: List<SdgyAppGroup>,
     onSdgyGroupsChange: (List<SdgyAppGroup>) -> Unit,
     favoriteFeatures: List<ServiceFeature>,
+    recentFeatures: List<Pair<RecentFeatureCount, ServiceFeature>>,
     favoriteIds: Set<String>,
     onOpenMenuFor: (ServiceFeature, Rect) -> Unit,
     onOpenMenuForFavorite: (ServiceFeature, Rect) -> Unit,
+    onOpenMenuForRecent: (ServiceFeature, RecentFeatureCount, Rect) -> Unit,
     onOpenMenuForEntry: (SdgyAppEntry, Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -676,7 +759,15 @@ private fun FeaturePaneContent(
                 scrollState = scrollStates.getOrPut(pane.id) { ScrollState(0) },
                 modifier = Modifier.fillMaxSize(),
             )
+            pane.id == RECENT_ID -> RecentFeaturesPane(
+                features = recentFeatures,
+                onOpenFeature = onOpenFeature,
+                onOpenMenuFor = onOpenMenuForRecent,
+                scrollState = scrollStates.getOrPut(pane.id) { ScrollState(0) },
+                modifier = Modifier.fillMaxSize(),
+            )
             pane.id == "sdgy" -> SdgyAppsContent(
+                onOpenFeature = onOpenFeature,
                 onOpenNative = onOpenSdgyNative,
                 onOpenWeb = onOpenSdgyWeb,
                 onOpenAccount = { onOpenAccount(pane) },
@@ -780,6 +871,7 @@ private fun ServicePane(
         if (service.id == "sdgy") {
             // 山管app 不再单开二级页：官方功能总表直接铺在右侧面板里。
             SdgyAppsContent(
+                onOpenFeature = onOpenFeature,
                 onOpenNative = onOpenSdgyNative,
                 onOpenWeb = onOpenSdgyWeb,
                 onOpenAccount = { onOpenAccount(service) },
@@ -861,6 +953,117 @@ private fun FavoritesPane(
             }
         } else {
             FeatureChipRows(features = features, onOpenFeature = onOpenFeature, onLongPress = onOpenMenuFor)
+        }
+    }
+}
+
+/** 「最近使用」按近 7 天频次排序，展示前 8 个仍在目录中的功能。 */
+@Composable
+private fun RecentFeaturesPane(
+    features: List<Pair<RecentFeatureCount, ServiceFeature>>,
+    onOpenFeature: (ServiceFeature) -> Unit,
+    onOpenMenuFor: (ServiceFeature, RecentFeatureCount, Rect) -> Unit,
+    scrollState: ScrollState,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .verticalScroll(scrollState)
+            .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 120.dp),
+    ) {
+        if (features.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.History,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(32.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "还没有使用记录",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "打开功能后，近 7 天常用的会显示在这里",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                features.forEach { (count, feature) ->
+                    RecentFeatureRow(
+                        count = count,
+                        feature = feature,
+                        onClick = { onOpenFeature(feature) },
+                        onLongPress = { _, anchor -> onOpenMenuFor(feature, count, anchor) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RecentFeatureRow(
+    count: RecentFeatureCount,
+    feature: ServiceFeature,
+    onClick: () -> Unit,
+    onLongPress: ((ServiceFeature, Rect) -> Unit)? = null,
+) {
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { onLongPress?.invoke(feature, bounds) },
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = feature.icon,
+                contentDescription = null,
+                tint = ServiceCatalog.byId(feature.targetServiceId)?.accent
+                    ?: MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = feature.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = ServiceCatalog.byId(feature.serviceId)?.name ?: feature.serviceId,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "近 7 天 ${count.count} 次",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -1026,6 +1229,7 @@ private fun ChipBody(feature: ServiceFeature, accent: Color, favorited: Boolean 
 
 /** 「收藏」只是功能页里的一个分类，不是需要登录的服务，所以不进 [ServiceCatalog]。 */
 private const val FAVORITES_ID = "favorites"
+private const val RECENT_ID = "recent"
 
 /** 布局偏好的存储：按分类查看（默认）或全部平铺。 */
 private const val LAYOUT_KEY = "feature_layout"
@@ -1036,8 +1240,21 @@ private const val LAYOUT_STACKED = "stacked"
 private data class LongPressTarget(
     val feature: ServiceFeature,
     val anchor: Rect,
-    /** 「收藏」分类里本来就不标星，浮起的胶囊也跟着不标。 */
-    val star: Boolean = true,
+    /** 捕获原胶囊收藏态；最近使用行额外保留次数以复用同一行绘制。 */
+    val favorited: Boolean,
+    val recentCount: RecentFeatureCount? = null,
+    val showRemoveRecent: Boolean = false,
+)
+
+private val RECENT_TAB = SchoolService(
+    id = RECENT_ID,
+    name = "最近使用",
+    summary = "",
+    defaultUrl = "",
+    loginMode = LoginMode.WEB,
+    icon = Icons.Outlined.History,
+    accent = Color.Unspecified,
+    requiresAccount = false,
 )
 
 private val FAVORITES_TAB = SchoolService(
@@ -1055,7 +1272,11 @@ private val FAVORITES_TAB = SchoolService(
  * 把收藏的 ID 还原成功能。教务的走静态目录；山管的条目要从功能表里找，
  * 服务端下架后就找不到，收藏页里不再显示（收藏记录本身保留，重新上架会回来）。
  */
-private fun resolveFavorite(id: String, sdgyGroups: List<SdgyAppGroup>): ServiceFeature? {
+private fun resolveFavorite(id: String, sdgyGroups: List<SdgyAppGroup>): ServiceFeature? =
+    resolveFeature(id, sdgyGroups)
+
+/** 收藏和最近使用共用 ID 还原；下架条目不显示，历史保留到自然过期。 */
+private fun resolveFeature(id: String, sdgyGroups: List<SdgyAppGroup>): ServiceFeature? {
     FeatureCatalog.byId(id)?.let { return it }
     if (!id.startsWith("sdgy.app.")) return null
     val entryId = id.removePrefix("sdgy.app.")
