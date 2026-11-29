@@ -230,18 +230,31 @@ fun FeaturesScreen(
             }
         }
     }
+    fun openRecentMenu(
+        feature: ServiceFeature,
+        count: RecentFeatureCount,
+        anchor: Rect,
+        source: FeatureMenuSource,
+    ) {
+        if (menuTarget != null) return
+        val spec = featureMenuSpec(source)
+        menuTarget = LongPressTarget(
+            feature = feature,
+            anchor = anchor,
+            favorited = favorites.isFavorite(feature.id),
+            recentCount = if (spec.useRecentRow) count else null,
+            showRemoveRecent = spec.showRemoveRecent,
+        )
+        menuVisible = true
+    }
     val openMenuForRecent: (ServiceFeature, RecentFeatureCount, Rect) -> Unit = remember(favorites) {
         { feature, count, anchor ->
-            if (menuTarget == null) {
-                menuTarget = LongPressTarget(
-                    feature = feature,
-                    anchor = anchor,
-                    favorited = favorites.isFavorite(feature.id),
-                    recentCount = count,
-                    showRemoveRecent = true,
-                )
-                menuVisible = true
-            }
+            openRecentMenu(feature, count, anchor, FeatureMenuSource.RecentTab)
+        }
+    }
+    val openMenuForRecentStacked: (ServiceFeature, RecentFeatureCount, Rect) -> Unit = remember(favorites) {
+        { feature, count, anchor ->
+            openRecentMenu(feature, count, anchor, FeatureMenuSource.RecentStacked)
         }
     }
 
@@ -370,7 +383,7 @@ fun FeaturesScreen(
                         recentFeatures = recentFeaturesList,
                         favoriteIds = favoriteIdSet,
                         onOpenMenuForFavorite = openMenuForFavorite,
-                        onOpenMenuForRecent = openMenuFor,
+                        onOpenMenuForRecent = openMenuForRecentStacked,
                         sdgyGroups = sdgyGroups,
                         grabSource = grabSource,
                         onOpenFeature = onOpenFeature,
@@ -639,7 +652,7 @@ private fun StackedFeaturesPane(
     onOpenFeature: (ServiceFeature) -> Unit,
     onOpenMenuFor: (ServiceFeature, Rect) -> Unit,
     onOpenMenuForFavorite: (ServiceFeature, Rect) -> Unit,
-    onOpenMenuForRecent: (ServiceFeature, Rect) -> Unit,
+    onOpenMenuForRecent: (ServiceFeature, RecentFeatureCount, Rect) -> Unit,
     scrollState: ScrollState,
     modifier: Modifier = Modifier,
 ) {
@@ -657,7 +670,10 @@ private fun StackedFeaturesPane(
             FeatureChipRows(
                 recentFeatures.map { it.second },
                 onOpenFeature,
-                onOpenMenuForRecent,
+                { feature, anchor ->
+                    val count = recentFeatures.first { it.second.id == feature.id }.first
+                    onOpenMenuForRecent(feature, count, anchor)
+                },
                 favoriteIds = favoriteIds,
             )
         }
