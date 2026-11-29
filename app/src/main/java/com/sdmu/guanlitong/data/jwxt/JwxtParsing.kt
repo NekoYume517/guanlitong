@@ -65,6 +65,13 @@ internal fun parseExamItems(root: JSONObject): List<ExamItem> {
             type = item.str("khfs", "ksxs", "考试形式").ifBlank { "--" },
             teacher = teacherName(item.str("jsxx", "jsxm")),
             campus = item.str("cdxqmc", "xqmc"),
+            semester = JwxtSemesters.label(item.str("xnmc"), item.str("xqmmc"))
+                .ifBlank {
+                    // 只有代码时按统一规则格式化成可读学年/学期，不把「2025 12」直接摆出来。
+                    JwxtSemesters.format(
+                        JwxtSemesters.key(item.str("xnm"), item.str("xqm")),
+                    )
+                },
         )
     }.sortedBy { it.date + it.start }
 }

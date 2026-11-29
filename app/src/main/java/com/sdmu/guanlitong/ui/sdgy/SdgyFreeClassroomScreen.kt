@@ -86,6 +86,8 @@ import com.sdmu.guanlitong.ui.components.LoginRequired
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.time.DayOfWeek
@@ -126,6 +128,9 @@ fun SdgyFreeClassroomScreen(onBack: () -> Unit, onOpenAccount: () -> Unit) {
     var pendingDateApply by rememberSaveable { mutableStateOf(false) }
     var searchGeneration by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
+    // 同一次换票只能有一个会话在用：两次换票可能互相当掉网页会话，
+    // 所以在页面内串行化请求；这是挂起锁，不会阻塞界面线程。
+    val requestLock = remember { Mutex() }
 
     fun query(): SdgyFreeClassroomQuery? {
         val current = context ?: return null
@@ -143,15 +148,37 @@ fun SdgyFreeClassroomScreen(onBack: () -> Unit, onOpenAccount: () -> Unit) {
         val generation = ++searchGeneration
         loading = true
         error = null
+        val draftDate = dateText
+        val draftLessons = lessonsText
+        val draftBuilding = building
+        val draftKeyword = keyword
         scope.launch {
             try {
-                val base = withTimeout(35_000) { withContext(Dispatchers.IO) { repository.call { SdgyFreeClassroomApi.open(it) } } }
-                if (dateText.isBlank()) dateText = base.selectedDate.toString()
-                if (lessonsText.isBlank()) lessonsText = base.lessons.joinToString(",")
-                val nextQuery = query() ?: SdgyFreeClassroomQuery(base.selectedDate, base.lessons)
-                require(nextQuery.date in base.termStart..base.termEnd) { "请选择 ${base.termStart} 至 ${base.termEnd} 之间的日期" }
-                require(nextQuery.lessons.isNotEmpty()) { "请至少选择一个节次" }
-                val result = withTimeout(65_000) { withContext(Dispatchers.IO) { repository.call { SdgyFreeClassroomApi.query(it, base, nextQuery, 1) } } }
+                // 取默认值、刷新条件和查询共用同一次换票，避免前一次换票被后一次顶掉。
+                val result = withTimeout(65_000) {
+                    withContext(Dispatchers.IO) {
+                        requestLock.withLock {
+                            repository.call { client ->
+                                val session = SdgyFreeClassroomApi.open(client)
+                                val base = session.context()
+                                val nextQuery = SdgyFreeClassroomQuery(
+                                    date = draftDate.ifBlank { base.selectedDate.toString() }.let(LocalDate::parse),
+                                    lessons = SdgyFreeClassroomCodec.parseLessons(
+                                        draftLessons.ifBlank { base.lessons.joinToString(",") },
+                                        base.maxLesson,
+                                    ),
+                                    building = draftBuilding,
+                                    keyword = draftKeyword,
+                                )
+                                require(nextQuery.date in base.termStart..base.termEnd) {
+                                    "请选择 ${base.termStart} 至 ${base.termEnd} 之间的日期"
+                                }
+                                require(nextQuery.lessons.isNotEmpty()) { "请至少选择一个节次" }
+                                session.query(nextQuery, 1)
+                            }
+                        }
+                    }
+                }
                 val fresh = result.context
                 if (generation != searchGeneration) return@launch
                 context = fresh
@@ -172,13 +199,18 @@ fun SdgyFreeClassroomScreen(onBack: () -> Unit, onOpenAccount: () -> Unit) {
     }
 
     fun loadMore() {
-        val current = context ?: return
         val currentQuery = query() ?: return
         if (loading || loadingMore || !hasMore) return
         loadingMore = true
         scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { repository.call { SdgyFreeClassroomApi.query(it, current, currentQuery, page + 1) } }
+                val result = withContext(Dispatchers.IO) {
+                    requestLock.withLock {
+                        repository.call { client ->
+                            SdgyFreeClassroomApi.open(client).query(currentQuery, page + 1)
+                        }
+                    }
+                }
                 rooms = (rooms + result.rooms).distinct()
                 page = result.page
                 hasMore = result.hasMore
@@ -361,6 +393,7 @@ private fun ClassroomScheduleScreen(
     var error by remember(classroom) { mutableStateOf<String?>(null) }
     var tick by remember(classroom) { mutableIntStateOf(0) }
     var detail by remember(classroom) { mutableStateOf<TimetableCourseSlot?>(null) }
+    val requestLock = remember(classroom) { Mutex() }
 
     // 已有课表时刷新不清空页面，只在右上角显示进度。
     LaunchedEffect(classroom, context, tick) {
@@ -369,7 +402,11 @@ private fun ClassroomScheduleScreen(
         val result = runCatching {
             withTimeout(35_000) {
                 withContext(Dispatchers.IO) {
-                    repository.call { SdgyFreeClassroomApi.schedule(it, context, classroom) }
+                    requestLock.withLock {
+                        repository.call { client ->
+                            SdgyFreeClassroomApi.open(client).schedule(context, classroom)
+                        }
+                    }
                 }
             }
         }

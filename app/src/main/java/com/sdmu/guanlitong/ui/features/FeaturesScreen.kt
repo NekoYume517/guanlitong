@@ -1,7 +1,15 @@
 package com.sdmu.guanlitong.ui.features
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,15 +31,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HistoryToggleOff
@@ -42,6 +52,7 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +64,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,8 +84,11 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.content.Context
@@ -81,7 +97,12 @@ import androidx.activity.compose.BackHandler
 import com.sdmu.guanlitong.data.Account
 import com.sdmu.guanlitong.data.FavoriteStore
 import com.sdmu.guanlitong.data.FeatureAction
+import com.sdmu.guanlitong.data.FEATURE_LAYOUT_PREF_KEY
+import com.sdmu.guanlitong.data.FEATURE_LIST_STYLE_PREF_KEY
 import com.sdmu.guanlitong.data.FeatureCatalog
+import com.sdmu.guanlitong.data.FeatureGridMetrics
+import com.sdmu.guanlitong.data.FeatureLayoutMode
+import com.sdmu.guanlitong.data.FeatureListStyle
 import com.sdmu.guanlitong.data.LoginMode
 import com.sdmu.guanlitong.data.RecentFeatureCount
 import com.sdmu.guanlitong.data.RecentFeatureStore
@@ -167,14 +188,17 @@ fun FeaturesScreen(
     val layoutPrefs = remember(context) {
         context.getSharedPreferences("guanlitong_ui", Context.MODE_PRIVATE)
     }
-    var stacked by remember {
-        mutableStateOf(layoutPrefs.getString(LAYOUT_KEY, LAYOUT_TABS) == LAYOUT_STACKED)
+    var layoutMode by remember {
+        mutableStateOf(
+            FeatureLayoutMode.fromKey(layoutPrefs.getString(FEATURE_LAYOUT_PREF_KEY, null)),
+        )
     }
     var layoutMenuOpen by remember { mutableStateOf(false) }
-    val chooseLayout: (Boolean) -> Unit = { value ->
-        stacked = value
-        layoutMenuOpen = false
-        layoutPrefs.edit().putString(LAYOUT_KEY, if (value) LAYOUT_STACKED else LAYOUT_TABS).apply()
+    // 列表样式与「按分类/全部平铺」相互独立，存在同一个偏好文件里，默认流式。
+    var listStyle by remember {
+        mutableStateOf(
+            FeatureListStyle.fromKey(layoutPrefs.getString(FEATURE_LIST_STYLE_PREF_KEY, null)),
+        )
     }
 
     // 长按胶囊弹菜单，点了「收藏 / 取消收藏」才真的改。
@@ -202,29 +226,31 @@ fun FeaturesScreen(
             }
         }
     }
-    val openMenuFor: (ServiceFeature, Rect) -> Unit = remember(favorites) {
+    val openMenuFor: (ServiceFeature, Rect) -> Unit = remember(favorites, listStyle) {
         { feature, anchor ->
             if (menuTarget == null) {
                 menuTarget = LongPressTarget(
                     feature = feature,
                     anchor = anchor,
                     favorited = favorites.isFavorite(feature.id),
+                    style = listStyle,
                 )
                 menuVisible = true
             }
         }
     }
-    val openMenuForEntry: (SdgyAppEntry, Rect) -> Unit = remember(favorites) {
+    val openMenuForEntry: (SdgyAppEntry, Rect) -> Unit = remember(favorites, listStyle) {
         { entry, anchor -> openMenuFor(FeatureCatalog.sdgyApp(entry), anchor) }
     }
     // 「收藏」分类里的胶囊不标星，浮起的那份也保持一致。
-    val openMenuForFavorite: (ServiceFeature, Rect) -> Unit = remember(favorites) {
+    val openMenuForFavorite: (ServiceFeature, Rect) -> Unit = remember(favorites, listStyle) {
         { feature, anchor ->
             if (menuTarget == null) {
                 menuTarget = LongPressTarget(
                     feature = feature,
                     anchor = anchor,
                     favorited = false,
+                    style = listStyle,
                 )
                 menuVisible = true
             }
@@ -244,18 +270,34 @@ fun FeaturesScreen(
             favorited = favorites.isFavorite(feature.id),
             recentCount = if (spec.useRecentRow) count else null,
             showRemoveRecent = spec.showRemoveRecent,
+            style = listStyle,
         )
         menuVisible = true
     }
-    val openMenuForRecent: (ServiceFeature, RecentFeatureCount, Rect) -> Unit = remember(favorites) {
+    val openMenuForRecent: (ServiceFeature, RecentFeatureCount, Rect) -> Unit = remember(favorites, listStyle) {
         { feature, count, anchor ->
             openRecentMenu(feature, count, anchor, FeatureMenuSource.RecentTab)
         }
     }
-    val openMenuForRecentStacked: (ServiceFeature, RecentFeatureCount, Rect) -> Unit = remember(favorites) {
+    val openMenuForRecentStacked: (ServiceFeature, RecentFeatureCount, Rect) -> Unit = remember(favorites, listStyle) {
         { feature, count, anchor ->
             openRecentMenu(feature, count, anchor, FeatureMenuSource.RecentStacked)
         }
+    }
+    // 主布局与样式切换都要收起已打开的长按菜单，所以放在菜单状态之后。
+    val chooseLayout: (FeatureLayoutMode) -> Unit = { mode ->
+        layoutMode = mode
+        layoutMenuOpen = false
+        menuVisible = false
+        menuTarget = null
+        layoutPrefs.edit().putString(FEATURE_LAYOUT_PREF_KEY, mode.key).apply()
+    }
+    val chooseListStyle: (FeatureListStyle) -> Unit = { style ->
+        listStyle = style
+        layoutMenuOpen = false
+        menuVisible = false
+        menuTarget = null
+        layoutPrefs.edit().putString(FEATURE_LIST_STYLE_PREF_KEY, style.key).apply()
     }
 
     val keyword = query.trim()
@@ -303,6 +345,10 @@ fun FeaturesScreen(
         // 点菜单外面由菜单自己的全屏点击层接住，事件到不了下面的胶囊。
         val blurMenu = menuTarget != null && Build.VERSION.SDK_INT >= 31
 
+        CompositionLocalProvider(
+            LocalFeatureListStyle provides listStyle,
+            LocalFeatureLayoutMode provides layoutMode,
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -329,16 +375,36 @@ fun FeaturesScreen(
                             expanded = layoutMenuOpen,
                             onDismissRequest = { layoutMenuOpen = false },
                         ) {
-                            LayoutMenuItem(
-                                text = "按分类查看",
-                                selected = !stacked,
-                                onClick = { chooseLayout(false) },
+                            Text(
+                                text = "列表布局",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             )
                             LayoutMenuItem(
                                 text = "全部平铺",
-                                selected = stacked,
-                                onClick = { chooseLayout(true) },
+                                selected = layoutMode == FeatureLayoutMode.Stacked,
+                                onClick = { chooseLayout(FeatureLayoutMode.Stacked) },
                             )
+                            LayoutMenuItem(
+                                text = "分栏布局",
+                                selected = layoutMode == FeatureLayoutMode.Split,
+                                onClick = { chooseLayout(FeatureLayoutMode.Split) },
+                            )
+                            HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                            Text(
+                                text = "列表样式",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                            FeatureListStyle.entries.forEach { style ->
+                                LayoutMenuItem(
+                                    text = style.label,
+                                    selected = listStyle == style,
+                                    onClick = { chooseListStyle(style) },
+                                )
+                            }
                         }
                     }
                 }
@@ -371,41 +437,20 @@ fun FeaturesScreen(
 
             Spacer(Modifier.padding(top = 12.dp))
 
-            if (!searching && stacked) {
-                // 全部平铺：一页里按服务分节，一级标题是服务，二级标题是官方分组。
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    StackedFeaturesPane(
-                        services = services,
-                        favoriteFeatures = favoriteFeatures,
-                        recentFeatures = recentFeaturesList,
-                        favoriteIds = favoriteIdSet,
-                        onOpenMenuForFavorite = openMenuForFavorite,
-                        onOpenMenuForRecent = openMenuForRecentStacked,
-                        sdgyGroups = sdgyGroups,
-                        grabSource = grabSource,
-                        onOpenFeature = onOpenFeature,
-                        onOpenMenuFor = openMenuFor,
-                        scrollState = scrollStates.getOrPut(LAYOUT_STACKED) { ScrollState(0) },
-                        modifier = (if (compact) {
-                            Modifier.fillMaxWidth()
-                        } else {
-                            Modifier.widthIn(max = 760.dp).fillMaxWidth()
-                        }).fillMaxHeight(),
-                    )
-                }
-            } else if (compact) {
-                // 搜索时只留搜索结果，分类 tab 不占位置。
-                if (!searching) {
-                    ServiceChipBar(
-                        services = services,
-                        selectedId = selected.id,
-                        onSelect = onSelectService,
-                    )
-                    Spacer(Modifier.padding(top = 8.dp))
-                }
+            // 主布局切换与列表样式一致：淡入淡出加轻微缩放，滚动状态仍由外层 scrollStates 保存。
+            AnimatedContent(
+                targetState = layoutMode,
+                transitionSpec = {
+                    ((fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.97f)) togetherWith
+                        (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.97f)))
+                        .using(SizeTransform(clip = false))
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                label = "mainLayout",
+            ) { layout ->
+            Box(Modifier.fillMaxSize()) {
+            if (searching) {
+                // 搜索时两种布局都只显示搜索结果，不显示服务栏或分类 tab。
                 FeaturePaneContent(
                     selected = selected,
                     account = account,
@@ -431,40 +476,72 @@ fun FeaturesScreen(
                     onOpenMenuForFavorite = openMenuForFavorite,
                     onOpenMenuForRecent = openMenuForRecent,
                     onOpenMenuForEntry = openMenuForEntry,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                 )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+            } else if (layout == FeatureLayoutMode.Stacked) {
+                // 全部平铺：一页里按服务分节，一级标题是服务，二级标题是官方分组。
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
-                    // 搜索时只留搜索结果，左侧分类栏不占位置。
-                    if (!searching) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .width(124.dp)
-                                .fillMaxHeight(),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            items(services.size, key = { services[it].id }) { index ->
-                                val service = services[index]
-                                ServiceRailTab(
-                                    service = service,
-                                    selected = service.id == selected.id,
-                                    onClick = { onSelectService(service.id) },
-                                )
-                            }
+                    StackedFeaturesPane(
+                        services = services,
+                        favoriteFeatures = favoriteFeatures,
+                        recentFeatures = recentFeaturesList,
+                        favoriteIds = favoriteIdSet,
+                        onOpenMenuForFavorite = openMenuForFavorite,
+                        onOpenMenuForRecent = openMenuForRecentStacked,
+                        sdgyGroups = sdgyGroups,
+                        grabSource = grabSource,
+                        onOpenFeature = onOpenFeature,
+                        onOpenMenuFor = openMenuFor,
+                        scrollState = scrollStates.getOrPut(FeatureLayoutMode.Stacked.key) {
+                            ScrollState(0)
+                        },
+                        modifier = (if (compact) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier.widthIn(max = 760.dp).fillMaxWidth()
+                        }).fillMaxHeight(),
+                    )
+                }
+            } else {
+                // 分栏：手机和平板都用左侧竖栏，宽度按可用宽度算，不再退回顶部横 tab。
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                // 最小 104dp：扣掉列表与条目的内边距后仍能完整放下「校园网认证」。
+                // 手机约 104–115dp，平板最多 124dp；分割线跟着左栏右边缘走。
+                val railWidth = (maxWidth * 0.28f).coerceIn(104.dp, 124.dp)
+                val railState = rememberLazyListState()
+                // 服务多时竖栏可以滚动，切服务后把选中项滚进可视区。
+                LaunchedEffect(selected.id) {
+                    val index = services.indexOfFirst { it.id == selected.id }
+                    if (index >= 0) railState.animateScrollToItem(index)
+                }
+                Row(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = railState,
+                        modifier = Modifier
+                            .width(railWidth)
+                            .fillMaxHeight(),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(services.size, key = { services[it].id }) { index ->
+                            val service = services[index]
+                            ServiceRailTab(
+                                service = service,
+                                selected = service.id == selected.id,
+                                onClick = { onSelectService(service.id) },
+                            )
                         }
-
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        )
                     }
+
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    )
 
                     FeaturePaneContent(
                         selected = selected,
@@ -489,12 +566,17 @@ fun FeaturesScreen(
                         favoriteIds = favoriteIdSet,
                         onOpenMenuFor = openMenuFor,
                         onOpenMenuForFavorite = openMenuForFavorite,
-                    onOpenMenuForRecent = openMenuForRecent,
+                        onOpenMenuForRecent = openMenuForRecent,
                         onOpenMenuForEntry = openMenuForEntry,
-                        modifier = Modifier.weight(1f),
+                        // 右栏左侧只留 8dp，内容整体左移；右侧 12dp 防止贴边。
+                        modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 12.dp),
                     )
                 }
+                }
             }
+            }
+            }
+        }
         }
 
         // 收藏结果的提示条，贴在页面底部、导航栏上方。
@@ -533,8 +615,10 @@ fun FeaturesScreen(
                             onClick = {},
                         )
                     } else {
-                        FeatureChipBody(
+                        // 复用当前样式的同一份绘制，浮起的那份不会变回胶囊。
+                        FeatureItemBody(
                             feature = target.feature,
+                            style = target.style,
                             favorited = target.favorited,
                         )
                     }
@@ -570,60 +654,6 @@ fun FeaturesScreen(
     }
 }
 
-@Composable
-private fun ServiceChipBar(
-    services: List<SchoolService>,
-    selectedId: String,
-    onSelect: (String) -> Unit,
-) {
-    val state = rememberLazyListState()
-    LaunchedEffect(selectedId) {
-        val index = services.indexOfFirst { it.id == selectedId }
-        if (index >= 0) state.animateScrollToItem(index)
-    }
-    LazyRow(
-        state = state,
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(services.size, key = { services[it].id }) { index ->
-            val service = services[index]
-            val selected = service.id == selectedId
-            Surface(
-                shape = CircleShape,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                contentColor = if (selected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { onSelect(service.id) },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 36.dp)
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = service.name,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontSize = 13.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
 
 /** 右上角布局菜单的一项，当前生效的那项带勾。 */
 @Composable
@@ -797,6 +827,8 @@ private fun FeaturePaneContent(
                 onGroupsChange = onSdgyGroupsChange,
                 onLongPressEntry = onOpenMenuForEntry,
                 favoriteIds = favoriteIds,
+                // 山管应用与普通服务用同一份列表样式。
+                listStyle = LocalFeatureListStyle.current,
             )
             else -> ServicePane(
                 service = pane,
@@ -832,31 +864,34 @@ private fun ServiceRailTab(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            // 左栏最窄约 96dp：内边距和竖条收一点，把宽度留给服务名。
+            .padding(horizontal = 6.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 选中项多一条主色竖条，比只换底色更容易扫到。
         Box(
             modifier = Modifier
-                .width(3.dp)
+                .width(2.5.dp)
                 .height(16.dp)
                 .clip(CircleShape)
                 .background(
                     if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
                 ),
         )
-        Spacer(Modifier.width(7.dp))
+        Spacer(Modifier.width(5.dp))
+        // 默认字体一行为主；用户把系统字体调大时允许折成两行，避免服务名被省略。
+        val fontScale = LocalDensity.current.fontScale
         Text(
             text = service.name,
             style = MaterialTheme.typography.bodyMedium,
-            fontSize = 13.sp,
+            fontSize = if (fontScale > 1.3f) 12.sp else 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) {
                 MaterialTheme.colorScheme.onSecondaryContainer
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            maxLines = 1,
+            maxLines = if (fontScale > 1.15f) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -898,6 +933,7 @@ private fun ServicePane(
                 externalQuery = "",
                 flowChips = true,
                 favoriteIds = favoriteIds,
+                listStyle = LocalFeatureListStyle.current,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
             )
         } else {
@@ -1134,69 +1170,206 @@ private fun SearchResultsPane(
     }
 }
 
+/** 页面级列表样式；普通列表与长按浮层共用同一套绘制。 */
+internal val LocalFeatureListStyle = compositionLocalOf { FeatureListStyle.Flow }
+
+/** 页面级主布局；多列样式据此决定 1 列（分栏）还是 2 列（全部平铺）。 */
+internal val LocalFeatureLayoutMode = compositionLocalOf { FeatureLayoutMode.Stacked }
+
+/**
+ * 一组功能入口。样式切换时旧布局淡出、新布局淡入并轻微缩放，容器高度跟着内容动画，
+ * 分节各自过渡，页面滚动状态仍由外层滚动容器保存。
+ */
 @Composable
 private fun FeatureChipRows(
     features: List<ServiceFeature>,
     onOpenFeature: (ServiceFeature) -> Unit,
-    /** 长按胶囊，带上它在窗口里的位置，用来定位菜单。 */
+    /** 长按条目，带上它在窗口里的位置，用来定位菜单。 */
     onLongPress: ((ServiceFeature, Rect) -> Unit)? = null,
     /** 已收藏的入口在图标前打一颗星；「收藏」分类里全都有，就不用重复标。 */
     favoriteIds: Set<String> = emptySet(),
 ) {
-    FlowChipRow(modifier = Modifier.fillMaxWidth()) {
-        features.forEach { feature ->
-            FeatureChip(
-                feature = feature,
-                favorited = feature.id in favoriteIds,
-                onClick = { onOpenFeature(feature) },
-                onLongPress = onLongPress,
-            )
+    FeatureItemsAnimated(
+        features = features,
+        style = LocalFeatureListStyle.current,
+        onOpenFeature = onOpenFeature,
+        onLongPress = onLongPress,
+        favoriteIds = favoriteIds,
+    )
+}
+
+/**
+ * 样式切换的唯一动画入口：普通功能列表和山管应用列表都走这里，
+ * 避免一个列表有转场、另一个瞬时重排。只包一层 AnimatedContent，
+ * 滚动容器留在外层，切样式不会重置位置。
+ */
+@Composable
+internal fun FeatureItemsAnimated(
+    features: List<ServiceFeature>,
+    style: FeatureListStyle,
+    onOpenFeature: (ServiceFeature) -> Unit,
+    onLongPress: ((ServiceFeature, Rect) -> Unit)?,
+    favoriteIds: Set<String>,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedContent(
+        targetState = style,
+        transitionSpec = {
+            ((fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.96f)) togetherWith
+                (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.96f)))
+                .using(SizeTransform(clip = false))
+        },
+        modifier = modifier.fillMaxWidth().animateContentSize(),
+        label = "featureItemsStyle",
+    ) { current ->
+        FeatureItems(features, current, onOpenFeature, onLongPress, favoriteIds)
+    }
+}
+
+/** 统一的功能条目排布；山管应用在功能页里也走这一份，样式与普通服务完全一致。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FeatureItems(
+    features: List<ServiceFeature>,
+    style: FeatureListStyle,
+    onOpenFeature: (ServiceFeature) -> Unit,
+    onLongPress: ((ServiceFeature, Rect) -> Unit)?,
+    favoriteIds: Set<String>,
+) {
+    // 固定单元格宽度：功能不足一列时也保持 4 列/2 列的格子大小，不靠 weight 撑满整行。
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        when (style) {
+            FeatureListStyle.Flow -> FlowChipRow(modifier = Modifier.fillMaxWidth()) {
+                features.forEach { feature ->
+                    FeatureItem(feature, style, feature.id in favoriteIds, onOpenFeature, onLongPress)
+                }
+            }
+
+            FeatureListStyle.Grid,
+            FeatureListStyle.Square,
+            -> {
+                // 分栏右栏较窄时降为 3 列，避免图标底和文字溢出单元格。
+                val columns = FeatureGridMetrics.gridColumns(maxWidth.value)
+                val cell = FeatureGridMetrics.cellWidthDp(maxWidth.value, columns).dp
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        FeatureGridMetrics.SPACING_DP.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    maxItemsInEachRow = columns,
+                ) {
+                    features.forEach { feature ->
+                        FeatureItem(
+                            feature, style, feature.id in favoriteIds, onOpenFeature, onLongPress,
+                            modifier = Modifier.width(cell),
+                        )
+                    }
+                }
+            }
+
+            FeatureListStyle.Multi -> {
+                // 列数只看主布局：分栏 1 列全宽，全部平铺 2 列。
+                val columns = FeatureGridMetrics.multiColumns(LocalFeatureLayoutMode.current)
+                val cell = FeatureGridMetrics.cellWidthDp(maxWidth.value, columns).dp
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        FeatureGridMetrics.SPACING_DP.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = columns,
+                ) {
+                    features.forEach { feature ->
+                        FeatureItem(
+                            feature, style, feature.id in favoriteIds, onOpenFeature, onLongPress,
+                            modifier = Modifier.width(cell),
+                        )
+                    }
+                }
+            }
+
+            FeatureListStyle.Single -> Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                features.forEach { feature ->
+                    FeatureItem(
+                        feature, style, feature.id in favoriteIds, onOpenFeature, onLongPress,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }
 
-/** 与山管 App 的胶囊保持同一尺寸：36dp 高、11dp 横向内边距、18dp 图标。 */
+/** 带点击与长按的条目外壳；所有样式都在这里量一次窗口位置，供菜单锚点使用。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FeatureChip(
+private fun FeatureItem(
     feature: ServiceFeature,
-    onClick: () -> Unit,
-    onLongPress: ((ServiceFeature, Rect) -> Unit)? = null,
-    favorited: Boolean = false,
+    style: FeatureListStyle,
+    favorited: Boolean,
+    onOpenFeature: (ServiceFeature) -> Unit,
+    onLongPress: ((ServiceFeature, Rect) -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
-    // 长按时才取位置；用最新的布局坐标，避免闭包拿到过期的。
-    var chipBounds by remember { mutableStateOf(Rect.Zero) }
-    val accent = ServiceCatalog.byId(feature.targetServiceId)?.accent
-        ?: MaterialTheme.colorScheme.primary
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier
-            .onGloballyPositioned { chipBounds = it.boundsInWindow() }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    Box(
+        modifier
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
             .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongPress?.let { open -> { open(feature, chipBounds) } },
+                onClick = { onOpenFeature(feature) },
+                onLongClick = onLongPress?.let { open -> { open(feature, bounds) } },
             ),
     ) {
-        ChipBody(feature, accent, favorited)
+        FeatureItemBody(feature, style, favorited)
     }
 }
 
 /**
- * 只负责画胶囊，不带点击。
- * 列表里和长按菜单里浮起的那一份用的是同一个，所以两处外观完全一致。
+ * 只负责按样式画一个功能入口，不带点击。
+ * 列表里和长按菜单里浮起的那一份用的是同一个，所以两处外观与尺寸一致。
  */
 @Composable
-internal fun FeatureChipBody(feature: ServiceFeature, favorited: Boolean = false) {
-    ChipBody(
-        feature = feature,
-        accent = ServiceCatalog.byId(feature.targetServiceId)?.accent ?: MaterialTheme.colorScheme.primary,
-        favorited = favorited,
-    )
+internal fun FeatureItemBody(
+    feature: ServiceFeature,
+    style: FeatureListStyle,
+    favorited: Boolean = false,
+) {
+    val accent = ServiceCatalog.byId(feature.targetServiceId)?.accent
+        ?: MaterialTheme.colorScheme.primary
+    when (style) {
+        FeatureListStyle.Flow -> FlowEntry(feature, accent, favorited)
+        FeatureListStyle.Grid -> TileEntry(feature, accent, favorited, square = false)
+        FeatureListStyle.Square -> TileEntry(feature, accent, favorited, square = true)
+        FeatureListStyle.Single -> SingleEntry(feature, accent, favorited)
+        FeatureListStyle.Multi -> MultiEntry(feature, accent, favorited)
+    }
 }
 
 @Composable
-private fun ChipBody(feature: ServiceFeature, accent: Color, favorited: Boolean = false) {
+private fun FeatureIcon(feature: ServiceFeature, accent: Color, size: Dp) {
+    val officialIcon = com.sdmu.guanlitong.ui.components.rememberRemoteIcon(feature.iconUrl)
+    if (officialIcon != null) {
+        androidx.compose.foundation.Image(
+            bitmap = officialIcon,
+            contentDescription = null,
+            modifier = Modifier.size(size),
+        )
+    } else {
+        Icon(
+            imageVector = feature.icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(size),
+        )
+    }
+}
+
+@Composable
+private fun FlowEntry(feature: ServiceFeature, accent: Color, favorited: Boolean) {
     Surface(
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1216,21 +1389,7 @@ private fun ChipBody(feature: ServiceFeature, accent: Color, favorited: Boolean 
                 )
                 Spacer(Modifier.width(4.dp))
             }
-            val officialIcon = com.sdmu.guanlitong.ui.components.rememberRemoteIcon(feature.iconUrl)
-            if (officialIcon != null) {
-                androidx.compose.foundation.Image(
-                    bitmap = officialIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            } else {
-                Icon(
-                    imageVector = feature.icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            FeatureIcon(feature, accent, 18.dp)
             Spacer(Modifier.width(6.dp))
             Text(
                 text = feature.title,
@@ -1243,14 +1402,181 @@ private fun ChipBody(feature: ServiceFeature, accent: Color, favorited: Boolean 
     }
 }
 
+/** 宫格/方格：上面图标底，下面功能名；收藏用图标右上角的小星表示。 */
+@Composable
+private fun TileEntry(feature: ServiceFeature, accent: Color, favorited: Boolean, square: Boolean) {
+    // 图标底跟随单元格宽度：分栏右栏的 3 列格子比全部平铺窄，固定 52dp 会溢出。
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val iconBase = FeatureGridMetrics.tileIconSizeDp(maxWidth.value).dp
+        val narrow = maxWidth < 72.dp
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(iconBase)
+                    .clip(if (square) RoundedCornerShape(if (narrow) 12.dp else 16.dp) else CircleShape)
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                FeatureIcon(feature, accent, iconBase * 0.5f)
+                if (favorited) {
+                    Icon(
+                        imageVector = Icons.Outlined.Star,
+                        contentDescription = "已收藏",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(if (narrow) 2.dp else 4.dp)
+                            .size(if (narrow) 10.dp else 12.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = feature.title,
+                style = MaterialTheme.typography.labelMedium,
+                // 格子很窄时不缩图标，改用小一号字号，一行省略。
+                fontSize = if (narrow) 11.sp else 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 2.dp, end = 2.dp),
+            )
+        }
+    }
+}
+
+/** 垂直单列：左图标、标题与副标题、右侧箭头。 */
+@Composable
+private fun SingleEntry(feature: ServiceFeature, accent: Color, favorited: Boolean) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 分栏右栏很窄时图标底收一点，正文区域留出更多宽度。
+        val iconBase = minOf(38.dp, maxWidth * 0.18f)
+            .coerceAtLeast(minOf(28.dp, maxWidth))
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(iconBase)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                FeatureIcon(feature, accent, iconBase * 0.58f)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (favorited) {
+                        Icon(
+                            imageVector = Icons.Outlined.Star,
+                            contentDescription = "已收藏",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = feature.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (feature.subtitle.isNotBlank()) {
+                    Text(
+                        text = feature.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        }
+    }
+}
+
+/** 多列卡片：两列，图标加标题与单行副标题。 */
+@Composable
+private fun MultiEntry(feature: ServiceFeature, accent: Color, favorited: Boolean) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 两列卡片在分栏下只有约 100dp，图标底按可用宽度收，避免挤压标题。
+        val iconBase = minOf(34.dp, maxWidth * 0.32f)
+            .coerceAtLeast(minOf(22.dp, maxWidth))
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(iconBase)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                FeatureIcon(feature, accent, iconBase * 0.6f)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (favorited) {
+                        Icon(
+                            imageVector = Icons.Outlined.Star,
+                            contentDescription = "已收藏",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Spacer(Modifier.width(3.dp))
+                    }
+                    Text(
+                        text = feature.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (feature.subtitle.isNotBlank()) {
+                    Text(
+                        text = feature.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        }
+    }
+}
+
 /** 「收藏」只是功能页里的一个分类，不是需要登录的服务，所以不进 [ServiceCatalog]。 */
 private const val FAVORITES_ID = "favorites"
 private const val RECENT_ID = "recent"
 
 /** 布局偏好的存储：按分类查看（默认）或全部平铺。 */
-private const val LAYOUT_KEY = "feature_layout"
-private const val LAYOUT_TABS = "tabs"
-private const val LAYOUT_STACKED = "stacked"
 
 /** 正被长按的功能，以及它在窗口里的位置。 */
 private data class LongPressTarget(
@@ -1260,6 +1586,8 @@ private data class LongPressTarget(
     val favorited: Boolean,
     val recentCount: RecentFeatureCount? = null,
     val showRemoveRecent: Boolean = false,
+    /** 长按那一刻的列表样式，浮层按同一份样式绘制。 */
+    val style: FeatureListStyle = FeatureListStyle.Flow,
 )
 
 private val RECENT_TAB = SchoolService(

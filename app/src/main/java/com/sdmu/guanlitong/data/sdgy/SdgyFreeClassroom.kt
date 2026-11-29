@@ -262,119 +262,176 @@ object SdgyFreeClassroomCodec {
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }
 
-/** 沿用山管真实换票；同一次查询复用网页 CookieJar，不能丢失换票会话。 */
-object SdgyFreeClassroomApi {
-    private const val ROOT = "/ydxy_commonmodule/html/freeclassroom/"
-    private const val PAGE_SIZE = 10
+private const val FREE_CLASSROOM_ROOT = "/ydxy_commonmodule/html/freeclassroom/"
+private const val FREE_CLASSROOM_PAGE_SIZE = 10
 
-    fun open(client: SdgyClient): SdgyFreeClassroomContext {
-        val transport = Transport(client)
-        val html = transport.page(client.springboardUrl("common_freeclassroom"))
-        return SdgyFreeClassroomCodec.parseContext(html.body)
-    }
+/** 会话内的一次网页响应；token 是这次响应之后 CookieJar 里的最新值。 */
+internal data class SdgyFreeClassroomResponse(val body: String, val url: String, val token: String)
 
-    fun query(client: SdgyClient, context: SdgyFreeClassroomContext, query: SdgyFreeClassroomQuery, page: Int): SdgyFreeClassroomPage {
-        val transport = Transport(client)
-        val html = transport.page(client.springboardUrl("common_freeclassroom"))
+/** 一次网页换票的传输层；抽成接口只为让 JVM 测试验证同一次换票内的请求顺序。 */
+internal interface SdgyFreeClassroomTransport {
+    fun page(url: String, form: Map<String, String> = emptyMap()): SdgyFreeClassroomResponse
+
+    fun request(
+        url: String,
+        form: Map<String, String> = emptyMap(),
+        headers: Map<String, String> = emptyMap(),
+        method: String = "GET",
+    ): SdgyFreeClassroomResponse
+}
+
+/**
+ * 空闲教室的一次网页会话。
+ *
+ * 一次操作只换一次票：入口页、backIndex 刷新、查询和教室课表都走同一个 CookieJar，
+ * 每次请求用的都是最新一次响应带回的 token 与页面上下文，
+ * 不会出现新 Cookie 配旧页面参数，或页面刷新后仍拿入口 token 发请求。
+ */
+class SdgyFreeClassroomSession internal constructor(
+    private val transport: SdgyFreeClassroomTransport,
+    private val entryUrl: String,
+) {
+    private var entry: SdgyFreeClassroomResponse? = null
+
+    private fun open(): SdgyFreeClassroomResponse =
+        entry ?: transport.page(entryUrl).also { entry = it }
+
+    fun context(): SdgyFreeClassroomContext = SdgyFreeClassroomCodec.parseContext(open().body)
+
+    fun query(query: SdgyFreeClassroomQuery, page: Int): SdgyFreeClassroomPage {
+        val html = open()
         val initial = SdgyFreeClassroomCodec.parseContext(html.body)
         // 日期、节次或楼宇变化时走 backIndex；服务器据此刷新 weekNum 与 dayOfWeek。
-        val current = if (initial.selectedDate == query.date && initial.lessons == query.lessons && initial.building == query.building) {
-            initial
+        val refreshed = if (initial.selectedDate == query.date &&
+            initial.lessons == query.lessons && initial.building == query.building) {
+            null
         } else {
-            val refreshed = transport.page(resolve(html.url, ROOT + "backIndex"),
-                SdgyFreeClassroomCodec.backIndexQuery(initial, query.date, query.lessons, query.building, html.token))
-            SdgyFreeClassroomCodec.parseContext(refreshed.body)
+            transport.page(
+                resolve(html.url, FREE_CLASSROOM_ROOT + "backIndex"),
+                SdgyFreeClassroomCodec.backIndexQuery(initial, query.date, query.lessons, query.building, html.token),
+            )
         }
-        val raw = transport.request(resolve(html.url, ROOT + "getList"),
-            SdgyFreeClassroomCodec.requestForm(current, query, page, PAGE_SIZE),
-            headers = mapOf("t" to html.token), method = "POST").body
+        val latest = refreshed ?: html
+        val current = refreshed?.let { SdgyFreeClassroomCodec.parseContext(it.body) } ?: initial
+        val raw = transport.request(
+            resolve(latest.url, FREE_CLASSROOM_ROOT + "getList"),
+            SdgyFreeClassroomCodec.requestForm(current, query, page, FREE_CLASSROOM_PAGE_SIZE),
+            headers = mapOf("t" to latest.token), method = "POST",
+        ).body
         val rooms = SdgyFreeClassroomCodec.parseRooms(raw)
         val rawCount = JSONObject(raw).optJSONArray("result")?.length() ?: rooms.size
-        return SdgyFreeClassroomPage(rooms, page, SdgyFreeClassroomCodec.hasMoreRooms(rawCount, PAGE_SIZE), current)
+        return SdgyFreeClassroomPage(
+            rooms, page, SdgyFreeClassroomCodec.hasMoreRooms(rawCount, FREE_CLASSROOM_PAGE_SIZE), current,
+        )
     }
 
-    fun schedule(client: SdgyClient, context: SdgyFreeClassroomContext, classroom: String): SdgyClassroomSchedule {
-        val transport = Transport(client)
-        val html = transport.page(client.springboardUrl("common_freeclassroom"))
+    fun schedule(context: SdgyFreeClassroomContext, classroom: String): SdgyClassroomSchedule {
+        val html = open()
         val initial = SdgyFreeClassroomCodec.parseContext(html.body)
-        val current = if (initial.selectedDate == context.selectedDate && initial.weekNum == context.weekNum) {
-            initial
+        // 与 query 用同一套判断：日期、周次、节次和楼宇都一致才复用入口页的上下文，
+        // 否则先用入口 token 走 backIndex，再用刷新后的 context 与 token 请求课表。
+        val unchanged = initial.selectedDate == context.selectedDate &&
+            initial.weekNum == context.weekNum &&
+            initial.lessons == context.lessons &&
+            initial.building == context.building
+        val refreshed = if (unchanged) {
+            null
         } else {
-            val refreshed = transport.page(resolve(html.url, ROOT + "backIndex"),
-                SdgyFreeClassroomCodec.backIndexQuery(initial, context.selectedDate, context.lessons,
-                    context.building, html.token))
-            SdgyFreeClassroomCodec.parseContext(refreshed.body)
+            transport.page(
+                resolve(html.url, FREE_CLASSROOM_ROOT + "backIndex"),
+                SdgyFreeClassroomCodec.backIndexQuery(
+                    initial, context.selectedDate, context.lessons, context.building, html.token,
+                ),
+            )
         }
-        val detail = transport.page(resolve(html.url, ROOT + "showClassroomSchedules"),
-            SdgyFreeClassroomCodec.scheduleQuery(current, classroom, html.token))
+        val latest = refreshed ?: html
+        val current = refreshed?.let { SdgyFreeClassroomCodec.parseContext(it.body) } ?: initial
+        val detail = transport.page(
+            resolve(latest.url, FREE_CLASSROOM_ROOT + "showClassroomSchedules"),
+            SdgyFreeClassroomCodec.scheduleQuery(current, classroom, latest.token),
+        )
         return SdgyFreeClassroomCodec.parseSchedule(detail.body, current, classroom)
     }
 
-    fun buildings(client: SdgyClient, campus: String): List<String> {
+    fun buildings(campus: String): List<String> {
         if (campus.isBlank()) return emptyList()
-        val transport = Transport(client)
-        val html = transport.page(client.springboardUrl("common_freeclassroom"))
-        val raw = transport.request(resolve(html.url, ROOT + "getBuildingList"), mapOf("campus" to campus),
-            headers = mapOf("t" to html.token), method = "POST").body
+        val html = open()
+        val raw = transport.request(
+            resolve(html.url, FREE_CLASSROOM_ROOT + "getBuildingList"),
+            mapOf("campus" to campus),
+            headers = mapOf("t" to html.token), method = "POST",
+        ).body
         return SdgyFreeClassroomCodec.parseBuildings(raw)
     }
+}
 
-    private data class Response(val body: String, val url: String, val token: String)
+/** 沿用山管真实换票：一个会话一个 CookieJar，进入页面时只换一次票。 */
+object SdgyFreeClassroomApi {
+    fun open(client: SdgyClient): SdgyFreeClassroomSession =
+        SdgyFreeClassroomSession(HttpTransport(client), client.springboardUrl("common_freeclassroom"))
+}
 
-    private class Transport(client: SdgyClient) {
-        private val auth = client.webAuth()
-        private val http = okhttp3.OkHttpClient.Builder()
-            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
-            .followRedirects(false)
-            .cookieJar(object : okhttp3.CookieJar {
-                private val cookies = mutableListOf<okhttp3.Cookie>()
-                override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {
-                    this.cookies.removeAll { old -> cookies.any { it.name == old.name && it.domain == old.domain && it.path == old.path } }
-                    this.cookies.addAll(cookies)
-                    cookies.firstOrNull { it.name == "ydxy_token" }?.value?.let { token = it }
+private class HttpTransport(client: SdgyClient) : SdgyFreeClassroomTransport {
+    private val auth = client.webAuth()
+    private val http = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+        .followRedirects(false)
+        .cookieJar(object : okhttp3.CookieJar {
+            private val cookies = mutableListOf<okhttp3.Cookie>()
+            override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {
+                this.cookies.removeAll { old ->
+                    cookies.any { it.name == old.name && it.domain == old.domain && it.path == old.path }
                 }
-                override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
-                    cookies.removeAll { it.expiresAt < System.currentTimeMillis() }
-                    return cookies.filter { it.matches(url) }
-                }
-            }).build()
-        private var token = ""
-
-        fun page(url: String, form: Map<String, String> = emptyMap()): Response =
-            request(url, form, auth.headers.filterKeys { !it.equals("Content-Type", true) })
-
-        fun request(url: String, form: Map<String, String> = emptyMap(),
-                    headers: Map<String, String> = emptyMap(), method: String = "GET"): Response {
-            var current = url
-            repeat(6) {
-                val query = if (method == "GET" && form.isNotEmpty()) "?" + encode(form) else ""
-                val target = URL(current + query)
-                val trustedHost = target.protocol == "http" && target.host in setOf("222.206.86.42", "mcp.sdmu.edu.cn")
-                val requestBuilder = okhttp3.Request.Builder().url(current + query)
-                    .header("User-Agent", "SDGY/3.2.0").header("Accept", "*/*")
-                if (trustedHost) headers.filterKeys { !it.equals("Content-Type", true) }.forEach { (k, v) -> requestBuilder.header(k, v) }
-                if (method == "POST") {
-                    requestBuilder.post(encode(form).toRequestBody("application/x-www-form-urlencoded; charset=UTF-8".toMediaType()))
-                } else requestBuilder.get()
-                http.newCall(requestBuilder.build()).execute().use { response ->
-                    if (response.isRedirect) {
-                        val location = response.header("Location") ?: throw IOException("空闲教室重定向缺少目标地址")
-                        current = URL(target, location).toString()
-                        return@repeat
-                    }
-                    val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) throw IOException("空闲教室服务暂时不可用（HTTP ${response.code}）")
-                    if (token.isBlank()) throw SdgyException("网页会话校验信息缺失，请重试", "web_auth")
-                    return Response(body, response.request.url.toString(), token)
-                }
+                this.cookies.addAll(cookies)
+                cookies.firstOrNull { it.name == "ydxy_token" }?.value?.let { token = it }
             }
-            throw IOException("空闲教室重定向次数过多，请稍后重试")
-        }
-    }
+            override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
+                cookies.removeAll { it.expiresAt < System.currentTimeMillis() }
+                return cookies.filter { it.matches(url) }
+            }
+        }).build()
+    private var token = ""
 
-    private fun resolve(base: String, path: String): String = URL(URL(base), path).toString()
-    private fun encode(form: Map<String, String>) = form.entries.joinToString("&") {
-        URLEncoder.encode(it.key, "UTF-8") + "=" + URLEncoder.encode(it.value, "UTF-8")
+    override fun page(url: String, form: Map<String, String>): SdgyFreeClassroomResponse =
+        request(url, form, auth.headers.filterKeys { !it.equals("Content-Type", true) })
+
+    override fun request(url: String, form: Map<String, String>,
+                         headers: Map<String, String>, method: String): SdgyFreeClassroomResponse {
+        var current = url
+        repeat(6) {
+            val query = if (method == "GET" && form.isNotEmpty()) "?" + encode(form) else ""
+            val target = URL(current + query)
+            val trustedHost = target.protocol == "http" &&
+                target.host in setOf("222.206.86.42", "mcp.sdmu.edu.cn")
+            val requestBuilder = okhttp3.Request.Builder().url(current + query)
+                .header("User-Agent", "SDGY/3.2.0").header("Accept", "*/*")
+            if (trustedHost) {
+                headers.filterKeys { !it.equals("Content-Type", true) }
+                    .forEach { (key, value) -> requestBuilder.header(key, value) }
+            }
+            if (method == "POST") {
+                requestBuilder.post(
+                    encode(form).toRequestBody("application/x-www-form-urlencoded; charset=UTF-8".toMediaType()),
+                )
+            } else requestBuilder.get()
+            http.newCall(requestBuilder.build()).execute().use { response ->
+                if (response.isRedirect) {
+                    val location = response.header("Location") ?: throw IOException("空闲教室重定向缺少目标地址")
+                    current = URL(target, location).toString()
+                    return@repeat
+                }
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("空闲教室服务暂时不可用（HTTP ${response.code}）")
+                if (token.isBlank()) throw SdgyException("网页会话校验信息缺失，请重试", "web_auth")
+                return SdgyFreeClassroomResponse(body, response.request.url.toString(), token)
+            }
+        }
+        throw IOException("空闲教室重定向次数过多，请稍后重试")
     }
+}
+
+private fun resolve(base: String, path: String): String = URL(URL(base), path).toString()
+private fun encode(form: Map<String, String>) = form.entries.joinToString("&") {
+    URLEncoder.encode(it.key, "UTF-8") + "=" + URLEncoder.encode(it.value, "UTF-8")
 }

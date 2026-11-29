@@ -48,6 +48,8 @@ data class Timetable(
     val headerDates: Map<Int, String>,
     val studentName: String,
     val studentId: String,
+    /** 可切换的学期；接口没提供下拉选项时为空。 */
+    val semesterOptions: List<SelectOption> = emptyList(),
 ) {
     fun coursesInWeek(week: Int): List<Course> =
         courses.filter { it.weeks.isEmpty() || week in it.weeks }

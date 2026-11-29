@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,9 +79,11 @@ import com.sdmu.guanlitong.data.jwxt.JcTime
 import com.sdmu.guanlitong.data.jwxt.JwxtAccess
 import com.sdmu.guanlitong.data.jwxt.JwxtCache
 import com.sdmu.guanlitong.data.jwxt.JwxtException
+import com.sdmu.guanlitong.data.jwxt.JwxtSemesters
 import com.sdmu.guanlitong.data.jwxt.JwxtSessionExpiredException
 import com.sdmu.guanlitong.widget.refreshDesktopWidgets
 import com.sdmu.guanlitong.data.jwxt.JwxtSource
+import com.sdmu.guanlitong.data.jwxt.SelectOption
 import com.sdmu.guanlitong.data.jwxt.Timetable
 import com.sdmu.guanlitong.data.jwxt.WeekInfo
 import com.sdmu.guanlitong.data.jwxt.ZcdParser
@@ -146,6 +149,9 @@ fun JwxtScreen(
     var attempt by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     var showLogin by remember { mutableStateOf(false) }
+    // 空串表示跟随接口的当前学期；有值时为「学年|学期」代码，来自接口真实下拉。
+    var semester by rememberSaveable { mutableStateOf("") }
+    var semesterOptions by remember(access) { mutableStateOf<List<SelectOption>>(emptyList()) }
     var state by remember(origin) {
         mutableStateOf<TimetableState>(
             cached?.let {
@@ -180,9 +186,12 @@ fun JwxtScreen(
     val cookie = remember(access, refreshToken, attempt) { access.cookie() }
     val client = remember(access, cookie) { access.client(cookie) }
 
-    LaunchedEffect(access, refreshToken, attempt, cookie) {
+    LaunchedEffect(access, refreshToken, attempt, cookie, semester) {
         // 有缓存时保持课表可见，在后台刷新；没有缓存才显示整页加载
         val cachedState = state as? TimetableState.Ready
+        // 历史学期不用当前学期缓存兜底，避免把别的学期当成本学期显示。
+        val useFallback = semester.isBlank()
+        val (xnm, xqm) = JwxtSemesters.query(semester)
         if (cachedState == null) state = TimetableState.Loading
         refreshing = true
         try {
@@ -218,52 +227,76 @@ fun JwxtScreen(
 
                 else -> {
                     state = try {
-                        val timetable = client?.fetchTimetable()
+                        val timetable = client?.fetchTimetable(xnm, xqm)
                             ?: throw JwxtException("数据来源不可用")
-                        val saved = JwxtCache.save(context, origin, timetable)
-                        refreshDesktopWidgets(context)
+                        // 历史学期的响应可能没带下拉选项：空就保留已有选项，
+                        // 非空则合并，保证「本学期」和之前能选的学期都还在。
+                        semesterOptions = JwxtSemesters.mergeOptions(
+                            semesterOptions,
+                            timetable.semesterOptions,
+                        )
+                        // 只有当前学期才写缓存和小组件，历史学期不能覆盖。
+                        val savedAt = if (useFallback) {
+                            JwxtCache.save(context, origin, timetable).savedAt.also {
+                                refreshDesktopWidgets(context)
+                            }
+                        } else {
+                            0L
+                        }
                         TimetableState.Ready(
                             timetable = timetable,
-                            updatedAt = saved.savedAt,
+                            updatedAt = savedAt,
                             fromCache = false,
                         )
                     } catch (e: JwxtSessionExpiredException) {
-                        val notice = if (cachedState?.fromSdgy == true) {
-                            "登录已失效，下面是山管 App 课表"
+                        if (!useFallback) {
+                            TimetableState.Failed("登录已失效，重新登录后就能看课表", true)
                         } else {
-                            "登录已失效，下面是上次加载的课表"
+                            val notice = if (cachedState?.fromSdgy == true) {
+                                "登录已失效，下面是山管 App 课表"
+                            } else {
+                                "登录已失效，下面是上次加载的课表"
+                            }
+                            cachedState?.copy(
+                                fromCache = true,
+                                needsLogin = true,
+                                notice = notice,
+                            ) ?: fallbackState("登录已失效，下面是山管 App 课表", needsLogin = true)
+                                ?: TimetableState.Failed("登录已失效，重新登录后就能看课表", true)
                         }
-                        cachedState?.copy(
-                            fromCache = true,
-                            needsLogin = true,
-                            notice = notice,
-                        ) ?: fallbackState("登录已失效，下面是山管 App 课表", needsLogin = true)
-                            ?: TimetableState.Failed("登录已失效，重新登录后就能看课表", true)
                     } catch (e: JwxtException) {
                         val reason = jwxtFailureMessage(e)
-                        val notice = if (cachedState?.fromSdgy == true) {
-                            "$reason，下面是山管 App 课表"
+                        if (!useFallback) {
+                            TimetableState.Failed(reason, false)
                         } else {
-                            "$reason，下面是上次加载的课表"
+                            val notice = if (cachedState?.fromSdgy == true) {
+                                "$reason，下面是山管 App 课表"
+                            } else {
+                                "$reason，下面是上次加载的课表"
+                            }
+                            cachedState?.copy(
+                                fromCache = true,
+                                notice = notice,
+                            ) ?: fallbackState("$reason，下面是山管 App 课表")
+                                ?: TimetableState.Failed(reason, false)
                         }
-                        cachedState?.copy(
-                            fromCache = true,
-                            notice = notice,
-                        ) ?: fallbackState("$reason，下面是山管 App 课表")
-                            ?: TimetableState.Failed(reason, false)
                     } catch (e: Exception) {
                         val reason = jwxtFailureMessage(e)
-                        val notice = if (cachedState?.fromSdgy == true) {
-                            "$reason，下面是山管 App 课表"
+                        if (!useFallback) {
+                            TimetableState.Failed(reason, false)
                         } else {
-                            "$reason，下面是上次加载的课表"
+                            val notice = if (cachedState?.fromSdgy == true) {
+                                "$reason，下面是山管 App 课表"
+                            } else {
+                                "$reason，下面是上次加载的课表"
+                            }
+                            cachedState?.copy(
+                                fromCache = true,
+                                notice = notice,
+                            ) ?: fallbackState(
+                                "$reason，下面是山管 App 课表",
+                            ) ?: TimetableState.Failed(reason, false)
                         }
-                        cachedState?.copy(
-                            fromCache = true,
-                            notice = notice,
-                        ) ?: fallbackState(
-                            "$reason，下面是山管 App 课表",
-                        ) ?: TimetableState.Failed(reason, false)
                     }
                 }
             }
@@ -327,6 +360,9 @@ fun JwxtScreen(
                     needsLogin = current.needsLogin,
                     notice = current.notice,
                     refreshing = refreshing,
+                    semesterOptions = semesterOptions,
+                    selectedSemester = semester,
+                    onSelectSemester = { semester = it },
                     onRetry = { attempt++ },
                     onNativeLogin = openLogin,
                 )
@@ -442,6 +478,9 @@ private fun TimetableContent(
     needsLogin: Boolean,
     notice: String?,
     refreshing: Boolean,
+    semesterOptions: List<SelectOption>,
+    selectedSemester: String,
+    onSelectSemester: (String) -> Unit,
     onRetry: () -> Unit,
     onNativeLogin: () -> Unit,
 ) {
@@ -468,6 +507,18 @@ private fun TimetableContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
     ) {
+        // 课表的空选中值表示「跟随接口的当前学期」，所以标签叫「本学期」；
+        // 没有可选学期时也要留着这一枚，用户才能从历史学期切回来。
+        JwxtSemesterTabs(
+            options = semesterOptions,
+            selected = selectedSemester,
+            onSelect = onSelectSemester,
+            horizontalPadding = 0.dp,
+            allLabel = "本学期",
+            showAllWhenEmpty = true,
+            allIsCurrent = true,
+        )
+        Spacer(Modifier.height(4.dp))
         if (refreshing) {
             LinearProgressIndicator(
                 modifier = Modifier

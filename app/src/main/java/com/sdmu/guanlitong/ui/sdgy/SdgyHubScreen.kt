@@ -168,6 +168,11 @@ fun SdgyAppsContent(
     onLongPressEntry: ((SdgyAppEntry, Rect) -> Unit)? = null,
     /** 已收藏的功能 ID，对应的胶囊会在图标前打星。 */
     favoriteIds: Set<String> = emptySet(),
+    /**
+     * 功能页传入当前列表样式时，条目改走统一的 FeatureItems；
+     * 独立山管页不传，保持原来的 AppGrid/AppChipRows 外观。
+     */
+    listStyle: com.sdmu.guanlitong.data.FeatureListStyle? = null,
 ) {
     val context = LocalContext.current
     val repository = rememberSdgyRepository()
@@ -255,6 +260,24 @@ fun SdgyAppsContent(
         onOpenWeb(entry.name, entry.id, entry.url, entry.lx)
     }
 
+    // 山管应用与普通服务共用同一套列表样式：先把条目换成稳定功能，再按 id 找回原条目。
+    @Composable
+    fun UnifiedAppEntries(entries: List<SdgyAppEntry>) {
+        val style = listStyle ?: return
+        val features = entries.map { FeatureCatalog.sdgyApp(it) }
+        val byFeatureId = entries.zip(features).associate { (entry, feature) -> feature.id to entry }
+        // 与普通功能列表共用同一个动画入口，切样式时山管分组也淡出/淡入。
+        com.sdmu.guanlitong.ui.features.FeatureItemsAnimated(
+            features = features,
+            style = style,
+            onOpenFeature = { feature -> byFeatureId[feature.id]?.let(::openEntry) },
+            onLongPress = onLongPressEntry?.let { callback ->
+                { feature, rect -> byFeatureId[feature.id]?.let { callback(it, rect) } }
+            },
+            favoriteIds = favoriteIds,
+        )
+    }
+
     Column(modifier.fillMaxSize()) {
         if (refreshing) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -315,18 +338,16 @@ fun SdgyAppsContent(
                     }
                 } else {
                     item {
-                        if (flowChips) {
-                            AppChipRows(
-                                shownGroups.flatMap { it.apps }.distinctBy { it.id },
+                        val hits = shownGroups.flatMap { it.apps }.distinctBy { it.id }
+                        when {
+                            listStyle != null -> UnifiedAppEntries(hits)
+                            flowChips -> AppChipRows(
+                                hits,
                                 onOpen = ::openEntry,
                                 onLongPress = onLongPressEntry,
                                 favoriteIds = favoriteIds,
                             )
-                        } else {
-                            AppGrid(
-                                shownGroups.flatMap { it.apps }.distinctBy { it.id },
-                                onOpen = ::openEntry,
-                            )
+                            else -> AppGrid(hits, onOpen = ::openEntry)
                         }
                     }
                 }
@@ -340,12 +361,16 @@ fun SdgyAppsContent(
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        AppChipRows(
-                            group.apps,
-                            onOpen = ::openEntry,
-                            onLongPress = onLongPressEntry,
-                            favoriteIds = favoriteIds,
-                        )
+                        if (listStyle != null) {
+                            UnifiedAppEntries(group.apps)
+                        } else {
+                            AppChipRows(
+                                group.apps,
+                                onOpen = ::openEntry,
+                                onLongPress = onLongPressEntry,
+                                favoriteIds = favoriteIds,
+                            )
+                        }
                     }
                 }
             } else {
@@ -353,7 +378,11 @@ fun SdgyAppsContent(
                     Column {
                         SectionTitle(group.name)
                         Spacer(Modifier.height(10.dp))
-                        AppGrid(group.apps, onOpen = ::openEntry)
+                        if (listStyle != null) {
+                            UnifiedAppEntries(group.apps)
+                        } else {
+                            AppGrid(group.apps, onOpen = ::openEntry)
+                        }
                     }
                 }
             }

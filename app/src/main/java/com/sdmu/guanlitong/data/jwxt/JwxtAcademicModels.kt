@@ -1,0 +1,510 @@
+package com.sdmu.guanlitong.data.jwxt
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+// ── 学业进度 ────────────────────────────────────────────────
+
+/** 培养方案里的一个学分节点；[children] 是下一级要求。 */
+data class CreditNode(
+    val id: String,
+    val parentId: String,
+    val name: String,
+    val earned: Double,
+    val required: Double,
+    val passed: Boolean,
+    val children: List<CreditNode> = emptyList(),
+)
+
+data class AcademicStatus(
+    val studentName: String,
+    val gpa: String,
+    val statTime: String,
+    val totalEarned: Double,
+    val totalRequired: Double,
+    /** 顶层节点；子节点在各自 children 里。 */
+    val nodes: List<CreditNode>,
+)
+
+data class AcademicCourse(
+    val code: String,
+    val name: String,
+    val credit: String,
+    val score: String,
+    val point: String,
+    val semester: String,
+    val nature: String,
+    val category: String,
+    val passed: Boolean,
+)
+
+data class AcademicCourseList(val courses: List<AcademicCourse>, val passed: Int)
+
+// ── 学业预警 ────────────────────────────────────────────────
+
+data class WarningCourse(
+    val name: String,
+    val credit: String,
+    val score: String,
+    val semester: String,
+    val status: String,
+)
+
+data class WarningCategory(
+    val name: String,
+    val requiredCredit: String,
+    val courses: List<WarningCourse>,
+)
+
+// ── 重修课程 ────────────────────────────────────────────────
+
+data class RetakeCourse(
+    val code: String,
+    val name: String,
+    val department: String,
+    val category: String,
+    val credit: String,
+    val teacher: String,
+    val time: String,
+    val place: String,
+    /** 学年与学期分开，页面各自作为一组筛选；服务端参数也用这两个值。 */
+    val year: String,
+    val term: String,
+    val status: String,
+)
+
+data class RetakePage(val items: List<RetakeCourse>, val total: Int)
+
+/** 下拉筛选的值；[value] 为空表示「全部」。 */
+data class RetakeOptions(
+    val years: List<SelectOption> = emptyList(),
+    val terms: List<SelectOption> = emptyList(),
+    val departments: List<SelectOption> = emptyList(),
+    val categories: List<SelectOption> = emptyList(),
+)
+
+// ── 教学计划 ────────────────────────────────────────────────
+
+data class TeachingPlanItem(
+    val id: String,
+    val major: String,
+    val majorNo: String,
+    val grade: String,
+    val years: String,
+    val courseCount: String,
+    val category: String,
+)
+
+data class TeachingPlanCourse(
+    val code: String,
+    val name: String,
+    val credit: String,
+    val nature: String,
+    val category: String,
+    val department: String,
+    val year: String,
+    val term: String,
+    /** 其余实际返回字段，已换成中文标签。 */
+    val extras: List<Pair<String, String>>,
+)
+
+data class TeachingPlanDetail(
+    val requirements: List<CreditNode>,
+    val courses: List<TeachingPlanCourse>,
+)
+
+// ── 教材明细 ────────────────────────────────────────────────
+
+data class TextbookItem(
+    val name: String,
+    val author: String,
+    val publisher: String,
+    val edition: String,
+    val isbn: String,
+    val price: String,
+    val course: String,
+    val year: String,
+    val term: String,
+    val selected: String,
+)
+
+data class TextbookPage(val items: List<TextbookItem>, val total: Int)
+
+data class TextbookOptions(
+    val years: List<SelectOption> = emptyList(),
+    val terms: List<SelectOption> = emptyList(),
+)
+
+// ── 个人信息 ────────────────────────────────────────────────
+
+data class ProfileField(val label: String, val value: String)
+
+data class ProfileGroup(val title: String, val fields: List<ProfileField>)
+
+data class StudentProfile(val groups: List<ProfileGroup>)
+
+/**
+ * 教务学业、重修、教学计划、教材和个人信息的解析。
+ *
+ * 官方教务返回大写键、抢课助手返回小写键，这里统一按不区分大小写读取；
+ * 全部是纯函数，可以直接用虚构响应做 JVM 测试。
+ */
+object JwxtAcademicParsing {
+
+    // ── 学业情况 ──────────────────────────────────
+
+    // 不能用裸 xfyqjd_id，否则会把 fxfyqjd_id（父节点）也当成自己的 ID。
+    private val NODE_ID = Regex("""(?<![A-Za-z_])xfyqjd_id='([A-Za-z0-9]+)'""")
+    private val NODE_REQUIRED = Regex("""yqzdxf='([^']*)'""")
+    private val NODE_EARNED = Regex("""yxxf='([^']*)'""")
+    private val NODE_PASSED = Regex("""sftg='([^']*)'""")
+    private val NODE_PARENT = Regex("""fxfyqjd_id='([^']*)'""")
+    private val NODE_NAME = Regex("""data-content='([^']+)'""")
+    private val STUDENT_NAME = Regex("""<font[^>]*>([^<]+?)(?:&nbsp;)?\s*同学，您的课程修读情况""")
+    private val GPA = Regex("""style="color:\s*red;">\s*([\d.]+)""")
+    private val STAT_TIME = Regex("""统计时间[^0-9]*([0-9]{4}-[0-9]{2}-[0-9]{2}\s+[0-9:]+)""")
+    private val TITLE_TEXT = Regex("""<p\s+class='title1'[^>]*>([^<&]+)""")
+
+    fun academicStatus(html: String): AcademicStatus {
+        val nodes = creditNodes(html)
+        val roots = nodes.filter { it.parentId.isBlank() || nodes.none { node -> node.id == it.parentId } }
+        return AcademicStatus(
+            studentName = STUDENT_NAME.find(html)?.groupValues?.get(1)?.trim().orEmpty(),
+            gpa = GPA.find(html)?.groupValues?.get(1)?.trim().orEmpty(),
+            statTime = STAT_TIME.find(html)?.groupValues?.get(1)?.trim().orEmpty(),
+            totalEarned = roots.sumOf { it.earned },
+            totalRequired = roots.sumOf { it.required },
+            nodes = roots.map { withChildren(it, nodes) },
+        )
+    }
+
+    /** 修读要求页面与学业情况页面共用同一套节点写法，只取节点、不取页头信息。 */
+    fun creditNodes(html: String): List<CreditNode> {
+        val lines = html.lines()
+        val found = LinkedHashMap<String, CreditNode>()
+        lines.forEachIndexed { index, line ->
+            val id = NODE_ID.find(line)?.groupValues?.get(1)?.takeIf { it.isNotBlank() } ?: return@forEachIndexed
+            if (id in found) return@forEachIndexed
+            val required = NODE_REQUIRED.find(line)?.groupValues?.get(1)?.toDoubleOrNull() ?: return@forEachIndexed
+            val parent = (index downTo (index - 6).coerceAtLeast(0)).firstNotNullOfOrNull { row ->
+                NODE_PARENT.find(lines[row])?.groupValues?.get(1)
+            }.orEmpty()
+            // 名字在节点自己这一行往前几行：遇到上一个节点的 ID 行就停，避免蹭到别的节点。
+            var name = ""
+            var row = index
+            val stop = (index - 8).coerceAtLeast(0)
+            while (row >= stop) {
+                if (row != index && NODE_ID.containsMatchIn(lines[row])) break
+                name = NODE_NAME.find(lines[row])?.groupValues?.get(1)?.trim().orEmpty()
+                if (name.isBlank()) name = TITLE_TEXT.find(lines[row])?.groupValues?.get(1)?.trim().orEmpty()
+                if (name.isNotBlank()) break
+                row--
+            }
+            found[id] = CreditNode(
+                id = id,
+                parentId = parent,
+                name = name.ifBlank { id.take(8) },
+                earned = NODE_EARNED.find(line)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0,
+                required = required,
+                passed = (NODE_PASSED.find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 0) != 0,
+            )
+        }
+        return found.values.toList()
+    }
+
+    private fun withChildren(node: CreditNode, all: List<CreditNode>): CreditNode =
+        node.copy(children = all.filter { it.parentId == node.id }.map { withChildren(it, all) })
+
+    /** 抢课助手已给出树结构时直接读；否则按节点列表自己拼。 */
+    fun creditTree(json: JSONObject): List<CreditNode> {
+        val roots = json.optJSONArray("tree") ?: json.optJSONArray("nodes") ?: return emptyList()
+        return (0 until roots.length()).mapNotNull { roots.optJSONObject(it) }.map(::creditNode)
+    }
+
+    private fun creditNode(item: JSONObject): CreditNode = CreditNode(
+        id = item.text("id", "xfyqjd_id"),
+        parentId = item.text("parent_id", "fxfyqjd_id"),
+        name = item.text("name", "xfyqjdmc", "fxfyqjdmc").ifBlank { item.text("id").take(8) },
+        earned = item.text("earned_credits", "yxxf").toDoubleOrNull() ?: 0.0,
+        required = item.text("required_credits", "yqzdxf").toDoubleOrNull() ?: 0.0,
+        passed = item.opt("passed").let { it == true || it?.toString() == "1" || it?.toString() == "true" },
+        children = item.optJSONArray("children")?.let { children ->
+            (0 until children.length()).mapNotNull { children.optJSONObject(it) }.map(::creditNode)
+        }.orEmpty(),
+    )
+
+    // ── 学业课程 ──────────────────────────────────
+
+    fun academicCourses(json: JSONObject): AcademicCourseList =
+        academicCourses(json.optJSONArray("courses") ?: json.optJSONArray("items") ?: JSONArray())
+
+    fun academicCourses(array: JSONArray): AcademicCourseList {
+        var passed = 0
+        val courses = (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val score = item.text("cj", "CJ", "bfzcj", "BFZCJ")
+            val state = item.text("kczt", "KCZT")
+            val isPassed = state == "1" || (score.isNotBlank() && score != "未开放" && score.toDoubleOrNull()?.let { it >= 60 } != false)
+            if (isPassed) passed++
+            AcademicCourse(
+                code = item.text("kch", "KCH", "kch_id"),
+                name = item.text("kcmc", "KCMC"),
+                credit = item.text("xf", "XF"),
+                score = score,
+                point = item.text("jd", "JD"),
+                semester = listOf(item.text("xnmc", "XNMC"), item.text("xqmmc", "XQMMC"))
+                    .filter { it.isNotBlank() }.joinToString(" "),
+                nature = item.text("kcxz", "KCXZ", "KCXZMC"),
+                category = item.text("kclb", "KCLB", "KCLBMC"),
+                passed = isPassed,
+            )
+        }
+        return AcademicCourseList(courses, passed)
+    }
+
+    // ── 学业预警 ──────────────────────────────────
+
+    fun academicWarning(json: JSONObject): List<WarningCategory> {
+        val array = json.optJSONArray("items") ?: json.optJSONArray("list") ?: JSONArray()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val courses = item.optJSONArray("kcList") ?: item.optJSONArray("kclist") ?: JSONArray()
+            WarningCategory(
+                name = item.text("xfyqjdmc", "fxfyqjdMc", "fxfyqjdmc", "name")
+                    .ifBlank { "预警 ${index + 1}" },
+                requiredCredit = item.text("yqzdxf", "required_credits"),
+                courses = (0 until courses.length()).mapNotNull { row ->
+                    courses.optJSONObject(row)?.let { course ->
+                        val score = course.text("bfzcj", "cj", "CJ")
+                        WarningCourse(
+                            name = course.text("kcmc", "KCMC"),
+                            credit = course.text("xf", "XF"),
+                            score = score,
+                            semester = course.text("xnmc", "XNMC"),
+                            status = when {
+                                course.text("tdbj", "TDBJ") == "1" -> "退课"
+                                score.isBlank() -> "未修"
+                                score.toDoubleOrNull()?.let { it >= 60 } == true -> "通过"
+                                else -> "不及格"
+                            },
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    // ── 重修 ──────────────────────────────────────
+
+    fun retakePage(json: JSONObject): RetakePage {
+        val array = json.optJSONArray("items") ?: JSONArray()
+        val items = (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            RetakeCourse(
+                code = item.text("kch", "KCH", "kch_id"),
+                name = item.text("kcmc", "KCMC"),
+                department = item.text("kkbmmc", "KKBMMC", "kkbm"),
+                category = item.text("kclbmc", "KCLBMC", "kclb"),
+                credit = item.text("xf", "XF"),
+                teacher = item.text("jsxm", "JSXM", "jsxx"),
+                time = item.text("sksj", "SKSJ"),
+                place = item.text("skdd", "SKDD", "jxdd"),
+                year = item.text("cxxnmc", "CXXNMC", "cxxnm", "CXXNM", "xnm", "XNM"),
+                term = item.text("cxxqmc", "CXXQMC", "cxxqm", "CXXQM", "xqmmc", "XQMMC", "xqm", "XQM"),
+                status = item.text("cxzt", "CXZT"),
+            )
+        }
+        return RetakePage(items, json.optInt("total", json.optInt("totalResult", items.size)))
+    }
+
+    /** 从重修页面的下拉框取筛选值；抢课助手没有这组选项，返回空由页面从数据里归纳。 */
+    fun retakeOptions(html: String): RetakeOptions = RetakeOptions(
+        years = selects(html, "xnm", "cxxnm"),
+        terms = selects(html, "xqm", "cxxqm"),
+        departments = selects(html, "kkbm_id"),
+        categories = selects(html, "kclbdm"),
+    )
+
+    // ── 教学计划 ──────────────────────────────────
+
+    private val COURSE_LABELS = mapOf(
+        "kch" to "课程号", "kcmc" to "课程名称", "kclb" to "课程类别", "kclx" to "课程类型",
+        "kcsx" to "课程性质", "xf" to "学分", "zxs" to "周学时", "zxss" to "总学时",
+        "llss" to "理论学时", "sjss" to "实践学时", "syxs" to "实验学时", "sxss" to "上机学时",
+        "khfs" to "考核方式", "ksfs" to "考试方式", "kkbm" to "开课部门",
+        "kkbmmc" to "开课部门", "jyxdxnm" to "教学年度", "jyxdxqm" to "教学学期",
+        "kknj" to "开课年级", "xqmc" to "校区", "zyfx" to "专业方向",
+        "sfxwkc" to "是否学位课程", "sfbx" to "是否必修", "sfxx" to "是否选修",
+        "sxbj" to "是否限选", "sfyjkc" to "是否预置课程", "bz" to "备注",
+    )
+
+    fun teachingPlans(json: JSONObject): List<TeachingPlanItem> {
+        val array = json.optJSONArray("items") ?: JSONArray()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val id = item.text("jxzxjhxx_id", "JXZXJHXX_ID", "WID", "wid")
+            if (id.isBlank()) return@mapNotNull null
+            TeachingPlanItem(
+                id = id,
+                major = item.text("zymc", "ZYMC"),
+                majorNo = item.text("zyh", "ZYH"),
+                grade = item.text("njmc", "NJMC"),
+                years = item.text("xz", "XZ"),
+                courseCount = item.text("kcs", "KCS"),
+                category = item.text("dlbs", "DLBS"),
+            )
+        }
+    }
+
+    fun teachingPlanCourses(json: JSONObject): List<TeachingPlanCourse> {
+        val array = json.optJSONArray("items") ?: JSONArray()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val known = setOf(
+                "kch", "kcmc", "xf", "kcsx", "kclb", "kkbm", "kkbmmc",
+                "jyxdxnm", "jyxdxqm", "kclx", "zxs", "zxss",
+            )
+            val extras = item.keys().asSequence()
+                .map { it to it.lowercase() }
+                .filter { (_, key) -> key !in known && key in COURSE_LABELS }
+                .mapNotNull { (original, key) ->
+                    item.text(original).takeIf { it.isNotBlank() }?.let { COURSE_LABELS.getValue(key) to it }
+                }
+                .distinctBy { it.first }
+                .toList()
+            TeachingPlanCourse(
+                code = item.text("kch", "KCH"),
+                name = item.text("kcmc", "KCMC"),
+                credit = item.text("xf", "XF"),
+                nature = item.text("kcsx", "KCSX"),
+                category = item.text("kclb", "KCLB"),
+                department = item.text("kkbmmc", "KKBMMC", "kkbm", "KKBM"),
+                year = item.text("jyxdxnm", "JYXDXNM"),
+                term = item.text("jyxdxqm", "JYXDXQM"),
+                extras = extras,
+            )
+        }
+    }
+
+    // ── 教材 ──────────────────────────────────────
+
+    fun textbooks(json: JSONObject): TextbookPage {
+        val array = json.optJSONArray("items") ?: JSONArray()
+        val items = (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            TextbookItem(
+                name = item.text("jcmc", "JCMC"),
+                author = item.text("jczz", "JCZZ"),
+                publisher = item.text("cbs", "CBS"),
+                edition = item.text("bbh", "BBH"),
+                isbn = item.text("isbn", "ISBN"),
+                price = item.text("price", "PRICE", "zkprice", "ZKPRICE"),
+                course = item.text("kcmc", "KCMC"),
+                year = item.text("xnm", "XNM"),
+                term = item.text("xqm", "XQM"),
+                selected = item.text("xkzt", "XKZT", "ydzt", "YDZT"),
+            )
+        }
+        return TextbookPage(items, json.optInt("total", json.optInt("totalResult", items.size)))
+    }
+
+    fun textbookOptions(html: String): TextbookOptions = TextbookOptions(
+        years = selects(html, "xnm"),
+        terms = selects(html, "xqm"),
+    )
+
+    // ── 个人信息 ──────────────────────────────────
+
+    private val PROFILE_GROUPS = listOf(
+        "学籍信息" to listOf("学号", "姓名", "性别", "出生", "民族", "政治", "身份证", "籍贯", "入学", "学制", "培养层次", "学生类别"),
+        "院系专业" to listOf("学院", "系", "专业", "方向", "年级", "班级", "校区", "教学点"),
+        "联系方式" to listOf("电话", "手机", "邮箱", "地址", "邮编", "微信"),
+    )
+
+    private val LABEL = Regex("""<label[^>]*>\s*(.+?)\s*</label>""", RegexOption.DOT_MATCHES_ALL)
+    private val STATIC_VALUE = Regex("""<p\s+class="form-control-static">\s*(.*?)\s*</p>""", RegexOption.DOT_MATCHES_ALL)
+    private val FORM_CONTROL = Regex("""<(select|input)\b""", RegexOption.IGNORE_CASE)
+    private val TAG = Regex("<[^>]+>")
+
+    /** 官方学生信息页：每个 label 后面紧跟的 p.form-control-static 就是字段值。 */
+    fun studentProfileFromHtml(html: String): StudentProfile {
+        val fields = mutableListOf<Pair<String, String>>()
+        for (match in LABEL.findAll(html)) {
+            var label = TAG.replace(match.groupValues[1], "").trim().trimEnd('：', ':')
+            if (label.isBlank() || label.startsWith("_")) continue
+            val after = html.substring(match.range.last + 1).take(500)
+            val value = STATIC_VALUE.find(after) ?: continue
+            val control = FORM_CONTROL.find(after)
+            if (control != null && control.range.first < value.range.first) continue
+            val text = TAG.replace(value.groupValues[1], "").replace("&nbsp;", " ").trim()
+            if (text.isBlank() || fields.any { it.first == label }) continue
+            fields += label to text
+        }
+        return groupProfile(fields)
+    }
+
+    fun studentProfile(json: JSONObject): StudentProfile {
+        val info = json.optJSONObject("info") ?: JSONObject()
+        val fields = info.keys().asSequence().mapNotNull { key ->
+            val value = info.opt(key)?.toString()?.trim().orEmpty()
+            if (value.isBlank() || value == "null" || key.startsWith("_")) return@mapNotNull null
+            val label = key.trim()
+            // 隐藏域里的代码字段不是给学生看的。
+            if (label.length <= 4 && label.all { it in 'a'..'z' || it in 'A'..'Z' || it == '_' || it in '0'..'9' }) {
+                return@mapNotNull null
+            }
+            label to value
+        }.toList()
+        return groupProfile(fields)
+    }
+
+    private fun groupProfile(fields: List<Pair<String, String>>): StudentProfile {
+        val profileFields = fields.map { (label, value) ->
+            ProfileField(label, if (label.contains("学号")) maskId(value) else value)
+        }
+        val grouped = PROFILE_GROUPS.map { (title, keywords) ->
+            ProfileGroup(title, profileFields.filter { field -> keywords.any { field.label.contains(it) } })
+        } + ProfileGroup(
+            "其它",
+            profileFields.filter { field -> PROFILE_GROUPS.none { (_, k) -> k.any { field.label.contains(it) } } },
+        )
+        return StudentProfile(grouped.filter { it.fields.isNotEmpty() })
+    }
+
+    /** 学号只留前 4 位和后 4 位，中间用星号代替。 */
+    fun maskId(value: String): String {
+        val text = value.trim()
+        if (text.length <= 8) return text
+        return text.take(4) + "*".repeat(text.length - 8) + text.takeLast(4)
+    }
+
+    // ── 下拉框 ────────────────────────────────────
+
+    private val OPTION = Regex("""<option\s+value="([^"]*)"([^>]*)>\s*(.*?)\s*</option>""", RegexOption.DOT_MATCHES_ALL)
+
+    fun selects(html: String, vararg names: String): List<SelectOption> {
+        for (name in names) {
+            val block = Regex("""<select[^>]*name="$name"[^>]*>(.*?)</select>""", RegexOption.DOT_MATCHES_ALL)
+                .find(html)?.groupValues?.get(1) ?: continue
+            // 空 value 的「全部」由页面自己的筛选芯片表示，不混进选项里。
+            val options = OPTION.findAll(block).mapNotNull { match ->
+                val value = match.groupValues[1]
+                if (value.isBlank()) return@mapNotNull null
+                val label = match.groupValues[3].replace(Regex("<[^>]+>"), "").trim()
+                SelectOption(value, label.ifBlank { value })
+            }.toList()
+            if (options.isNotEmpty()) return options
+        }
+        return emptyList()
+    }
+
+    private fun JSONObject.text(vararg keys: String): String {
+        for (key in keys) {
+            val value = opt(key) ?: continue
+            if (value == JSONObject.NULL) continue
+            val text = value.toString().trim()
+            if (text.isNotEmpty() && !text.equals("null", ignoreCase = true)) return text
+        }
+        return ""
+    }
+}
