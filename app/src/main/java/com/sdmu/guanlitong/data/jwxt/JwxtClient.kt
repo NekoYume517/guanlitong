@@ -34,7 +34,11 @@ class JwxtClient(
     private val jcTimesWebUrl: String = "$baseUrl/kbcx/xskbcx_cxRjc.html?gnmkdm=N2151"
     private val jcTimesMobileUrl: String = "$baseUrl/jzgl/skxxMobile_cxRsdjc.html"
 
-    suspend fun fetch(): Timetable = withContext(Dispatchers.IO) {
+    /**
+     * 拉取课表。[xnm]/[xqm] 为空时用首页预渲染的当前学期；
+     * 非空时按这两个代码查历史学期，课表接口本身支持。
+     */
+    suspend fun fetch(xnm: String = "", xqm: String = ""): Timetable = withContext(Dispatchers.IO) {
         if (baseUrl.isBlank()) throw JwxtException("尚未配置教务系统地址")
         if (cookie.isBlank()) throw JwxtSessionExpiredException("还没登录教务系统，先在网页里登录")
 
@@ -53,8 +57,11 @@ class JwxtClient(
             throw JwxtException("账号未完成缴费注册，暂时无法查询课表")
         }
 
-        val weeks = runCatching { fetchWeeks(meta.xnm, meta.xqm) }.getOrDefault(emptyList())
-        val root = fetchTimetable(meta.xnm, meta.xqm)
+        // 页面选了历史学期就用选中的代码，否则用首页的当前学期。
+        val year = xnm.ifBlank { meta.xnm }
+        val term = xqm.ifBlank { meta.xqm }
+        val weeks = runCatching { fetchWeeks(year, term) }.getOrDefault(emptyList())
+        val root = fetchTimetable(year, term)
         val courses = parseKbcxCourses(root)
 
         val xqhId = meta.xqhId.ifBlank {
@@ -66,13 +73,13 @@ class JwxtClient(
         val jcTimes = if (xqhId.isBlank()) {
             emptyMap()
         } else {
-            runCatching { fetchJcTimes(meta.xnm, meta.xqm, xqhId) }.getOrDefault(emptyMap())
+            runCatching { fetchJcTimes(year, term, xqhId) }.getOrDefault(emptyMap())
         }
 
         val student = root.optJSONObject("xsxx")
         Timetable(
-            xnm = meta.xnm,
-            xqm = meta.xqm,
+            xnm = year,
+            xqm = term,
             weeks = weeks,
             currentWeek = currentWeek(weeks),
             courses = courses,
@@ -80,6 +87,7 @@ class JwxtClient(
             headerDates = parseKbcxHeaderDates(root),
             studentName = student?.optStringAny("XM", "xm").orEmpty(),
             studentId = student?.optStringAny("XH", "xh").orEmpty(),
+            semesterOptions = JwxtSemesters.optionsOf(meta.xnmOptions, meta.xqmOptions),
         )
     }
 
@@ -145,17 +153,19 @@ class JwxtClient(
         if (xnm.isBlank()) xnm = jsVar(html, "xnm")
         if (xqm.isBlank()) xqm = jsVar(html, "xqm")
 
-        // 教务系统默认给的是「最新学年」，按 8 月分界修正成真实当前学年
-        val today = LocalDate.now(ZoneId.of("Asia/Shanghai"))
-        val computedXnm = if (today.monthValue >= 8) today.year else today.year - 1
+        // 教务系统默认给的是「最新学年」，改用与学期控件同一套当前学期规则修正，
+        // 避免 1 月被当成第二学期、页面标记与课表数据不一致。
+        val current = JwxtSemesters.currentKey()
+        val computedXnm = current.substringBefore('|')
+        val computedXqm = current.substringAfter('|')
         if (xnm.isBlank()) {
-            xnm = computedXnm.toString()
-            if (xqm.isBlank()) xqm = if (today.monthValue >= 8) "3" else "12"
-        } else if (xnm != computedXnm.toString()) {
-            xnm = computedXnm.toString()
-            xqm = if (today.monthValue >= 8) "3" else "12"
+            xnm = computedXnm
+            if (xqm.isBlank()) xqm = computedXqm
+        } else if (xnm != computedXnm) {
+            xnm = computedXnm
+            xqm = computedXqm
         }
-        if (xqm.isBlank()) xqm = if (today.monthValue >= 8) "3" else "12"
+        if (xqm.isBlank()) xqm = computedXqm
 
         return SemesterMeta(
             xnm = xnm,

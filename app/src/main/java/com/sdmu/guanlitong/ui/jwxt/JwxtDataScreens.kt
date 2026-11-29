@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,14 +27,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.HowToReg
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VpnKey
@@ -64,6 +71,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +92,7 @@ import com.sdmu.guanlitong.data.jwxt.GradeItem
 import com.sdmu.guanlitong.data.jwxt.JwxtAccess
 import com.sdmu.guanlitong.data.jwxt.JwxtAccessResolver
 import com.sdmu.guanlitong.data.jwxt.JwxtGradesCache
+import com.sdmu.guanlitong.data.jwxt.JwxtSemesters
 import com.sdmu.guanlitong.data.jwxt.JwxtDataSource
 import com.sdmu.guanlitong.data.jwxt.JwxtException
 import com.sdmu.guanlitong.data.jwxt.JwxtSessionExpiredException
@@ -106,7 +115,7 @@ import java.util.Locale
 
 // ── 页面共用的状态与外壳 ────────────────────────────────────
 
-private fun jwxtDataMessage(error: Throwable, fallback: String): String = when {
+internal fun jwxtDataMessage(error: Throwable, fallback: String): String = when {
     error is JwxtSessionExpiredException -> "登录已过期"
     error is SocketTimeoutException -> "连接超时了"
     error is UnknownHostException || error is ConnectException || error is IOException -> "网络没连上"
@@ -116,13 +125,13 @@ private fun jwxtDataMessage(error: Throwable, fallback: String): String = when {
     else -> fallback
 }
 
-private sealed interface DataState<out T> {
+internal sealed interface DataState<out T> {
     data object Loading : DataState<Nothing>
     data class Ready<T>(val data: T) : DataState<T>
     data class Failed(val message: String) : DataState<Nothing>
 }
 
-private class JwxtPageArgs(
+internal class JwxtPageArgs(
     val refreshToken: Int,
     val initialUsername: String,
     val initialPassword: String,
@@ -134,7 +143,7 @@ private class JwxtPageArgs(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun JwxtPageScaffold(
+internal fun JwxtPageScaffold(
     args: JwxtPageArgs,
     title: String,
     refreshing: Boolean,
@@ -168,7 +177,7 @@ private fun JwxtPageScaffold(
 }
 
 @Composable
-private fun LoginRequired(
+internal fun LoginRequired(
     args: JwxtPageArgs,
     reason: String,
     onLogin: () -> Unit,
@@ -206,14 +215,14 @@ private fun LoginRequired(
 }
 
 @Composable
-private fun LoadingBox(modifier: Modifier = Modifier) {
+internal fun LoadingBox(modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator()
     }
 }
 
 @Composable
-private fun ErrorBox(
+internal fun ErrorBox(
     message: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -262,7 +271,7 @@ fun JwxtGradesScreen(
     var showLogin by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var state by remember(origin) { mutableStateOf<DataState<List<GradeItem>>>(DataState.Loading) }
-    var semester by remember { mutableStateOf("全部") }
+    var semester by rememberSaveable { mutableStateOf(JwxtSemesters.ALL) }
     val context = LocalContext.current
 
     val cookie = remember(access, refreshToken, attempt) { access.cookie() }
@@ -328,26 +337,24 @@ fun JwxtGradesScreen(
 
                 is DataState.Ready -> {
                     val grades = current.data
-                    val semesters = remember(grades) {
-                        listOf("全部") + grades.map { it.semester }.distinct()
+                    val semesterOptions = remember(grades) {
+                        JwxtSemesters.optionsFrom(grades.map { it.semester })
                     }
-                    if (semester !in semesters) semester = "全部"
-                    val filtered = if (semester == "全部") grades else grades.filter { it.semester == semester }
+                    // 刷新后选中的学期即使暂时没有数据也保留，不让选择凭空消失。
+                    val filtered = if (semester.isBlank()) grades else grades.filter { it.semester == semester }
                     LazyColumn(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item { GradesSummary(filtered) }
                         item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(semesters) { label ->
-                                    FilterChip(
-                                        selected = label == semester,
-                                        onClick = { semester = label },
-                                        label = { Text(label) },
-                                    )
-                                }
-                            }
+                            // 列表本身已有 16dp 内边距，控件不再叠加。
+                            JwxtSemesterTabs(
+                                options = semesterOptions,
+                                selected = semester,
+                                onSelect = { semester = it },
+                                horizontalPadding = 0.dp,
+                            )
                         }
                         if (filtered.isEmpty()) {
                             item {
@@ -512,6 +519,9 @@ fun JwxtExamsScreen(
     var showLogin by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var state by remember(origin) { mutableStateOf<DataState<List<ExamItem>>>(DataState.Loading) }
+    // 刷新只换数据，不动这里，选中的学期不会因为刷新而丢失。
+    var semester by rememberSaveable { mutableStateOf(JwxtSemesters.ALL) }
+    val listState = rememberLazyListState()
 
     val cookie = remember(access, refreshToken, attempt) { access.cookie() }
     val client = remember(access, cookie) { access.client(cookie) }
@@ -567,23 +577,38 @@ fun JwxtExamsScreen(
 
                 is DataState.Ready -> {
                     val exams = current.data
-                    if (exams.isEmpty()) {
-                        Text(
-                            text = "暂时没有考试安排",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(24.dp),
+                    val semesterOptions = remember(exams) {
+                        JwxtSemesters.optionsFrom(exams.map { it.semester })
+                    }
+                    val shown = if (semester.isBlank()) exams else exams.filter { it.semester == semester }
+                    Column(Modifier.fillMaxSize()) {
+                        JwxtSemesterTabs(
+                            options = semesterOptions,
+                            selected = semester,
+                            onSelect = { semester = it },
                         )
-                    } else {
-                        val now = remember { System.currentTimeMillis() }
-                        val fmt = remember { SimpleDateFormat("M月d日", Locale.CHINA) }
-                        LazyColumn(
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(exams.size) { index ->
-                                val exam = exams[index]
-                                ExamCard(exam, now, fmt)
+                        if (shown.isEmpty()) {
+                            Text(
+                                text = when {
+                                    exams.isEmpty() -> "暂时没有考试安排"
+                                    semesterOptions.isEmpty() -> "接口没有给出学期信息"
+                                    else -> "这个学期没有考试安排"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(24.dp),
+                            )
+                        } else {
+                            val now = remember { System.currentTimeMillis() }
+                            val fmt = remember { SimpleDateFormat("M月d日", Locale.CHINA) }
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(
+                                    start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(shown.size) { index -> ExamCard(shown[index], now, fmt) }
                             }
                         }
                     }
@@ -1828,6 +1853,12 @@ fun JwxtHubScreen(
     onOpenExams: () -> Unit,
     onOpenSelection: () -> Unit,
     onOpenTasks: () -> Unit,
+    onOpenAcademic: () -> Unit = {},
+    onOpenRetake: () -> Unit = {},
+    onOpenTeachingPlan: () -> Unit = {},
+    onOpenTextbooks: () -> Unit = {},
+    onOpenTextbookOrders: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -1904,9 +1935,21 @@ fun JwxtHubScreen(
             Spacer(Modifier.height(10.dp))
             HubEntry(Icons.Outlined.Assessment, "成绩查询", "各学期成绩与绩点", onOpenGrades)
             Spacer(Modifier.height(10.dp))
+            HubEntry(Icons.Outlined.TrendingUp, "学业进度", "培养方案完成度与学业预警", onOpenAcademic)
+            Spacer(Modifier.height(10.dp))
             HubEntry(Icons.Outlined.EventNote, "考试安排", "考试时间与考场", onOpenExams)
             Spacer(Modifier.height(10.dp))
             HubEntry(Icons.Outlined.HowToReg, "选课", "查询课程、选课与退课", onOpenSelection)
+            Spacer(Modifier.height(10.dp))
+            HubEntry(Icons.Outlined.Repeat, "重修课程", "按学期与部门查询重修开课", onOpenRetake)
+            Spacer(Modifier.height(10.dp))
+            HubEntry(Icons.Outlined.MenuBook, "教学计划", "本专业执行计划与修读要求", onOpenTeachingPlan)
+            Spacer(Modifier.height(10.dp))
+            HubEntry(Icons.Outlined.AutoStories, "教材明细", "教材、出版社与选用状态", onOpenTextbooks)
+            Spacer(Modifier.height(10.dp))
+            HubEntry(Icons.Outlined.Book, "教材预订", "已选课程 · 预订与退订", onOpenTextbookOrders)
+            Spacer(Modifier.height(10.dp))
+            HubEntry(Icons.Outlined.Person, "个人信息", "学籍、班级、专业与学院", onOpenProfile)
             if (access.source == JwxtSource.Grab) {
                 Spacer(Modifier.height(10.dp))
                 HubEntry(Icons.Outlined.Bolt, "抢课任务", "课程满员后自动等待名额", onOpenTasks)

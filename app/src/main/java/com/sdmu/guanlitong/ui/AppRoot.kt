@@ -103,12 +103,19 @@ import com.sdmu.guanlitong.data.update.UpdatePrefs
 import com.sdmu.guanlitong.ui.account.AccountScreen
 import com.sdmu.guanlitong.ui.account.GrabLoginCard
 import com.sdmu.guanlitong.ui.features.FeaturesScreen
+import com.sdmu.guanlitong.ui.jwxt.JwxtAcademicScreen
 import com.sdmu.guanlitong.ui.jwxt.JwxtExamsScreen
 import com.sdmu.guanlitong.ui.jwxt.JwxtGradesScreen
 import com.sdmu.guanlitong.ui.jwxt.JwxtHubScreen
+import com.sdmu.guanlitong.ui.jwxt.JwxtPageLogin
+import com.sdmu.guanlitong.ui.jwxt.JwxtProfileScreen
+import com.sdmu.guanlitong.ui.jwxt.JwxtRetakeScreen
 import com.sdmu.guanlitong.ui.jwxt.JwxtScreen
 import com.sdmu.guanlitong.ui.jwxt.JwxtSelectionScreen
 import com.sdmu.guanlitong.ui.jwxt.JwxtTasksScreen
+import com.sdmu.guanlitong.ui.jwxt.JwxtTeachingPlanScreen
+import com.sdmu.guanlitong.ui.jwxt.JwxtTextbookOrdersScreen
+import com.sdmu.guanlitong.ui.jwxt.JwxtTextbookScreen
 import com.sdmu.guanlitong.ui.mine.MineScreen
 import com.sdmu.guanlitong.ui.onboarding.OnboardingScreen
 import com.sdmu.guanlitong.ui.overview.OverviewScreen
@@ -133,9 +140,11 @@ import com.sdmu.guanlitong.ui.pu.PuMineScreen
 import com.sdmu.guanlitong.ui.pu.PuPersonalCodeScreen
 import com.sdmu.guanlitong.ui.pu.PuScanScreen
 import com.sdmu.guanlitong.ui.pu.PuSignCodeScreen
+import com.sdmu.guanlitong.ui.sdgy.SdgyFreeClassroomScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyHubScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyPayScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyPowerScreen
+import com.sdmu.guanlitong.ui.sdgy.SdgySchoolCalendarScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyShotScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyTimetableScreen
 import com.sdmu.guanlitong.ui.sdgy.SdgyWebScreen
@@ -785,6 +794,13 @@ fun AppRoot(repository: AppRepository) {
 
                             SdgyPage.Power -> SdgyPowerScreen(onBack = { goBack() })
 
+                            SdgyPage.FreeClassroom -> SdgyFreeClassroomScreen(
+                                onBack = { goBack() },
+                                onOpenAccount = { goForward(Dest.Account("sdgy")) },
+                            )
+
+                            SdgyPage.SchoolCalendar -> SdgySchoolCalendarScreen(onBack = { goBack() })
+
                             SdgyPage.Shot -> SdgyShotScreen(onBack = { goBack() })
                         }
 
@@ -1007,6 +1023,14 @@ fun AppRoot(repository: AppRepository) {
                             }
                             // 抢课助手只当数据源：未登录时统一去唯一的账号入口（官方教务系统页），在数据来源里登录。
                             val openGrabLogin = { goForward(Dest.Account("jwxt")) }
+                            val pageLogin = JwxtPageLogin(
+                                refreshToken = jwxtRefreshToken,
+                                initialUsername = jwxtAccount.username,
+                                initialPassword = savedPassword,
+                                rememberInitial = AccountDefaults.REMEMBER_PASSWORD,
+                                onLoginSuccess = { u, p, r, c -> saveJwxtLogin(u, p, r, c) },
+                                onGrabLogin = openGrabLogin,
+                            )
                             when (dest.page) {
                                 JwxtPage.Timetable -> JwxtScreen(
                                     access = access,
@@ -1029,6 +1053,14 @@ fun AppRoot(repository: AppRepository) {
                                     onOpenExams = { FeatureCatalog.byId("jwxt.exams")?.let(::openFeature) },
                                     onOpenSelection = { FeatureCatalog.byId("jwxt.selection")?.let(::openFeature) },
                                     onOpenTasks = { FeatureCatalog.byId("jwxt.tasks")?.let(::openFeature) },
+                                    onOpenAcademic = { FeatureCatalog.byId("jwxt.academic")?.let(::openFeature) },
+                                    onOpenRetake = { FeatureCatalog.byId("jwxt.retake")?.let(::openFeature) },
+                                    onOpenTeachingPlan = { FeatureCatalog.byId("jwxt.plan")?.let(::openFeature) },
+                                    onOpenTextbooks = { FeatureCatalog.byId("jwxt.textbooks")?.let(::openFeature) },
+                                    onOpenTextbookOrders = {
+                                        FeatureCatalog.byId("jwxt.textbookOrders")?.let(::openFeature)
+                                    },
+                                    onOpenProfile = { FeatureCatalog.byId("jwxt.profile")?.let(::openFeature) },
                                 )
 
                                 JwxtPage.Grades -> JwxtGradesScreen(
@@ -1076,6 +1108,48 @@ fun AppRoot(repository: AppRepository) {
                                             onSignedOut = { jwxtRefreshToken++ },
                                         )
                                     },
+                                )
+
+                                JwxtPage.Academic -> JwxtAcademicScreen(
+                                    access = access,
+                                    login = pageLogin,
+                                    onBack = { goBack() },
+                                    onOpenWeb = { openJwxtWeb(false) },
+                                )
+
+                                JwxtPage.Retake -> JwxtRetakeScreen(
+                                    access = access,
+                                    login = pageLogin,
+                                    onBack = { goBack() },
+                                    onOpenWeb = { openJwxtWeb(false) },
+                                )
+
+                                JwxtPage.TeachingPlan -> JwxtTeachingPlanScreen(
+                                    access = access,
+                                    login = pageLogin,
+                                    onBack = { goBack() },
+                                    onOpenWeb = { openJwxtWeb(false) },
+                                )
+
+                                JwxtPage.Textbooks -> JwxtTextbookScreen(
+                                    access = access,
+                                    login = pageLogin,
+                                    onBack = { goBack() },
+                                    onOpenWeb = { openJwxtWeb(false) },
+                                )
+
+                                JwxtPage.TextbookOrders -> JwxtTextbookOrdersScreen(
+                                    access = access,
+                                    login = pageLogin,
+                                    onBack = { goBack() },
+                                    onOpenWeb = { openJwxtWeb(false) },
+                                )
+
+                                JwxtPage.Profile -> JwxtProfileScreen(
+                                    access = access,
+                                    login = pageLogin,
+                                    onBack = { goBack() },
+                                    onOpenWeb = { openJwxtWeb(false) },
                                 )
 
                                 JwxtPage.Tasks -> JwxtTasksScreen(

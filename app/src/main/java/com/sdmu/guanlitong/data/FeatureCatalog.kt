@@ -4,7 +4,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CastForEducation
 import androidx.compose.material.icons.outlined.CreditCard
@@ -13,6 +15,11 @@ import androidx.compose.material.icons.outlined.ElectricalServices
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LockReset
+import androidx.compose.material.icons.outlined.MeetingRoom
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.MedicalServices
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.History
@@ -27,10 +34,13 @@ import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /** 教务系统里的原生页面。 */
-enum class JwxtPage { Timetable, Hub, Grades, Exams, Selection, Tasks }
+enum class JwxtPage {
+    Timetable, Hub, Grades, Exams, Selection, Tasks,
+    Academic, Retake, TeachingPlan, Textbooks, TextbookOrders, Profile,
+}
 
 /** 山管app 内置的原生页面。 */
-enum class SdgyPage { Hub, Timetable, Pay, Power, Shot }
+enum class SdgyPage { Hub, Timetable, Pay, Power, Shot, FreeClassroom, SchoolCalendar }
 
 /** 第二课堂内置的原生页面。 */
 enum class PuPage { Activities, Mine, Credit, Friends, PersonalCode, Scan, SignCode }
@@ -150,6 +160,54 @@ object FeatureCatalog {
             subtitle = "各学期成绩与绩点",
             icon = Icons.Outlined.Assessment,
             action = FeatureAction.Jwxt(JwxtPage.Grades),
+        ),
+        ServiceFeature(
+            id = "jwxt.academic",
+            serviceId = "jwxt",
+            title = "学业进度",
+            subtitle = "培养方案完成度 · 学业预警",
+            icon = Icons.Outlined.TrendingUp,
+            action = FeatureAction.Jwxt(JwxtPage.Academic),
+        ),
+        ServiceFeature(
+            id = "jwxt.retake",
+            serviceId = "jwxt",
+            title = "重修课程",
+            subtitle = "按学期与部门查询重修开课",
+            icon = Icons.Outlined.Repeat,
+            action = FeatureAction.Jwxt(JwxtPage.Retake),
+        ),
+        ServiceFeature(
+            id = "jwxt.plan",
+            serviceId = "jwxt",
+            title = "教学计划",
+            subtitle = "本专业执行计划与修读要求",
+            icon = Icons.Outlined.MenuBook,
+            action = FeatureAction.Jwxt(JwxtPage.TeachingPlan),
+        ),
+        ServiceFeature(
+            id = "jwxt.textbooks",
+            serviceId = "jwxt",
+            title = "教材明细",
+            subtitle = "教材、出版社与选用状态",
+            icon = Icons.Outlined.AutoStories,
+            action = FeatureAction.Jwxt(JwxtPage.Textbooks),
+        ),
+        ServiceFeature(
+            id = "jwxt.textbookOrders",
+            serviceId = "jwxt",
+            title = "教材预订",
+            subtitle = "已选课程 · 预订与退订",
+            icon = Icons.Outlined.Book,
+            action = FeatureAction.Jwxt(JwxtPage.TextbookOrders),
+        ),
+        ServiceFeature(
+            id = "jwxt.profile",
+            serviceId = "jwxt",
+            title = "个人信息",
+            subtitle = "学籍、班级、专业与学院",
+            icon = Icons.Outlined.Person,
+            action = FeatureAction.Jwxt(JwxtPage.Profile),
         ),
         ServiceFeature(
             id = "jwxt.exams",
@@ -362,7 +420,7 @@ ServiceFeature(
         features.firstOrNull { it.id == id }
 
     fun sdgyApp(entry: com.sdmu.guanlitong.data.sdgy.SdgyAppEntry): ServiceFeature {
-        val native = entry.nativePage
+        val native = entry.resolvedNativePage
         val action = if (native == SdgyPage.Timetable) {
             FeatureAction.Timetable
         } else if (native != null) {
@@ -396,6 +454,8 @@ ServiceFeature(
         entry.name.contains("请假") || entry.name.contains("办事") -> Icons.Outlined.EventNote
         entry.name.contains("卡") || entry.name.contains("余额") || entry.name.contains("账单") ->
             Icons.Outlined.CreditCard
+        entry.name.contains("空闲教室") -> Icons.Outlined.MeetingRoom
+        entry.name.contains("校历") -> Icons.Outlined.CalendarMonth
         entry.name.contains("电") || entry.name.contains("宿舍") -> Icons.Outlined.ElectricalServices
         entry.name.contains("选课") -> Icons.Outlined.HowToReg
         else -> Icons.Outlined.PhoneAndroid

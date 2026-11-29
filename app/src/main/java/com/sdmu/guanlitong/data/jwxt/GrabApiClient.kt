@@ -23,13 +23,19 @@ class GrabApiClient(
 
     // ── 课表 ────────────────────────────────────────────────
 
-    suspend fun fetchTimetable(): Timetable = withContext(Dispatchers.IO) {
+    /** [xnm]/[xqm] 为空时取当前学期；非空时按这两个代码查历史学期（接口支持）。 */
+    suspend fun fetchTimetable(xnm: String = "", xqm: String = ""): Timetable = withContext(Dispatchers.IO) {
         requireSession()
-        val semesterRoot = checkSuccess(request("/api/timetable/semester"))
+        val semesterQuery = buildString {
+            append("/api/timetable/semester")
+            if (xnm.isNotBlank()) append("?xnm=").append(enc(xnm))
+            if (xqm.isNotBlank()) append(if (xnm.isNotBlank()) "&xqm=" else "?xqm=").append(enc(xqm))
+        }
+        val semesterRoot = checkSuccess(request(semesterQuery))
         val semester = semesterRoot.optJSONObject("data")
             ?: throw JwxtException("抢课助手没有返回学期信息")
-        val xnm = semester.optString("xnm")
-        val xqm = semester.optString("xqm")
+        val xnm = semester.optString("xnm").ifBlank { xnm }
+        val xqm = semester.optString("xqm").ifBlank { xqm }
         val weeks = semester.optJSONArray("weeks")?.let { array ->
             (0 until array.length()).mapNotNull { index ->
                 val item = array.optJSONObject(index) ?: return@mapNotNull null
@@ -62,8 +68,21 @@ class GrabApiClient(
             headerDates = parseKbcxHeaderDates(data),
             studentName = student?.str("XM", "xm").orEmpty(),
             studentId = student?.str("XH", "xh").orEmpty(),
+            // 真实返回的下拉选项；没有就给空，页面隐藏学期 tabs。
+            semesterOptions = JwxtSemesters.optionsOf(
+                selectOptions(semester.optJSONArray("xnm_options")),
+                selectOptions(semester.optJSONArray("xqm_options")),
+            ),
         )
     }
+
+    private fun selectOptions(array: JSONArray?): List<SelectOption> = (0 until (array?.length() ?: 0))
+        .mapNotNull { index ->
+            val item = array?.optJSONObject(index) ?: return@mapNotNull null
+            val value = item.str("value", "Value")
+            if (value.isBlank()) return@mapNotNull null
+            SelectOption(value, item.str("label", "Label").ifBlank { value })
+        }
 
     private fun fetchJcTimes(xnm: String, xqm: String): Map<Int, JcTime> {
         val query = buildString {
@@ -89,6 +108,134 @@ class GrabApiClient(
         requireSession()
         parseExamItems(checkSuccess(request("/api/jwxt/exams")))
     }
+
+    // ── 学业、重修、教学计划、教材、个人信息 ─────────────────
+
+    suspend fun fetchAcademicStatus(): AcademicStatus = withContext(Dispatchers.IO) {
+        requireSession()
+        val root = checkSuccess(request("/api/jwxt/academic-status"))
+        val tree = JwxtAcademicParsing.creditTree(root)
+        AcademicStatus(
+            studentName = root.optString("student_name"),
+            gpa = root.optString("gpa"),
+            statTime = root.optString("stat_time"),
+            totalEarned = tree.sumOf { it.earned },
+            totalRequired = tree.sumOf { it.required },
+            nodes = tree,
+        )
+    }
+
+    suspend fun fetchAcademicCourses(nodeId: String): AcademicCourseList = withContext(Dispatchers.IO) {
+        requireSession()
+        checkSuccess(request("/api/jwxt/academic-status/courses?xfyqjd_id=" + enc(nodeId)))
+            .let(JwxtAcademicParsing::academicCourses)
+    }
+
+    suspend fun fetchAcademicWarning(): List<WarningCategory> = withContext(Dispatchers.IO) {
+        requireSession()
+        JwxtAcademicParsing.academicWarning(checkSuccess(request("/api/jwxt/academic-warning")))
+    }
+
+    suspend fun fetchRetakeCourses(
+        year: String,
+        term: String,
+        departmentId: String,
+        categoryId: String,
+        page: Int,
+        pageSize: Int = 100,
+    ): RetakePage = withContext(Dispatchers.IO) {
+        requireSession()
+        val query = buildString {
+            append("/api/jwxt/retake-courses?show_all=1&page=").append(page)
+            append("&page_size=").append(pageSize)
+            if (year.isNotBlank()) append("&xnm=").append(enc(year))
+            if (term.isNotBlank()) append("&xqm=").append(enc(term))
+            if (departmentId.isNotBlank()) append("&kkbm_id=").append(enc(departmentId))
+            if (categoryId.isNotBlank()) append("&kclbdm=").append(enc(categoryId))
+        }
+        JwxtAcademicParsing.retakePage(checkSuccess(request(query)))
+    }
+
+    suspend fun fetchTeachingPlans(page: Int = 1, pageSize: Int = 100): List<TeachingPlanItem> =
+        withContext(Dispatchers.IO) {
+            requireSession()
+            val root = checkSuccess(
+                request("/api/jwxt/teaching-plan?page=$page&page_size=$pageSize"),
+            )
+            JwxtAcademicParsing.teachingPlans(root)
+        }
+
+    suspend fun fetchTeachingPlanRequirements(planId: String): List<CreditNode> =
+        withContext(Dispatchers.IO) {
+            requireSession()
+            JwxtAcademicParsing.creditTree(
+                checkSuccess(request("/api/jwxt/teaching-plan/requirements/" + enc(planId))),
+            )
+        }
+
+    suspend fun fetchTeachingPlanCourses(
+        planId: String,
+        page: Int = 1,
+        pageSize: Int = 200,
+    ): List<TeachingPlanCourse> = withContext(Dispatchers.IO) {
+        requireSession()
+        val root = checkSuccess(
+            request(
+                "/api/jwxt/teaching-plan/courses?jxzxjhxx_id=" + enc(planId) +
+                    "&page=$page&page_size=$pageSize",
+            ),
+        )
+        JwxtAcademicParsing.teachingPlanCourses(root)
+    }
+
+    suspend fun fetchTextbooks(
+        year: String,
+        term: String,
+        status: String,
+        page: Int,
+        pageSize: Int = 100,
+    ): TextbookPage = withContext(Dispatchers.IO) {
+        requireSession()
+        val query = buildString {
+            append("/api/jwxt/textbook-details?page=").append(page)
+            append("&page_size=").append(pageSize)
+            if (year.isNotBlank()) append("&xnm=").append(enc(year))
+            if (term.isNotBlank()) append("&xqm=").append(enc(term))
+            if (status.isNotBlank()) append("&xyzt=").append(enc(status))
+        }
+        JwxtAcademicParsing.textbooks(checkSuccess(request(query)))
+    }
+
+    suspend fun fetchStudentProfile(): StudentProfile = withContext(Dispatchers.IO) {
+        requireSession()
+        JwxtAcademicParsing.studentProfile(checkSuccess(request("/api/jwxt/student-info")))
+    }
+
+    suspend fun fetchTextbookOrders(
+        year: String,
+        term: String,
+        page: Int,
+        pageSize: Int = 1500,
+    ): TextbookOrderPage = withContext(Dispatchers.IO) {
+        requireSession()
+        val query = buildString {
+            append("/api/jwxt/textbook-orders?page=").append(page)
+            append("&page_size=").append(pageSize)
+            if (year.isNotBlank()) append("&xnm=").append(enc(year))
+            if (term.isNotBlank()) append("&xqm=").append(enc(term))
+        }
+        JwxtTextbookOrders.page(checkSuccess(request(query)))
+    }
+
+    /** 预订/退订的失败原因要原样交给页面，所以不经过 checkSuccess 抛异常。 */
+    suspend fun setTextbookOrdered(jxbId: String, ordered: Boolean): TextbookOrderResult =
+        withContext(Dispatchers.IO) {
+            requireSession()
+            val body = JSONObject()
+                .put("jxb_id", jxbId)
+                .put("action", if (ordered) "order" else "cancel")
+            JwxtTextbookOrders.resultFromJson(request("/api/jwxt/textbook-order", body))
+        }
 
     // ── 选课 ────────────────────────────────────────────────
 

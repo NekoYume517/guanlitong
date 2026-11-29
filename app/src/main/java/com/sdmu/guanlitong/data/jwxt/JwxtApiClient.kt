@@ -41,6 +41,8 @@ data class ExamItem(
     val type: String,
     val teacher: String,
     val campus: String,
+    /** 学期显示名；接口没给就留空，不从日期推算。 */
+    val semester: String = "",
 ) {
     /** 已结束 / 进行中 / 未开始，用于状态标签。 */
     fun status(nowMillis: Long): Int {
@@ -505,6 +507,207 @@ class JwxtApiClient(
             "xkzgbj" to p.def("xkzgbj"),
             "gnmkdm" to "N253512",
         )
+
+    // ── 学业进度、重修、教学计划、教材、个人信息 ─────────────
+
+    suspend fun fetchAcademicStatus(studentId: String): AcademicStatus = withContext(Dispatchers.IO) {
+        requireSession()
+        ensureSession()
+        val html = request(
+            "$baseUrl/xsxy/xsxyqk_cxXsxyqkIndex.html",
+            form(
+                linkedMapOf(
+                    "xh_id" to studentId,
+                    "xxdm" to "14438",
+                    "jsdm" to "xs",
+                    "gnmkdm" to "N105515",
+                    "layout" to "default",
+                ),
+            ),
+            menuReferer,
+        )
+        if (html.contains("无功能权限")) throw JwxtException("教务系统没有开放学业情况")
+        JwxtAcademicParsing.academicStatus(html)
+    }
+
+    /** Kcxx 与 FKcxx 各返回一部分课程，合并去重后再给页面。 */
+    suspend fun fetchAcademicCourses(studentId: String, nodeId: String): AcademicCourseList =
+        withContext(Dispatchers.IO) {
+            requireSession()
+            ensureSession()
+            val merged = linkedMapOf<String, AcademicCourse>()
+            for (suffix in listOf("Kcxx", "FKcxx")) {
+                val url = "$baseUrl/xsxy/xsxyqk_cxJxzxjhxfyq$suffix.html?gnmkdm=N105515"
+                val text = request(
+                    url,
+                    form(linkedMapOf("fromXh_id" to "", "xfyqjd_id" to nodeId, "xh_id" to studentId)),
+                    menuReferer,
+                ).trim()
+                if (text.isBlank() || text == "null") continue
+                val array = runCatching { JSONArray(text) }.getOrNull() ?: continue
+                JwxtAcademicParsing.academicCourses(array).courses.forEach { course ->
+                    merged.putIfAbsent("${course.code}|${course.name}", course)
+                }
+            }
+            val courses = merged.values.toList()
+            AcademicCourseList(courses, courses.count { it.passed })
+        }
+
+    suspend fun fetchAcademicWarning(studentId: String): List<WarningCategory> = withContext(Dispatchers.IO) {
+        requireSession()
+        ensureSession()
+        val url = "$baseUrl/xjyj/xjyj_cxXjyjjdlb.html?id=" +
+            URLEncoder.encode(studentId, "UTF-8")
+        val text = request(url, form(linkedMapOf("jg_id" to "", "njdm_id" to "", "zyh_id" to "")), menuReferer).trim()
+        if (text.isBlank() || text == "null") return@withContext emptyList()
+        val root = if (text.startsWith("[")) JSONObject().put("items", JSONArray(text)) else jsonObject(text, "学业预警")
+        JwxtAcademicParsing.academicWarning(root)
+    }
+
+    suspend fun fetchRetakeOptions(): RetakeOptions = withContext(Dispatchers.IO) {
+        requireSession()
+        val html = request("$baseUrl/cxkccx/cxkccx_cxCxkccxIndex.html", null, menuReferer)
+        JwxtAcademicParsing.retakeOptions(html)
+    }
+
+    suspend fun fetchRetakeCourses(
+        year: String,
+        term: String,
+        departmentId: String,
+        categoryId: String,
+        page: Int,
+        pageSize: Int = 100,
+    ): RetakePage = withContext(Dispatchers.IO) {
+        requireSession()
+        ensureSession()
+        val fields = linkedMapOf(
+            "doType" to "query",
+            "queryModel.showCount" to pageSize.toString(),
+            "queryModel.currentPage" to page.toString(),
+        )
+        if (year.isNotBlank()) fields["cxxnm"] = year
+        if (term.isNotBlank()) fields["cxxqm"] = term
+        if (departmentId.isNotBlank()) fields["kkbm_id"] = departmentId
+        if (categoryId.isNotBlank()) fields["kclbdm"] = categoryId
+        val text = request("$baseUrl/cxkccx/cxkccx_cxCxkccxIndex.html", form(fields), menuReferer)
+        JwxtAcademicParsing.retakePage(jsonObject(text, "重修课程"))
+    }
+
+    suspend fun fetchTeachingPlans(page: Int = 1, pageSize: Int = 100): List<TeachingPlanItem> =
+        withContext(Dispatchers.IO) {
+            requireSession()
+            ensureSession()
+            val fields = linkedMapOf(
+                "doType" to "query",
+                "queryModel.showCount" to pageSize.toString(),
+                "queryModel.currentPage" to page.toString(),
+                "gnmkdm" to "N153540",
+            )
+            val text = request("$baseUrl/jxzxjhgl/jxzxjhck_cxJxzxjhckIndex.html", form(fields), menuReferer)
+            JwxtAcademicParsing.teachingPlans(jsonObject(text, "教学计划"))
+        }
+
+    suspend fun fetchTeachingPlanRequirements(planId: String): List<CreditNode> =
+        withContext(Dispatchers.IO) {
+            requireSession()
+            ensureSession()
+            val url = "$baseUrl/jxzxjhgl/jxzxjhck_cxJxzxjhxdyqIndex.html?jxzxjhxx_id=" +
+                URLEncoder.encode(planId, "UTF-8") + "&gnmkdm=N153540"
+            JwxtAcademicParsing.creditNodes(request(url, null, menuReferer))
+        }
+
+    suspend fun fetchTeachingPlanCourses(
+        planId: String,
+        page: Int = 1,
+        pageSize: Int = 200,
+    ): List<TeachingPlanCourse> = withContext(Dispatchers.IO) {
+        requireSession()
+        ensureSession()
+        val fields = linkedMapOf(
+            "jxzxjhxx_id" to planId,
+            "doType" to "query",
+            "queryModel.showCount" to pageSize.toString(),
+            "queryModel.currentPage" to page.toString(),
+            "gnmkdm" to "N153540",
+        )
+        val text = request("$baseUrl/jxzxjhgl/jxzxjhkcxx_cxJxzxjhkcxxIndex.html", form(fields), menuReferer)
+        JwxtAcademicParsing.teachingPlanCourses(jsonObject(text, "教学计划课程"))
+    }
+
+    suspend fun fetchTextbookOptions(): TextbookOptions = withContext(Dispatchers.IO) {
+        requireSession()
+        val html = request("$baseUrl/jcmxcx/jcmxcx_cxJcmxcxIndex.html", null, menuReferer)
+        JwxtAcademicParsing.textbookOptions(html)
+    }
+
+    suspend fun fetchTextbooks(
+        year: String,
+        term: String,
+        status: String,
+        page: Int,
+        pageSize: Int = 100,
+    ): TextbookPage = withContext(Dispatchers.IO) {
+        requireSession()
+        ensureSession()
+        val fields = linkedMapOf(
+            "doType" to "query",
+            "queryType" to "1",
+            "page" to page.toString(),
+            "srows" to pageSize.toString(),
+            "queryModel.showCount" to pageSize.toString(),
+            "queryModel.currentPage" to page.toString(),
+            "queryModel.sortOrder" to "asc",
+            "queryModel.sortName" to "",
+            "xyzt" to status,
+            "ydzt" to "",
+        )
+        if (year.isNotBlank()) fields["xnm"] = year
+        if (term.isNotBlank()) fields["xqm"] = term
+        val url = "$baseUrl/jcmxcx/jcmxcx_cxJcmxcxIndex.html?" + form(fields)
+        JwxtAcademicParsing.textbooks(
+            jsonObject(request(url, null, menuReferer), "教材明细"),
+        )
+    }
+
+    suspend fun fetchStudentProfile(): StudentProfile = withContext(Dispatchers.IO) {
+        requireSession()
+        ensureSession()
+        JwxtAcademicParsing.studentProfileFromHtml(
+            request("$baseUrl/xsxxxggl/xsgrxxwh_cxXsgrxx.html", null, menuReferer),
+        )
+    }
+
+    // ── 教材预订 ────────────────────────────────────────────
+
+    suspend fun fetchTextbookOrders(
+        year: String,
+        term: String,
+        page: Int,
+        pageSize: Int = 1500,
+    ): TextbookOrderPage = withContext(Dispatchers.IO) {
+        requireSession()
+        ensureSession()
+        val url = "$baseUrl/xsxk/tjxkyzb_cxXkResultTjxkYzb.html?doType=query&gnmkdm=N253520"
+        val text = request(
+            url,
+            form(JwxtTextbookOrders.queryForm(year, term, page, pageSize)),
+            menuReferer,
+        ).trim()
+        if (text.startsWith("<")) throw JwxtSessionExpiredException("教务系统登录已过期")
+        if (text.isBlank()) throw JwxtException("教务系统没有返回教材预订列表")
+        JwxtTextbookOrders.page(jsonObject(text, "教材预订"))
+    }
+
+    /** 预订或退订；[ordered]=true 预订，false 退订。 */
+    suspend fun setTextbookOrdered(jxbId: String, ordered: Boolean): TextbookOrderResult =
+        withContext(Dispatchers.IO) {
+            requireSession()
+            ensureSession()
+            val url = "$baseUrl/xsxk/tjxkyzb_tjXkJcytbj.html?gnmkdm=N253520"
+            val text = request(url, form(JwxtTextbookOrders.orderForm(jxbId, ordered)), menuReferer).trim()
+            if (text.startsWith("<")) throw JwxtSessionExpiredException("教务系统登录已过期")
+            JwxtTextbookOrders.resultFromText(text)
+        }
 
     // ── HTTP ────────────────────────────────────────────────
 

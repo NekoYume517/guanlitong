@@ -22,6 +22,10 @@ data class SdgyAppEntry(
     val description: String = "",
     val nativePage: SdgyPage? = null,
 ) {
+    /** 包括缓存反序列化在内的所有入口都重算原生路由，不信任陈旧的标记字段。 */
+    val resolvedNativePage: SdgyPage?
+        get() = nativePage ?: SdgyAppCatalog.nativePageOf(id, name)
+
     /** 官方用 `lx=5` 标记「跳到另一个 App」，这类条目不走内置网页。 */
     val opensExternalApp: Boolean
         get() = lx == "5" && url.isNotBlank()
@@ -120,7 +124,8 @@ object SdgyAppCatalog {
                 name = "常用应用",
                 common = true,
                 apps = listOf(
-                    web("common_freeclassroom", "空闲教室", "0dcbbb65-051a-453f-9eb6-984e5455e8be"),
+                    web("common_freeclassroom", "空闲教室", "0dcbbb65-051a-453f-9eb6-984e5455e8be")
+                        .copy(nativePage = SdgyPage.FreeClassroom),
                 ),
             ),
             SdgyAppGroup(
@@ -155,7 +160,8 @@ object SdgyAppCatalog {
                         iconUrl = icon("38dea26a-375d-4de7-978d-8b734fd55d53"),
                     ),
                     web("common_lost_found", "失物招领", "8eaea5f2-744d-4841-bcff-24fac883d94c"),
-                    web("schoolCalendar", "校历", "9a942545-f0f3-4389-bdb2-94d79a54ffcb"),
+                    web("schoolCalendar", "校历", "9a942545-f0f3-4389-bdb2-94d79a54ffcb")
+                        .copy(nativePage = SdgyPage.SchoolCalendar),
                     web("address_book", "通讯录", "9a53cdda-f233-473a-9c8c-66dbf60cdf47"),
                 ),
             ),
@@ -223,12 +229,25 @@ object SdgyAppCatalog {
             iconUrl = icon(iconId),
             description = obj.field("MS", "ms", "DESC", "desc"),
         )
-        return entry.copy(nativePage = nativePageOf(entry))
+        val page = nativePageOf(entry)
+        return entry.copy(
+            // 原生页的功能 ID 固定成官方条目的 ID，收藏和最近使用不会因为别名而断开。
+            id = when (page) {
+                SdgyPage.FreeClassroom -> "common_freeclassroom"
+                SdgyPage.SchoolCalendar -> "schoolCalendar"
+                else -> entry.id
+            },
+            nativePage = page,
+        )
     }
 
-    private fun nativePageOf(entry: SdgyAppEntry): SdgyPage? {
-        val id = entry.id.lowercase()
-        val name = entry.name
+    private fun nativePageOf(entry: SdgyAppEntry): SdgyPage? = entry.resolvedNativePage
+
+    /** data class 的构造入口也会按官方名称和别名识别，避免缓存恢复后退回 WebView。 */
+    fun nativePage(entry: SdgyAppEntry): SdgyPage? = entry.resolvedNativePage
+
+    internal fun nativePageOf(id: String, name: String): SdgyPage? {
+        val id = id.lowercase()
         return when {
             id == "timetable" || id == "native_timetable" || name.contains("课表") ->
                 SdgyPage.Timetable
@@ -236,6 +255,10 @@ object SdgyAppCatalog {
                 SdgyPage.Pay
             id == "native_shot" || name.contains("请销假生成器") -> SdgyPage.Shot
             id == "native_power" || name.contains("宿舍用电") -> SdgyPage.Power
+            id == "common_freeclassroom" || id == "native_freeclassroom" ||
+                name.trim().equals("空闲教室", ignoreCase = true) -> SdgyPage.FreeClassroom
+            id == "schoolcalendar" || id == "native_schoolcalendar" ||
+                name.trim().equals("校历", ignoreCase = true) -> SdgyPage.SchoolCalendar
             else -> null
         }
     }
