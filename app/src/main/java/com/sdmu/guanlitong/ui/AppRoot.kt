@@ -414,29 +414,55 @@ fun AppRoot(repository: AppRepository) {
     }
 
     fun openFeature(feature: ServiceFeature) {
+        // 一次入口调用只在真正发起导航或外部跳转时记一次，内部二级页面不重复计数。
+        fun opened() = repository.recentFeatures.record(feature.id)
         when (val action = feature.action) {
-            FeatureAction.Timetable -> goForward(Dest.Jwxt(JwxtPage.Timetable))
+            FeatureAction.Timetable -> {
+                opened()
+                goForward(Dest.Jwxt(JwxtPage.Timetable))
+            }
 
-            is FeatureAction.Jwxt -> goForward(Dest.Jwxt(action.page))
+            is FeatureAction.Jwxt -> {
+                opened()
+                goForward(Dest.Jwxt(action.page))
+            }
 
-            is FeatureAction.Sdgy -> goForward(Dest.Sdgy(action.page))
+            is FeatureAction.Sdgy -> {
+                opened()
+                goForward(Dest.Sdgy(action.page))
+            }
 
-            is FeatureAction.Pu -> goForward(Dest.Pu(action.page))
+            is FeatureAction.Pu -> {
+                opened()
+                goForward(Dest.Pu(action.page))
+            }
 
-            is FeatureAction.Cx -> goForward(Dest.Cx(action.page))
+            is FeatureAction.Cx -> {
+                opened()
+                goForward(Dest.Cx(action.page))
+            }
 
-            is FeatureAction.Zhs -> goForward(Dest.Zhs(action.page))
+            is FeatureAction.Zhs -> {
+                opened()
+                goForward(Dest.Zhs(action.page))
+            }
 
-            FeatureAction.Srun -> goForward(Dest.Srun)
+            FeatureAction.Srun -> {
+                opened()
+                goForward(Dest.Srun)
+            }
 
-            is FeatureAction.Sportsyun -> goForward(Dest.Sportsyun(action.page))
+            is FeatureAction.Sportsyun -> {
+                opened()
+                goForward(Dest.Sportsyun(action.page))
+            }
 
             is FeatureAction.SdgyApp -> {
                 val web = action.action
                 when {
                     web.opensExternalApp -> runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url)))
-                    }.onFailure {
+                    }.onSuccess { opened() }.onFailure {
                         Toast.makeText(context, "没有能打开「${web.title}」的应用", Toast.LENGTH_SHORT).show()
                     }
                     // 官方 App 自己的原生功能没有网页地址，打不开。
@@ -444,13 +470,22 @@ fun AppRoot(repository: AppRepository) {
                         Toast.makeText(context, "这个功能暂时不能在管院通里打开", Toast.LENGTH_SHORT).show()
                     // 没登录山管时，内置网页只会显示加载失败，直接去登录页。
                     accounts["sdgy"]?.loggedIn != true -> goForward(Dest.Account("sdgy"))
-                    else -> goForward(Dest.SdgyWeb(web.title, web.appId, web.url, web.lx))
+                    else -> {
+                        opened()
+                        goForward(Dest.SdgyWeb(web.title, web.appId, web.url, web.lx))
+                    }
                 }
             }
 
-            is FeatureAction.Web -> goForward(Dest.Web(action.serviceId, action.url))
+            is FeatureAction.Web -> {
+                opened()
+                goForward(Dest.Web(action.serviceId, action.url))
+            }
 
-            is FeatureAction.Account -> goForward(Dest.Account(action.serviceId))
+            is FeatureAction.Account -> {
+                opened()
+                goForward(Dest.Account(action.serviceId))
+            }
 
             is FeatureAction.External -> {
                 val packageName = ServiceCatalog.byId(action.serviceId)?.externalPackage
@@ -458,7 +493,9 @@ fun AppRoot(repository: AppRepository) {
                     ?.let { context.packageManager.getLaunchIntentForPackage(it) }
                 if (intent != null) {
                     context.startActivity(intent)
+                    opened()
                 } else {
+                    opened()
                     goForward(Dest.Web(action.serviceId))
                 }
             }
@@ -583,7 +620,9 @@ fun AppRoot(repository: AppRepository) {
                             quickActions = repository.quickActions,
                                     jwxtBaseUrl = jwxtBaseUrl,
                                     onOpenFeature = { openFeature(it) },
-                                    onOpenTimetable = { goForward(Dest.Jwxt(JwxtPage.Timetable)) },
+                                    onOpenTimetable = {
+                                        FeatureCatalog.byId("jwxt.timetable")?.let(::openFeature)
+                                    },
                                     onOpenAccount = { goForward(Dest.Account(it.id)) },
                                     onOpenMine = { tab = 2 },
                                     jwxtSource = jwxtSource,
@@ -613,6 +652,7 @@ fun AppRoot(repository: AppRepository) {
                                     ],
                                     grabSource = jwxtSource == JwxtSource.Grab,
                                     favorites = repository.favorites,
+                                    recentFeatures = repository.recentFeatures,
                                 )
 
                                 else -> MineScreen(
@@ -699,7 +739,7 @@ fun AppRoot(repository: AppRepository) {
                                         goForward(Dest.Web(service.id))
                                     },
                                     onOpenTimetable = if (service.id == "jwxt") {
-                                        { goForward(Dest.Jwxt(JwxtPage.Timetable)) }
+                                        { FeatureCatalog.byId("jwxt.timetable")?.let(::openFeature) }
                                     } else {
                                         null
                                     },
@@ -725,6 +765,7 @@ fun AppRoot(repository: AppRepository) {
                         is Dest.Sdgy -> when (dest.page) {
                             SdgyPage.Hub -> SdgyHubScreen(
                                 onBack = { goBack() },
+                                onOpenFeature = ::openFeature,
                                 onOpenNative = { goForward(Dest.Sdgy(it)) },
                                 onOpenWeb = { title, appId, url, lx ->
                                     goForward(Dest.SdgyWeb(title, appId, url, lx))
@@ -983,11 +1024,11 @@ fun AppRoot(repository: AppRepository) {
                                     access = access,
                                     onBack = { goBack() },
                                     onOpenWeb = { openJwxtWeb(false) },
-                                    onOpenTimetable = { goForward(Dest.Jwxt(JwxtPage.Timetable)) },
-                                    onOpenGrades = { goForward(Dest.Jwxt(JwxtPage.Grades)) },
-                                    onOpenExams = { goForward(Dest.Jwxt(JwxtPage.Exams)) },
-                                    onOpenSelection = { goForward(Dest.Jwxt(JwxtPage.Selection)) },
-                                    onOpenTasks = { goForward(Dest.Jwxt(JwxtPage.Tasks)) },
+                                    onOpenTimetable = { FeatureCatalog.byId("jwxt.timetable")?.let(::openFeature) },
+                                    onOpenGrades = { FeatureCatalog.byId("jwxt.grades")?.let(::openFeature) },
+                                    onOpenExams = { FeatureCatalog.byId("jwxt.exams")?.let(::openFeature) },
+                                    onOpenSelection = { FeatureCatalog.byId("jwxt.selection")?.let(::openFeature) },
+                                    onOpenTasks = { FeatureCatalog.byId("jwxt.tasks")?.let(::openFeature) },
                                 )
 
                                 JwxtPage.Grades -> JwxtGradesScreen(

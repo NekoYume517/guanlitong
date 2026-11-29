@@ -87,6 +87,7 @@ import com.sdmu.guanlitong.data.AccountStore
 import com.sdmu.guanlitong.data.FeatureCatalog
 import com.sdmu.guanlitong.data.SdgyPage
 import com.sdmu.guanlitong.data.ServiceCatalog
+import com.sdmu.guanlitong.data.ServiceFeature
 import com.sdmu.guanlitong.data.sdgy.SdgyAppCatalog
 import com.sdmu.guanlitong.data.sdgy.SdgyAppEntry
 import com.sdmu.guanlitong.data.sdgy.SdgyAppGroup
@@ -110,6 +111,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SdgyHubScreen(
     onBack: () -> Unit,
+    onOpenFeature: ((com.sdmu.guanlitong.data.ServiceFeature) -> Unit)? = null,
     onOpenNative: (SdgyPage) -> Unit,
     onOpenWeb: (title: String, appId: String, url: String, lx: String) -> Unit,
     onOpenAccount: () -> Unit,
@@ -121,6 +123,7 @@ fun SdgyHubScreen(
         modifier = modifier,
     ) { padding ->
         SdgyAppsContent(
+            onOpenFeature = onOpenFeature,
             onOpenNative = onOpenNative,
             onOpenWeb = onOpenWeb,
             onOpenAccount = onOpenAccount,
@@ -158,6 +161,8 @@ fun SdgyAppsContent(
      */
     externalGroups: List<SdgyAppGroup>? = null,
     onGroupsChange: (List<SdgyAppGroup>) -> Unit = {},
+    /** 入口行为由外层统一处理；这里只解析动态条目的稳定功能 ID。 */
+    onOpenFeature: ((com.sdmu.guanlitong.data.ServiceFeature) -> Unit)? = null,
     /** 长按某个功能，用来收藏。 */
     onLongPressEntry: ((SdgyAppEntry, Rect) -> Unit)? = null,
     /** 已收藏的功能 ID，对应的胶囊会在图标前打星。 */
@@ -220,6 +225,10 @@ fun SdgyAppsContent(
     }
 
     fun openEntry(entry: SdgyAppEntry) {
+        if (onOpenFeature != null) {
+            onOpenFeature(FeatureCatalog.sdgyApp(entry))
+            return
+        }
         val native = entry.nativePage
         if (native != null) {
             onOpenNative(native)

@@ -1,7 +1,7 @@
 package com.sdmu.guanlitong.ui.sdgy
 
 import android.content.Context
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,16 +39,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sdmu.guanlitong.data.sdgy.SdgyPowerApi
+import com.sdmu.guanlitong.data.sdgy.SdgyPowerInsights
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.max
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private const val POWER_PREFS = "sdgy_power"
 
@@ -58,10 +64,7 @@ private data class PowerSelection(
     val room: SdgyPowerApi.Room? = null,
 )
 
-/**
- * 宿舍用电：选楼栋 → 楼层 → 房间，查剩余电量、表状态和近 14 天用量。
- * 查询接口不需要登录，学校服务器夜间关机时保留上次选择，恢复后刷新即可。
- */
+/** 宿舍用电：余额、表状态、真实日用量与费用，以及基于已有样本的余额估算。 */
 @Composable
 fun SdgyPowerScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -91,6 +94,8 @@ fun SdgyPowerScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var meter by remember { mutableStateOf<SdgyPowerApi.Meter?>(null) }
     var usage by remember { mutableStateOf<SdgyPowerApi.Usage?>(null) }
     var daily by remember { mutableStateOf<List<SdgyPowerApi.DayUsage>>(emptyList()) }
+    var dailyError by remember { mutableStateOf<String?>(null) }
+    var loadedAt by remember { mutableStateOf<Long?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
@@ -125,15 +130,19 @@ fun SdgyPowerScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             val meters = SdgyPowerApi.meters(room.id)
             val m = meters.firstOrNull { it.type.contains("电") } ?: meters.firstOrNull()
             val u = m?.let { SdgyPowerApi.usage(it.id) }
-            val d = m?.let { SdgyPowerApi.dailyUsage(it.id, 14) }.orEmpty()
-            Triple(m, u, d)
+            val d = m?.let { SdgyPowerApi.dailyUsage(it.id, SdgyPowerInsights.REQUESTED_DAYS) }.orEmpty()
+            val dError = SdgyPowerApi.lastErr.takeIf { it.isNotBlank() }
+            val timestamp = System.currentTimeMillis()
+            PowerQuery(m, u, SdgyPowerInsights.normalizeDaily(d), dError, timestamp)
         }
-        meter = result.first
-        usage = result.second
-        daily = result.third
+        meter = result.meter
+        usage = result.usage
+        daily = result.daily
+        dailyError = result.dailyError
+        loadedAt = result.loadedAt
         when {
-            result.first == null -> error = "没有找到这个房间的电表"
-            result.second == null -> error = "用电数据没加载出来"
+            result.meter == null -> error = "没有找到这个房间的电表"
+            result.usage == null -> error = "用电数据没加载出来"
         }
         loading = false
     }
@@ -183,128 +192,21 @@ fun SdgyPowerScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
 
             Spacer(Modifier.height(16.dp))
-
             when {
-                selection.room == null -> Box(
-                    Modifier.fillMaxWidth().height(240.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            error ?: "请先选择宿舍房间",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (error != null) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        androidx.compose.material3.Button(
-                            onClick = { pickerStep = "building" },
-                        ) { Text("选择楼栋") }
-                    }
-                }
+                selection.room == null -> PowerMessage(
+                    text = error ?: "请选择宿舍房间",
+                    isError = error != null,
+                    action = "选择楼栋",
+                    onAction = { pickerStep = "building" },
+                )
 
-                loading -> Box(
-                    Modifier.fillMaxWidth().height(240.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "正在查询用电…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                error != null -> Box(
-                    Modifier.fillMaxWidth().height(240.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            error!!,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        TextButton(onClick = { tick++ }) { Text("重试") }
-                    }
-                }
-
-                usage != null -> {
-                    val u = usage!!
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        ),
-                        shape = RoundedCornerShape(20.dp),
-                    ) {
-                        Column(Modifier.padding(20.dp)) {
-                            Text(
-                                "剩余${if (u.unit == "元") "金额" else "电量"}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text(
-                                    u.remain.ifBlank { "--" },
-                                    fontSize = 40.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                                Text(
-                                    " ${u.unit}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(bottom = 6.dp),
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "电表读数 ${u.total} · 抄表时间 ${u.readTime.ifBlank { "--" }}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth()) {
-                        PowerInfoCard("电表状态", u.state.ifBlank { "--" }, Modifier.weight(1f))
-                        Spacer(Modifier.width(10.dp))
-                        PowerInfoCard("供电开关", u.valve.ifBlank { "--" }, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth()) {
-                        PowerInfoCard("电表类型", meter?.name?.ifBlank { "--" } ?: "--", Modifier.weight(1f))
-                        Spacer(Modifier.width(10.dp))
-                        PowerInfoCard("表号", meter?.id ?: "--", Modifier.weight(1f))
-                    }
-
-                    Spacer(Modifier.height(18.dp))
-                    if (daily.isNotEmpty()) {
-                        Text("近 14 天用量", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(10.dp))
-                        DailyBars(daily)
-                        Spacer(Modifier.height(8.dp))
-                        val today = daily.last()
-                        Text(
-                            "今日 ${today.value} ${today.unit}（约 ${today.money} 元）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                loading -> PowerLoading()
+                error != null -> PowerMessage(error!!, isError = true, onAction = { tick++ })
+                usage != null -> PowerContent(usage!!, meter, daily, dailyError, loadedAt)
             }
         }
     }
 
-    // ---- 楼栋 → 楼层 → 房间 选择 ----
     when (pickerStep) {
         "building" -> PickerDialog(
             title = "选择楼栋",
@@ -331,9 +233,7 @@ fun SdgyPowerScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     selection = selection.copy(floor = floor, room = null)
                     save(selection)
                     scope.launch {
-                        rooms = withContext(Dispatchers.IO) {
-                            SdgyPowerApi.rooms(b.id, floor)
-                        }
+                        rooms = withContext(Dispatchers.IO) { SdgyPowerApi.rooms(b.id, floor) }
                         if (rooms.isEmpty()) {
                             error = "这个楼层没有房间"
                             pickerStep = null
@@ -361,20 +261,287 @@ fun SdgyPowerScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+private data class PowerQuery(
+    val meter: SdgyPowerApi.Meter?,
+    val usage: SdgyPowerApi.Usage?,
+    val daily: List<SdgyPowerApi.DayUsage>,
+    val dailyError: String?,
+    val loadedAt: Long,
+)
+
+@Composable
+private fun PowerContent(
+    usage: SdgyPowerApi.Usage,
+    meter: SdgyPowerApi.Meter?,
+    daily: List<SdgyPowerApi.DayUsage>,
+    dailyError: String?,
+    loadedAt: Long?,
+) {
+    val balance = usage.remain.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        shape = RoundedCornerShape(20.dp),
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text(
+                "剩余${if (usage.unit.contains("元")) "金额" else "电量"}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    balance?.let(SdgyPowerInsights::formatNumber) ?: usage.remain.ifBlank { "—" },
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    " ${usage.unit.ifBlank { "—" }}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "电表读数 ${usage.total.ifBlank { "—" }}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+            )
+            Text(
+                "抄表时间 ${usage.readTime.ifBlank { "—" }}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+            )
+            loadedAt?.let {
+                Text(
+                    "本次查询 ${formatQueryTime(it)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth()) {
+        PowerInfoCard("电表状态", usage.state, Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        PowerInfoCard("供电开关", usage.valve, Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth()) {
+        PowerInfoCard("电表类型", meter?.name.orEmpty(), Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        PowerInfoCard("表号", meter?.id.orEmpty(), Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(20.dp))
+    PowerForecastCard(usage, daily)
+    Spacer(Modifier.height(20.dp))
+    PowerTrendCard(daily, dailyError)
+}
+
+@Composable
+private fun PowerForecastCard(usage: SdgyPowerApi.Usage, daily: List<SdgyPowerApi.DayUsage>) {
+    val now = System.currentTimeMillis()
+    val zone = ZoneId.systemDefault()
+    val forecast = remember(usage, daily, now) {
+        SdgyPowerInsights.forecast(usage.remain, usage.unit, daily, now, zone)
+    }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("余额估算", style = MaterialTheme.typography.titleMedium)
+            when {
+                forecast.overall != null -> {
+                    Text(
+                        "按近 30 天查询样本，预计还可用 ${forecast.overall.toInt()} 天",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    forecast.exhaustedDate?.let {
+                        Text(
+                            "预计于 ${it.monthValue}月${it.dayOfMonth}日耗尽",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    SdgyKeyValueRow(
+                        "近 7 个样本（不含今日）",
+                        forecast.recent?.let { "预计 ${it.toInt()} 天" } ?: "暂不估算",
+                    )
+                    SdgyKeyValueRow(
+                        "全部 ${forecast.overallSamples} 个有效样本",
+                        "预计 ${forecast.overall.toInt()} 天",
+                    )
+                }
+                else -> Text(
+                    "暂无可估算的数据",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                when {
+                    forecast.basis.isBlank() -> "余额单位无法与日用量或费用对应，不估算可用天数。"
+                    forecast.recentSamples < SdgyPowerInsights.RECENT_SAMPLE_DAYS ->
+                        "至少需要 7 个完整的有效日样本，当前仅 ${forecast.recentSamples} 个，不补造历史。"
+                    forecast.overall == null -> "有效样本的${forecast.basis}为零，暂不估算。"
+                    else -> "按${forecast.basis}平均估算，仅供参考；充值、用电变化和接口缺报都会影响结果。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PowerTrendCard(daily: List<SdgyPowerApi.DayUsage>, dailyError: String?) {
+    val summary = remember(daily) { SdgyPowerInsights.summary(daily) }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text("用量与费用", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "最近 ${SdgyPowerInsights.REQUESTED_DAYS} 天 · ${daily.size} 个有效日样本",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            if (summary == null) {
+                Text(
+                    if (dailyError == null) "接口暂未返回日用量记录。"
+                    else "日用量暂时没加载出来，请稍后重试。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                return@Column
+            }
+            Row(Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    PowerMetric("日均用量", "${SdgyPowerInsights.formatNumber(summary.averageUsage ?: 0.0)} ${summary.unit}")
+                }
+                Column(Modifier.weight(1f)) {
+                    PowerMetric("日均费用", summary.averageCost?.let {
+                        "${SdgyPowerInsights.formatNumber(it)} 元"
+                    } ?: "—")
+                }
+            }
+            Text(
+                "${summary.dateRange} · 合计 ${SdgyPowerInsights.formatNumber(summary.usageSum)} ${summary.unit} / " +
+                    (summary.costSum?.let { "${SdgyPowerInsights.formatNumber(it)} 元" } ?: "费用缺失"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
+            UsageChart(daily, summary.unit)
+            Spacer(Modifier.height(16.dp))
+            Text("每日记录", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "当天可能尚未结算，不计入近 7 天估算。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            daily.asReversed().forEach { day ->
+                val usageValue = day.value.toDoubleOrNull()?.let(SdgyPowerInsights::formatNumber) ?: "—"
+                val costValue = day.money.toDoubleOrNull()?.let(SdgyPowerInsights::formatNumber) ?: "—"
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(SdgyPowerInsights.shortDate(day.date), Modifier.weight(0.8f), style = MaterialTheme.typography.bodySmall)
+                    Text("$usageValue ${day.unit}", Modifier.weight(1.2f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
+                    Text("$costValue 元", Modifier.weight(0.8f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PowerMetric(label: String, value: String) {
+    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+}
+
+/** 真实日用量折线；完整日期、数值和费用保留在下方每日记录中。 */
+@Composable
+private fun UsageChart(days: List<SdgyPowerApi.DayUsage>, unit: String) {
+    val values = days.mapNotNull { it.value.toDoubleOrNull()?.takeIf(Double::isFinite) }
+    if (values.size < 2) {
+        Text("至少需要 2 个有效日样本才能绘制趋势。", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    val accent = MaterialTheme.colorScheme.primary
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val maxValue = values.max().coerceAtLeast(0.001)
+    val description = days.joinToString("；") {
+        "${it.date} ${it.value} ${it.unit}，${it.money.ifBlank { "无费用数据" }} 元"
+    }
+    Column {
+        Text("最高 ${SdgyPowerInsights.formatNumber(maxValue)} $unit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Canvas(
+            Modifier.fillMaxWidth().height(144.dp).padding(vertical = 12.dp)
+                .semantics { contentDescription = description },
+        ) {
+            drawLine(grid, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx())
+            drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            val stepX = size.width / (values.lastIndex)
+            val points = values.mapIndexed { index, value ->
+                Offset(index * stepX, size.height * (1f - (value / maxValue * 0.92f).toFloat()))
+            }
+            for (index in 1 until points.size) {
+                drawLine(accent, points[index - 1], points[index], 2.dp.toPx())
+            }
+            points.forEach { drawCircle(accent, 2.5.dp.toPx(), it) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf(days.first(), days[days.size / 2], days.last()).distinctBy { it.date }.forEach {
+                Text(SdgyPowerInsights.shortDate(it.date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("0 $unit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("每日用量", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun formatQueryTime(time: Long): String = DateTimeFormatter.ofPattern("M月d日 HH:mm")
+    .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(time))
+
+@Composable
+private fun PowerLoading() {
+    Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+            Spacer(Modifier.height(10.dp))
+            Text("正在查询用电…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun PowerMessage(
+    text: String,
+    isError: Boolean,
+    action: String = "重试",
+    onAction: () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = onAction) { Text(action) }
+        }
+    }
+}
+
 @Composable
 private fun PowerInfoCard(label: String, value: String, modifier: Modifier = Modifier) {
     Card(modifier, shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                value,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-            )
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value.ifBlank { "—" }, style = MaterialTheme.typography.titleMedium, maxLines = 1)
         }
     }
 }
@@ -393,57 +560,15 @@ private fun PickerDialog(
             if (options.isEmpty()) {
                 Text("暂无可选项", style = MaterialTheme.typography.bodySmall)
             } else {
-                Column(
-                    Modifier.height((options.size.coerceAtMost(7) * 48).dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
+                Column(Modifier.height((options.size.coerceAtMost(7) * 48).dp).verticalScroll(rememberScrollState())) {
                     options.forEach { (id, name) ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onPick(id, name) }
-                                .padding(vertical = 12.dp),
-                        ) { Text(name, style = MaterialTheme.typography.bodyLarge) }
+                        Row(Modifier.fillMaxWidth().clickable { onPick(id, name) }.padding(vertical = 12.dp)) {
+                            Text(name, style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onClose) { Text("取消") }
-        },
+        confirmButton = { TextButton(onClick = onClose) { Text("取消") } },
     )
-}
-
-@Composable
-private fun DailyBars(days: List<SdgyPowerApi.DayUsage>) {
-    val values = days.map { it.value.toFloatOrNull() ?: 0f }
-    val maxValue = max(values.maxOrNull() ?: 0f, 0.01f)
-    Row(
-        Modifier.fillMaxWidth().height(150.dp),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        days.forEachIndexed { index, day ->
-            val ratio = (values.getOrNull(index) ?: 0f) / maxValue
-            Column(
-                Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    Modifier.fillMaxWidth()
-                        .height((ratio * 110).dp.coerceAtLeast(2.dp))
-                        .background(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-                            RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
-                        ),
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    day.date.takeLast(5),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 8.sp,
-                    maxLines = 1,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
 }
