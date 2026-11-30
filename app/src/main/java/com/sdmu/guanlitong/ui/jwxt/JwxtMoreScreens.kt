@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,6 +65,7 @@ import com.sdmu.guanlitong.data.jwxt.RetakeOptions
 import com.sdmu.guanlitong.data.jwxt.SelectOption
 import com.sdmu.guanlitong.data.jwxt.StudentProfile
 import com.sdmu.guanlitong.data.jwxt.TeachingPlanCourse
+import com.sdmu.guanlitong.data.jwxt.JwxtTeachingPlanCache
 import com.sdmu.guanlitong.data.jwxt.TeachingPlanDetail
 import com.sdmu.guanlitong.data.jwxt.TeachingPlanItem
 import com.sdmu.guanlitong.data.jwxt.TextbookItem
@@ -73,6 +75,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.lazy.LazyListState
+import com.sdmu.guanlitong.data.jwxt.JwxtTeachingPlanTools
 
 /** 教务二级页共用的登录参数，由 AppRoot 统一传入。 */
 internal data class JwxtPageLogin(
@@ -732,19 +747,27 @@ internal fun JwxtTeachingPlanScreen(
     onBack: () -> Unit,
     onOpenWeb: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 进入二级详情：路由只带 planId，列表状态由 NavHost 保存，返回原样恢复。 */
+    onOpenPlan: (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var attempt by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
-    var state by remember(access) { mutableStateOf<DataState<List<TeachingPlanItem>>>(DataState.Loading) }
-    // 刷新后重新取明细，避免同一个计划 ID 一直显示上次的内容。
-    val details = remember(access, attempt) {
-        mutableStateMapOf<String, DataState<TeachingPlanDetail>>()
+    var state by remember(access) {
+        mutableStateOf<DataState<JwxtTeachingPlanTools.PlanScan>>(DataState.Loading)
     }
+    var query by rememberSaveable { mutableStateOf("") }
+    var highlightId by remember { mutableStateOf<String?>(null) }
+    var pendingScrollId by remember { mutableStateOf<String?>(null) }
+    var locating by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
+    // 搜索与「我的专业」要覆盖全部执行计划，不能只看第一页。
     LoadPage(access, login.refreshToken, attempt, "教学计划没加载出来",
-        onState = { state = it }, onRefreshing = { refreshing = it }) {
-        it.fetchTeachingPlans()
+        onState = { state = it }, onRefreshing = { refreshing = it }) { client ->
+        JwxtTeachingPlanTools.scanAllPlans { page -> client.fetchTeachingPlans(page) }
     }
 
     SimpleJwxtPage(
@@ -757,43 +780,199 @@ internal fun JwxtTeachingPlanScreen(
         onBack = onBack,
         onOpenWeb = onOpenWeb,
         modifier = modifier,
-    ) { plans ->
-        if (plans.isEmpty()) {
+    ) { scan ->
+        val plans = scan.plans
+        val filtered = remember(plans, query) {
+            plans.filter { JwxtTeachingPlanTools.matchesPlanQuery(it, query) }
+        }
+        // 定位我的专业：清空搜索后滚到目标；找不到列表项就不动，避免越界。
+        LaunchedEffect(filtered, pendingScrollId) {
+            val id = pendingScrollId ?: return@LaunchedEffect
+            val index = filtered.indexOfFirst { it.id == id }
+            if (index >= 0) {
+                listState.animateScrollToItem(index)
+                pendingScrollId = null
+            }
+        }
+        LaunchedEffect(highlightId) {
+            if (highlightId != null) {
+                delay(1600)
+                highlightId = null
+            }
+        }
+
+        fun locateOwnPlan() {
+            if (locating) return
+            locating = true
+            scope.launch {
+                try {
+                    // 用实时个人信息定位，不拿缓存猜专业。
+                    val client = access.client(access.cookie())
+                        ?: throw JwxtException("数据来源不可用")
+                    val profile = withContext(Dispatchers.IO) { client.fetchStudentProfile() }
+                    val plan = JwxtTeachingPlanTools.findOwnPlan(plans, profile)
+                    if (plan == null) {
+                        // 只扫到页数上界时不能断言「没有」，提示如实说明还没扫完。
+                        snackbar.showSnackbar(
+                            if (scan.complete) {
+                                "未找到你的专业计划"
+                            } else {
+                                "计划较多，还没全部加载，暂未找到你的专业计划"
+                            },
+                        )
+                    } else {
+                        query = ""
+                        highlightId = plan.id
+                        pendingScrollId = plan.id
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    snackbar.showSnackbar(jwxtDataMessage(e, "个人信息没加载出来"))
+                } finally {
+                    locating = false
+                }
+            }
+        }
+
+        Box(Modifier.fillMaxSize()) {
+            TeachingPlanListPane(
+                plans = filtered,
+                hasPlans = plans.isNotEmpty(),
+                incomplete = !scan.complete,
+                loadedCount = plans.size,
+                query = query,
+                onQueryChange = { query = it },
+                locating = locating,
+                onLocateOwnPlan = ::locateOwnPlan,
+                listState = listState,
+                highlightId = highlightId,
+                onOpenPlan = { plan ->
+                    // 标题等展示字段落一份本地缓存，详情路由只带 planId。
+                    JwxtTeachingPlanCache.save(context, listOf(plan))
+                    onOpenPlan(plan.id)
+                },
+            )
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 教学计划二级详情：独立路由目的地，只接 planId。
+ *
+ * 标题从 [JwxtTeachingPlanCache] 恢复；缓存丢失时仍可按 planId 拉详情，
+ * 标题回退为「教学计划」。
+ */
+@Composable
+fun JwxtTeachingPlanDetailScreen(
+    access: JwxtAccess,
+    planId: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val plan = remember(planId) {
+        JwxtTeachingPlanCache.peek(context, planId) ?: TeachingPlanItem(
+            id = planId,
+            major = "教学计划",
+            majorNo = "",
+            grade = "",
+            years = "",
+            courseCount = "",
+            category = "",
+        )
+    }
+    TeachingPlanDetailPane(
+        access = access,
+        plan = plan,
+        refreshTick = 0,
+        onBack = onBack,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun TeachingPlanListPane(
+    plans: List<TeachingPlanItem>,
+    hasPlans: Boolean,
+    incomplete: Boolean,
+    loadedCount: Int,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    locating: Boolean,
+    onLocateOwnPlan: () -> Unit,
+    listState: LazyListState,
+    highlightId: String?,
+    onOpenPlan: (TeachingPlanItem) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("搜索专业、代码、年级或类别") },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "清空搜索")
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(onClick = onLocateOwnPlan, enabled = !locating) {
+                if (locating) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text("我的专业")
+            }
+        }
+        if (incomplete) {
+            Text(
+                "计划较多，当前只加载了前 $loadedCount 条",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        if (!hasPlans) {
             Text(
                 "没有查到执行计划",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(24.dp),
             )
-            return@SimpleJwxtPage
-        }
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(plans) { plan ->
-                TeachingPlanCard(
-                    plan = plan,
-                    detail = details[plan.id],
-                    onExpand = {
-                        if (details[plan.id] == null || details[plan.id] is DataState.Failed) {
-                            details[plan.id] = DataState.Loading
-                            scope.launch {
-                                details[plan.id] = try {
-                                    val client = access.client(access.cookie())
-                                        ?: throw JwxtException("数据来源不可用")
-                                    DataState.Ready(
-                                        withContext(Dispatchers.IO) { client.fetchTeachingPlanDetail(plan.id) },
-                                    )
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    DataState.Failed(jwxtDataMessage(e, "教学计划明细没加载出来"))
-                                }
-                            }
-                        }
-                    },
-                )
+        } else if (plans.isEmpty()) {
+            Text(
+                "没有匹配的执行计划",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(24.dp),
+            )
+        } else {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(plans, key = { it.id }) { plan ->
+                    TeachingPlanCard(
+                        plan = plan,
+                        highlighted = plan.id == highlightId,
+                        onClick = { onOpenPlan(plan) },
+                    )
+                }
             }
         }
     }
@@ -802,90 +981,206 @@ internal fun JwxtTeachingPlanScreen(
 @Composable
 private fun TeachingPlanCard(
     plan: TeachingPlanItem,
-    detail: DataState<TeachingPlanDetail>?,
-    onExpand: () -> Unit,
+    highlighted: Boolean,
+    onClick: () -> Unit,
 ) {
-    var expanded by rememberSaveable(plan.id) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    )) {
-        Column(Modifier.padding(14.dp)) {
-            Row(
-                Modifier.fillMaxWidth().clickable {
-                    expanded = !expanded
-                    if (expanded) onExpand()
+    val shape = RoundedCornerShape(14.dp)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (highlighted) {
+                    Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, shape)
+                } else {
+                    Modifier
                 },
+            )
+            .clickable(onClick = onClick),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (highlighted) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        ),
+    ) {
+        Row(
+            Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    plan.major.ifBlank { "执行计划" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                val meta = listOf(
+                    plan.grade.takeIf { it.isNotBlank() }?.let { "$it 级" },
+                    plan.years.takeIf { it.isNotBlank() }?.let { "$it 年" },
+                    plan.courseCount.takeIf { it.isNotBlank() }?.let { "$it 门课" },
+                    plan.majorNo.takeIf { it.isNotBlank() },
+                    plan.category.takeIf { it.isNotBlank() },
+                ).filterNotNull()
+                if (meta.isNotEmpty()) {
+                    Text(
+                        meta.joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TeachingPlanDetailPane(
+    access: JwxtAccess,
+    plan: TeachingPlanItem,
+    refreshTick: Int,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var detail by remember(plan.id) { mutableStateOf<DataState<TeachingPlanDetail>>(DataState.Loading) }
+    var detailAttempt by remember(plan.id) { mutableIntStateOf(0) }
+    var semester by rememberSaveable(plan.id) { mutableStateOf("") }
+    var courseQuery by rememberSaveable(plan.id + "-courses") { mutableStateOf("") }
+
+    LaunchedEffect(access, plan.id, detailAttempt, refreshTick) {
+        detail = DataState.Loading
+        detail = try {
+            val client = access.client(access.cookie()) ?: throw JwxtException("数据来源不可用")
+            DataState.Ready(withContext(Dispatchers.IO) { client.fetchTeachingPlanDetail(plan.id) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DataState.Failed(jwxtDataMessage(e, "教学计划明细没加载出来"))
+        }
+    }
+
+    Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回执行计划列表")
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    plan.major.ifBlank { "执行计划" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                val meta = listOf(plan.grade, plan.years, plan.courseCount)
+                    .filter { it.isNotBlank() }
+                if (meta.isNotEmpty()) {
+                    Text(
+                        meta.joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        when (val current = detail) {
+            DataState.Loading -> Row(
+                Modifier.fillMaxWidth().padding(24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        plan.major.ifBlank { "执行计划" },
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("正在加载执行计划", style = MaterialTheme.typography.bodySmall)
+            }
+
+            is DataState.Failed -> Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    current.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { detailAttempt++ }) { Text("重试") }
+            }
+
+            is DataState.Ready -> {
+                val courses = current.data.courses
+                val semesterOptions = remember(courses) {
+                    JwxtSemesters.optionsFrom(
+                        courses.map { JwxtSemesters.key(it.year, it.term) }.filter { it.isNotBlank() },
                     )
-                    val meta = listOf(
-                        plan.grade.takeIf { it.isNotBlank() }?.let { "$it 级" },
-                        plan.years.takeIf { it.isNotBlank() }?.let { "$it 年" },
-                        plan.courseCount.takeIf { it.isNotBlank() }?.let { "$it 门课" },
-                        plan.majorNo.takeIf { it.isNotBlank() },
-                    ).filterNotNull()
-                    if (meta.isNotEmpty()) {
-                        Text(
-                            meta.joinToString(" · "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                }
+                val shown = remember(courses, semester, courseQuery) {
+                    JwxtTeachingPlanTools.coursesInSemester(courses, semester)
+                        .filter { JwxtTeachingPlanTools.matchesCourseQuery(it, courseQuery) }
+                }
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (semesterOptions.isNotEmpty()) {
+                        item {
+                            JwxtSemesterTabs(
+                                options = semesterOptions,
+                                selected = semester,
+                                onSelect = { semester = it },
+                                horizontalPadding = 0.dp,
+                            )
+                        }
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = courseQuery,
+                            onValueChange = { courseQuery = it },
+                            placeholder = { Text("搜索课程、代码或学院") },
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (courseQuery.isNotEmpty()) {
+                                    IconButton(onClick = { courseQuery = "" }) {
+                                        Icon(Icons.Outlined.Close, contentDescription = "清空搜索")
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                }
-                Icon(
-                    if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = if (expanded) "收起" else "展开",
-                    tint = MaterialTheme.colorScheme.outline,
-                )
-            }
-            if (!expanded) return@Column
-            Spacer(Modifier.height(8.dp))
-            when (detail) {
-                null, DataState.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("正在加载执行计划", style = MaterialTheme.typography.bodySmall)
-                }
-                is DataState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        detail.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onExpand) { Text("重试") }
-                }
-                is DataState.Ready -> {
-                    if (detail.data.requirements.isNotEmpty()) {
-                        Text("课程要求", style = MaterialTheme.typography.labelLarge)
-                        detail.data.requirements.forEach { PlanRequirement(it, 0) }
-                        Spacer(Modifier.height(8.dp))
+                    if (current.data.requirements.isNotEmpty()) {
+                        item { Text("课程要求", style = MaterialTheme.typography.labelLarge) }
+                        item {
+                            Column {
+                                current.data.requirements.forEach { PlanRequirement(it, 0) }
+                            }
+                        }
                     }
-                    // 执行计划里的课程自带教学学年/学期，按它们筛出某一学期要上的课。
-                    var yearFilter by rememberSaveable(plan.id) { mutableStateOf("") }
-                    var termFilter by rememberSaveable(plan.id + "term") { mutableStateOf("") }
-                    val years = detail.data.courses.map { it.year }.filter { it.isNotBlank() }.distinct()
-                    val terms = detail.data.courses.map { it.term }.filter { it.isNotBlank() }.distinct()
-                    val shownCourses = detail.data.courses.filter { course ->
-                        (yearFilter.isBlank() || course.year == yearFilter) &&
-                            (termFilter.isBlank() || course.term == termFilter)
+                    item {
+                        Text(
+                            "课程列表（${shown.size}）",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
-                    if (years.isNotEmpty()) {
-                        FilterRow("学年", years.map { SelectOption(it, it) }, yearFilter) { yearFilter = it }
+                    if (shown.isEmpty()) {
+                        item {
+                            Text(
+                                if (courses.isEmpty()) "执行计划里没有课程" else "没有符合条件的课程",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                    } else {
+                        items(shown) { PlanCourseRow(it) }
                     }
-                    if (terms.isNotEmpty()) {
-                        FilterRow("学期", terms.map { SelectOption(it, it) }, termFilter) { termFilter = it }
-                    }
-                    Text(
-                        "课程列表（${shownCourses.size}）",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    shownCourses.forEach { PlanCourseRow(it) }
                 }
             }
         }

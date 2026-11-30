@@ -1,0 +1,110 @@
+package com.sdmu.guanlitong.ui.page
+
+import androidx.compose.runtime.Composable
+import com.sdmu.guanlitong.data.CxPage
+import com.sdmu.guanlitong.data.JwxtPage
+import com.sdmu.guanlitong.data.PuPage
+import com.sdmu.guanlitong.data.SdgyPage
+import com.sdmu.guanlitong.data.SportsyunPage
+import com.sdmu.guanlitong.data.ZhsPage
+import com.sdmu.guanlitong.ui.navigation.Routes
+
+/**
+ * 全屏页面的路由分发：把路由字符串映射到对应的 Screen。
+ *
+ * 页面从 [PageRepositoryHolder] 取仓库，账号/会话现取；
+ * 路由只含稳定 ID / 受控枚举 / 内存句柄，缺失时返回 null 由容器 finish 回来源。
+ */
+object PageScreens {
+
+    /** 解析路由为可组合内容；未注册或参数非法时返回 null。 */
+    fun resolve(route: String, nav: PageNavigator): (@Composable () -> Unit)? {
+        val path = route.substringBefore('?').trim('/')
+        if (path.isEmpty()) return null
+        val segments = path.split('/')
+        val query = route.substringAfter('?', "")
+            .split('&')
+            .filter { it.contains('=') }
+            .associate { it.substringBefore('=') to Routes.decodeComponent(it.substringAfter('=')) }
+        return when (segments[0]) {
+            Routes.ONBOARDING -> { { OnboardingPage(nav) } }
+            Routes.ACCOUNT -> segments.getOrNull(1)
+                ?.let { { AccountPage(Routes.decodeComponent(it), nav) } }
+            Routes.SERVICE_WEB -> segments.getOrNull(1)
+                ?.let {
+                    {
+                        ServiceWebPage(
+                            serviceId = Routes.decodeComponent(it),
+                            handle = query["key"].orEmpty(),
+                            returnAfterLogin = query["returnAfterLogin"] == "1",
+                            nav = nav,
+                        )
+                    }
+                }
+            Routes.SRUN -> { { SrunPage(nav) } }
+            Routes.ZHS_STUDY -> { { ZhsStudyPage(nav) } }
+            Routes.CX_STUDY -> { { CxStudyPage(nav) } }
+            Routes.CX_GESTURE -> { {
+                CxGesturePage(
+                    activeId = query["activeId"].orEmpty(),
+                    courseId = query["courseId"].orEmpty(),
+                    classId = query["classId"].orEmpty(),
+                    handle = query["key"].orEmpty(),
+                    nav = nav,
+                )
+            } }
+            Routes.JWXT -> segments.getOrNull(1)
+                ?.let { name -> JwxtPage.entries.firstOrNull { it.name == name } }
+                ?.let { page -> { JwxtPageRoute(page, nav) } }
+            Routes.JWXT_PLAN_DETAIL -> segments.getOrNull(1)
+                ?.let { { JwxtPlanDetailPage(Routes.decodeComponent(it), nav) } }
+            Routes.SDGY -> segments.getOrNull(1)
+                ?.let { name -> SdgyPage.entries.firstOrNull { it.name == name } }
+                ?.let { page -> { SdgyPageRoute(page, nav) } }
+            Routes.SDGY_CLASSROOM_DETAIL -> segments.getOrNull(1)
+                ?.let { { SdgyClassroomDetailPage(Routes.decodeComponent(it), nav) } }
+            Routes.PU -> segments.getOrNull(1)
+                ?.let { name -> PuPage.entries.firstOrNull { it.name == name } }
+                ?.let { page -> { PuPageRoute(page, query["activityId"]?.toLongOrNull(), nav) } }
+            Routes.PU_ACTIVITY -> segments.getOrNull(1)?.toLongOrNull()
+                ?.let { { PuActivityPage(it, nav) } }
+            Routes.CX -> segments.getOrNull(1)
+                ?.let { name -> CxPage.entries.firstOrNull { it.name == name } }
+                ?.let { page -> { CxPageRoute(page, nav) } }
+            Routes.CX_COURSE_HOME -> { {
+                CxCourseHomePage(query["courseId"].orEmpty(), query["clazzId"].orEmpty(), nav)
+            } }
+            Routes.CX_COURSE_DETAIL -> { {
+                CxCourseDetailPage(query["courseId"].orEmpty(), query["clazzId"].orEmpty(), nav)
+            } }
+            Routes.CX_COURSE_MATERIALS -> { {
+                CxCourseMaterialsPage(query["courseId"].orEmpty(), query["clazzId"].orEmpty(), nav)
+            } }
+            Routes.CX_WORK -> segments.getOrNull(1)
+                ?.let { { CxWorkPage(Routes.decodeComponent(it), nav) } }
+            Routes.ZHS -> segments.getOrNull(1)
+                ?.let { name -> ZhsPage.entries.firstOrNull { it.name == name } }
+                ?.let { page -> { ZhsPageRoute(page, nav) } }
+            Routes.ZHS_COURSE_DETAIL -> {
+                val courseId = segments.getOrNull(1)?.toLongOrNull()
+                val recruitId = segments.getOrNull(2)?.toLongOrNull()
+                if (courseId != null && recruitId != null) {
+                    { ZhsCourseDetailPage(courseId, recruitId, nav) }
+                } else null
+            }
+            Routes.SPORTSYUN -> segments.getOrNull(1)
+                ?.let { name -> SportsyunPage.entries.firstOrNull { it.name == name } }
+                ?.let { page -> { SportsyunPageRoute(page, nav) } }
+            Routes.WEB -> { {
+                WebPage(
+                    title = query["title"].orEmpty(),
+                    appId = query["appId"].orEmpty(),
+                    lx = query["lx"] ?: "2",
+                    handle = query["key"].orEmpty(),
+                    nav = nav,
+                )
+            } }
+            else -> null
+        }
+    }
+}

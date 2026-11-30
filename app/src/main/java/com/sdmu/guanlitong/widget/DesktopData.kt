@@ -70,7 +70,9 @@ object DesktopData {
         val official = settings.urlFor(ServiceCatalog.byId("jwxt")!!)
         val grab = settings.urlFor(ServiceCatalog.byId("grab")!!)
         val origin = JwxtAccess(source, official, grab).origin
-        val cached = origin.takeIf { it.isNotBlank() }?.let { JwxtCache.load(context, it) }
+        val cached = com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
+            .cached<com.sdmu.guanlitong.data.jwxt.Timetable>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.TIMETABLE)
+            ?.let { com.sdmu.guanlitong.data.jwxt.CachedTimetable(it.value, it.savedAt) }
         val now = LocalDateTime.now(CampusZone)
         val baseDate = cached?.savedAt?.takeIf { it > 0 }?.let {
             java.time.Instant.ofEpochMilli(it).atZone(CampusZone).toLocalDate()

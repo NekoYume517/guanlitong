@@ -62,7 +62,7 @@ class CxSignRunnerTest {
 
         val history = mutableListOf<Pair<String, CxSignHistoryEntry>>()
 
-        override fun appendHistory(accountKey: String, entry: CxSignHistoryEntry) {
+        override fun appendHistory(accountKey: String, entry: CxSignHistoryEntry, auto: Boolean) {
             history += accountKey to entry
         }
 

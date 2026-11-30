@@ -15,7 +15,12 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.sdmu.guanlitong.MainActivity
+import com.sdmu.guanlitong.ui.FeatureDeepLink
 import com.sdmu.guanlitong.R
+import com.sdmu.guanlitong.data.CompletionRules
+import com.sdmu.guanlitong.data.RecentCompletionSource
+import com.sdmu.guanlitong.data.RecentCompletionSummary
+import com.sdmu.guanlitong.data.RecentFeatureStore
 import com.sdmu.guanlitong.data.cx.CX_CODE_AUTH
 import com.sdmu.guanlitong.data.cx.CX_CODE_RISK
 import com.sdmu.guanlitong.data.cx.cxSignPollIntervalMs
@@ -307,6 +312,23 @@ class CxTaskService : Service() {
             fatalError = error,
             incomplete = missed.takeIf { it.isNotEmpty() }?.let { "${it.size} 章未取到" },
         )
+        // 只有「全部任务点通过、无错误、无未取到章节、未取消」才算一次刷课完成；
+        // 部分成功、中止、取消都不记，metric 只放通过数，不带课程名。
+        if (CompletionRules.cxStudyCompleted(
+                total = summary.total,
+                passed = summary.passed,
+                allPassed = summary.allPassed,
+                fatalError = error,
+                missedCount = missed.size,
+                cancelled = summary.cancelled,
+            )
+        ) {
+            RecentFeatureStore.get(applicationContext).recordCompletion(
+                RecentCompletionSummary.CX_STUDY_DONE,
+                metric = summary.passed,
+                source = RecentCompletionSource.AUTO,
+            )
+        }
         notify(text, final = true)
         finishStudyForeground()
     }
@@ -729,7 +751,9 @@ private fun notifySignResult(item: CxSignNoticeItem) {
 private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
     this,
     2,
-    Intent(this, MainActivity::class.java),
+    Intent(this, MainActivity::class.java)
+        .putExtra(FeatureDeepLink.EXTRA_FEATURE_ID, "cx.sign")
+        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
     PENDING_FLAGS,
 )
 
@@ -857,7 +881,9 @@ private fun handleEvent(event: CxStudyEvent) {
         val open = PendingIntent.getActivity(
             this,
             2,
-            Intent(this, MainActivity::class.java),
+            Intent(this, MainActivity::class.java)
+                .putExtra(com.sdmu.guanlitong.ui.FeatureDeepLink.EXTRA_FEATURE_ID, "cx.study")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PENDING_FLAGS,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)

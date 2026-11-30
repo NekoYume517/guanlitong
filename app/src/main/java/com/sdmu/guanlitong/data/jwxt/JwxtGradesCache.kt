@@ -39,10 +39,11 @@ object JwxtGradesCache {
         }
 
     /** 只读本地缓存，不触发任何网络请求。 */
-    fun peek(context: Context, baseUrl: String): CachedGrades? = store(context).peek(baseUrl)
+    fun peek(context: Context, baseUrl: String, account: String = ""): CachedGrades? =
+        store(context).peek(baseUrl, account)
 
-    fun save(context: Context, baseUrl: String, grades: List<GradeItem>): CachedGrades =
-        store(context).save(baseUrl, grades)
+    fun save(context: Context, baseUrl: String, grades: List<GradeItem>, account: String = ""): CachedGrades =
+        store(context).save(baseUrl, grades, account)
 
     fun clear(context: Context) = store(context).clear()
 }
@@ -59,26 +60,27 @@ internal class JwxtGradesCacheData(
     private var memory: CachedGrades? = null
     private var memoryBaseUrl: String? = null
 
-    fun peek(baseUrl: String): CachedGrades? {
+    fun peek(baseUrl: String, account: String = ""): CachedGrades? {
         if (baseUrl.isBlank()) return null
+        val identity = "$baseUrl|$account"
         synchronized(this) {
-            if (memoryBaseUrl == baseUrl) return memory
+            if (memoryBaseUrl == identity) return memory
             val raw = shelf.get(keyFor(baseUrl)) ?: return null
             val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
-            if (root.optString("baseUrl") != baseUrl) return null
+            if (root.optString("baseUrl") != baseUrl || root.optString("account") != account) return null
             val decoded = runCatching { decode(root) }.getOrNull() ?: return null
             memory = decoded
-            memoryBaseUrl = baseUrl
+            memoryBaseUrl = identity
             return decoded
         }
     }
 
-    fun save(baseUrl: String, grades: List<GradeItem>): CachedGrades {
+    fun save(baseUrl: String, grades: List<GradeItem>, account: String = ""): CachedGrades {
         val cached = CachedGrades(grades = grades, savedAt = clock())
         synchronized(this) {
             memory = cached
-            memoryBaseUrl = baseUrl
-            runCatching { shelf.put(keyFor(baseUrl), encode(baseUrl, cached).toString()) }
+            memoryBaseUrl = "$baseUrl|$account"
+            runCatching { shelf.put(keyFor(baseUrl), encode(baseUrl, cached, account).toString()) }
             version.bump()
         }
         return cached
@@ -96,8 +98,9 @@ internal class JwxtGradesCacheData(
     private fun keyFor(baseUrl: String): String =
         KEY_PREFIX + Integer.toHexString(baseUrl.hashCode())
 
-    private fun encode(baseUrl: String, cached: CachedGrades): JSONObject = JSONObject().apply {
+    private fun encode(baseUrl: String, cached: CachedGrades, account: String): JSONObject = JSONObject().apply {
         put("baseUrl", baseUrl)
+        put("account", account)
         put("savedAt", cached.savedAt)
         put("grades", JSONArray().apply {
             cached.grades.forEach { grade ->

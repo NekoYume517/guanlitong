@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.zhs.ZhsCourse
+import com.sdmu.guanlitong.data.zhs.ZhsCourseCache
 import com.sdmu.guanlitong.data.zhs.ZhsCourseList
 import com.sdmu.guanlitong.data.zhs.ZhsErrorKind
 import com.sdmu.guanlitong.data.zhs.ZhsAuthCenter
@@ -68,6 +69,9 @@ import kotlinx.coroutines.CancellationException
  * 展示共享课 / 翻转课的课程名、教师、学校与学习进度；点开进入课程详情
  * （章节树与学习进度，见 [ZhsCourseDetailScreen]）。
  */
+/** 进程内记住已消费的重登代次，离开页面再进入不会重复强制。 */
+private val ZhsCoursesAuthRefresh = com.sdmu.guanlitong.data.refresh.AuthGenerationTracker()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ZhsCoursesScreen(
@@ -123,22 +127,33 @@ fun ZhsCoursesScreen(
         }
     }
 
+    val coordinator = remember(context) { com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context) }
+    var forceRefresh by remember { mutableStateOf(false) }
     LaunchedEffect(refreshKey, loggedIn, authGeneration) {
         if (!loggedIn) return@LaunchedEffect
+        if (refreshKey == 0) {
+            data = coordinator.cached<ZhsCourseList>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.ZHS_COURSES)?.value
+        }
+        val forceByAuth = ZhsCoursesAuthRefresh.consume(authGeneration)
         loading = true
         error = null
         expired = false
-        try {
-            data = repo.courses()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            error = e.zhsMessage()
-            expired = (e as? ZhsException)?.kind == ZhsErrorKind.EXPIRED
-            if (expired) ZhsAuthCenter.requestRelogin()
-        } finally {
-            loading = false
+        when (val result = coordinator.refresh<ZhsCourseList>(
+            com.sdmu.guanlitong.data.refresh.CacheRefreshService.ZHS_COURSES,
+            force = forceRefresh || forceByAuth,
+        )) {
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> data = result.cached.value
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> data = result.cached.value
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Failed -> {
+                result.cached?.let { data = it.value }
+                error = result.error.zhsMessage()
+                expired = (result.error as? ZhsException)?.kind == ZhsErrorKind.EXPIRED
+                if (expired) ZhsAuthCenter.requestRelogin()
+            }
+            com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> error = "请先登录知到"
         }
+        forceRefresh = false
+        loading = false
     }
 
     Scaffold(
@@ -154,7 +169,7 @@ fun ZhsCoursesScreen(
                 },
                 actions = {
                     if (loggedIn) {
-                        IconButton(onClick = { refreshKey++ }) {
+                        IconButton(onClick = { forceRefresh = true; refreshKey++ }) {
                             Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
                         }
                     }

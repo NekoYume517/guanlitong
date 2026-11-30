@@ -17,6 +17,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.sdmu.guanlitong.MainActivity
+import com.sdmu.guanlitong.ui.FeatureDeepLink
 import com.sdmu.guanlitong.R
 import com.sdmu.guanlitong.data.cx.CX_CODE_AUTH
 import com.sdmu.guanlitong.data.cx.CxDocCourse
@@ -422,7 +423,9 @@ class CxDocService : Service() {
     private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
         this,
         12,
-        Intent(this, MainActivity::class.java),
+        Intent(this, MainActivity::class.java)
+            .putExtra(FeatureDeepLink.EXTRA_FEATURE_ID, "cx.doc")
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PENDING_FLAGS,
     )
 

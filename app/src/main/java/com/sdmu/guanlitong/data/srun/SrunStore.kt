@@ -1,10 +1,8 @@
 package com.sdmu.guanlitong.data.srun
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.sdmu.guanlitong.data.AccountStore
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /** 门户配置的存取；单测里换成内存实现。 */
 interface SrunStorage {
@@ -27,14 +25,20 @@ class SrunStore(context: Context) : SrunStorage {
         ip = prefs.getString(KEY_IP, null).orEmpty(),
     ).normalized()
 
-    private val _autoEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_ENABLED, false))
-
-    /** 默认关闭；保存账号密码也不会擅自开启网络监听。 */
-    val autoEnabled: StateFlow<Boolean> = _autoEnabled.asStateFlow()
+    /** 默认关闭；始终直接读 SharedPreferences，禁止各实例缓存开关状态。 */
+    fun isAutoEnabled(): Boolean = prefs.getBoolean(AUTO_ENABLED_KEY, false)
 
     fun setAutoEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_AUTO_ENABLED, enabled).commit()
-        _autoEnabled.value = enabled
+        prefs.edit().putBoolean(AUTO_ENABLED_KEY, enabled).commit()
+    }
+
+    /** 不同 Store 实例共享同一份偏好，监听器由 Monitor 注册并在销毁时注销。 */
+    fun observeAutoEnabled(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun removeAutoEnabledObserver(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
     }
 
     /** 自动认证事件的状态与手动校园网页面分开，不表示门户在线。 */
@@ -68,19 +72,19 @@ class SrunStore(context: Context) : SrunStorage {
             .apply()
     }
 
-    private companion object {
-        const val KEY_URL = "init_url"
-        const val KEY_N = "n"
-        const val KEY_TYPE = "type"
-        const val KEY_AC_ID = "ac_id"
-        const val KEY_ENC = "enc"
-        const val KEY_IP = "ip"
-        const val KEY_AUTO_ENABLED = "auto_enabled"
-        const val KEY_AUTO_NETWORK = "auto_network"
-        const val KEY_AUTO_SUCCESS = "auto_success"
-        const val KEY_AUTO_OUTCOME = "auto_outcome"
-        const val KEY_AUTO_MESSAGE = "auto_message"
-        const val KEY_AUTO_ATTEMPTED_AT = "auto_attempted_at"
+    companion object {
+        private const val KEY_URL = "init_url"
+        private const val KEY_N = "n"
+        private const val KEY_TYPE = "type"
+        private const val KEY_AC_ID = "ac_id"
+        private const val KEY_ENC = "enc"
+        private const val KEY_IP = "ip"
+        private const val KEY_AUTO_NETWORK = "auto_network"
+        private const val KEY_AUTO_SUCCESS = "auto_success"
+        private const val KEY_AUTO_OUTCOME = "auto_outcome"
+        private const val KEY_AUTO_MESSAGE = "auto_message"
+        private const val KEY_AUTO_ATTEMPTED_AT = "auto_attempted_at"
+        const val AUTO_ENABLED_KEY = "auto_enabled"
     }
 }
 

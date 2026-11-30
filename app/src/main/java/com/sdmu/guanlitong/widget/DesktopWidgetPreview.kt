@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -25,8 +26,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sdmu.guanlitong.data.WidgetCardPadding
+import com.sdmu.guanlitong.data.WidgetCardPaddingSmall
+import com.sdmu.guanlitong.data.WidgetRowGap
+import com.sdmu.guanlitong.data.WidgetTitleGap
 import com.sdmu.guanlitong.data.WidgetType
 import com.sdmu.guanlitong.data.cx.cxSignRemainingLabel
+import com.sdmu.guanlitong.data.jwxt.Course
 import com.sdmu.guanlitong.data.jwxt.GradeWidgetConfig
 import com.sdmu.guanlitong.data.jwxt.GradeWidgetStyle
 import com.sdmu.guanlitong.data.jwxt.ScoreBucket
@@ -62,19 +69,21 @@ fun DesktopWidgetPreview(
         tonalElevation = 1.dp,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(if (size == DesktopSize.Small) 12.dp else 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().padding(
+                if (size == DesktopSize.Small) WidgetCardPaddingSmall else WidgetCardPadding,
+            ),
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = type.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
             )
-            Spacer(Modifier.height(if (size == DesktopSize.Small) 5.dp else 9.dp))
+            Spacer(Modifier.height(WidgetTitleGap))
             if (type == WidgetType.NextClass) NextPreview(state, size) else GenericPreview(state)
-            Spacer(Modifier.height(if (size == DesktopSize.Small) 5.dp else 9.dp))
+            Spacer(Modifier.height(WidgetRowGap))
             val nextClassUpdate = if (type == WidgetType.NextClass) {
                 state.nextClass.savedAt.takeIf { it > 0 }?.let {
                     " · ${formatMonthDayTime(it)} 更新"
@@ -90,7 +99,7 @@ fun DesktopWidgetPreview(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -105,74 +114,194 @@ private fun NextPreview(state: DesktopState, size: DesktopSize) {
         !snapshot.hasTimetable -> PreviewMessage("打开一次课表后显示")
         snapshot.upcoming.isEmpty() -> PreviewMessage("接下来一周没有课")
         size == DesktopSize.Small -> {
+            // 小号与桌面实际卡片一致：单列，大字号时间 + 课名 + 状态。
             val first = snapshot.upcoming.first()
             Text(
                 text = if (first.isOngoing) "上课中" else first.start?.let(::formatClock) ?: "下一节",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center,
             )
             Text(
                 text = first.course.name,
                 style = MaterialTheme.typography.titleSmall,
-                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = listOf(dayPrefix(first, snapshot.today), first.course.room.takeIf { it.isNotBlank() }?.let { "@$it" }, countdownLabel(first))
-                    .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+                text = listOf(
+                    dayPrefix(first, snapshot.today),
+                    first.course.room.takeIf { it.isNotBlank() }?.let { "@$it" },
+                    countdownLabel(first),
+                ).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         else -> {
-            snapshot.upcoming.take(if (size == DesktopSize.Large) 3 else 2).forEachIndexed { index, item ->
-                if (index > 0) Spacer(Modifier.height(6.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                    ) {
-                        Text(
-                            text = listOf(dayPrefix(item, snapshot.today), item.start?.let(::formatClock).orEmpty())
-                                .filter { it.isNotBlank() }.joinToString(" "),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+            Column(modifier = Modifier.fillMaxWidth()) {
+                snapshot.upcoming.take(if (size == DesktopSize.Large) 3 else 2)
+                    .forEachIndexed { index, item ->
+                        if (index > 0) Spacer(Modifier.height(8.dp))
+                        NextTimelinePreviewRow(
+                            item = item,
+                            today = snapshot.today,
+                            emphasis = index == 0,
                         )
                     }
-                    Column(
-                        modifier = Modifier.padding(start = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = item.course.name,
-                            style = if (index == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (index == 0) FontWeight.Medium else FontWeight.Normal,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = listOf(countdownLabel(item), item.course.room.takeIf { it.isNotBlank() }?.let { "@$it" })
-                                .filterNotNull().joinToString(" · "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
             }
         }
+    }
+}
+
+/** 与桌面 Glance 时间线行同列宽、同对齐：[NextLabelWidth] 左列 + weight 右列。 */
+@Composable
+private fun NextTimelinePreviewRow(
+    item: UpcomingClass,
+    today: java.time.LocalDate,
+    emphasis: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.width(NextLabelWidth),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(13.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Text(
+                    text = countdownLabel(item),
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "${item.course.name} · ${startLabel(item, today)}",
+                style = if (emphasis) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+                fontWeight = if (emphasis) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.course.room.isNotBlank()) {
+                Text(
+                    text = "@${item.course.room}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** 节次胶囊（预览）：固定宽度容器，文字居中。 */
+@Composable
+private fun PeriodPreviewChip(
+    course: Course,
+    width: androidx.compose.ui.unit.Dp,
+    fontSize: androidx.compose.ui.unit.TextUnit = MaterialTheme.typography.labelSmall.fontSize,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 6.dp,
+) {
+    Box(
+        modifier = Modifier.width(width),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(9.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Text(
+                text = "${course.startPeriod}–${course.endPeriod}节",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = fontSize),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 今日课程预览：与桌面卡片同布局。
+ *
+ * 中/大号三列；小号两行（课名占满 + 节次/开始时间），与 Glance 小卡一致。
+ */
+@Composable
+private fun TodayCoursePreviewRow(course: Course, timeLabel: String, compact: Boolean = false) {
+    if (compact) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = course.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PeriodPreviewChip(course, TodayPeriodWidthSmall, 9.sp, horizontalPadding = 3.dp)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = timeLabel.substringBefore("–"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.width(TodayTimeWidthSmall),
+                )
+            }
+        }
+        return
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PeriodPreviewChip(course, TodayPeriodWidth)
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = course.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (course.room.isNotBlank()) {
+                Text(
+                    text = "@${course.room}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = timeLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.width(TodayTimeWidth),
+        )
     }
 }
 
@@ -180,21 +309,17 @@ private fun NextPreview(state: DesktopState, size: DesktopSize) {
 private fun GenericPreview(state: DesktopState) {
     when (state.type) {
         WidgetType.TodayCourses -> {
-            if (state.todayCourses.isEmpty()) PreviewMessage("今天没有课")
-            else state.todayCourses.take(4).forEach {
-                Text(
-                    text = "${it.startPeriod}–${it.endPeriod}节  ${it.name}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = listOf(it.room.takeIf { room -> room.isNotBlank() }?.let { room -> "@$room" }, it.teacher).filterNotNull().joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+            if (state.todayCourses.isEmpty()) {
+                PreviewMessage("今天没有课")
+            } else {
+                state.todayCourses.take(4).forEachIndexed { index, course ->
+                    if (index > 0) Spacer(Modifier.height(6.dp))
+                    TodayCoursePreviewRow(
+                        course = course,
+                        timeLabel = state.cached?.timetable?.let { courseClockLabel(it, course) }.orEmpty(),
+                        compact = state.size == DesktopSize.Small,
+                    )
+                }
             }
         }
         WidgetType.Semester -> {
@@ -251,7 +376,7 @@ private fun GenericPreview(state: DesktopState) {
             }
             state.accounts.take(accountLimit).forEach { (label, loggedIn) ->
                 Text("$label · ${if (loggedIn) "已登录" else "未登录"}",
-                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Start)
             }
         }
         WidgetType.CxSign -> {
@@ -271,7 +396,7 @@ private fun GenericPreview(state: DesktopState) {
                         Text(
                             text = "${it.courseName} · ${cxSignRemainingLabel(it.endsAtMs, now)}",
                             style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
+                            textAlign = TextAlign.Start,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -294,7 +419,7 @@ private fun GenericPreview(state: DesktopState) {
                     Text(
                         text = it.title,
                         style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
+                        textAlign = TextAlign.Start,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -371,6 +496,7 @@ private fun GenericPreview(state: DesktopState) {
                 PreviewMessage(snapshot.courseName.ifBlank { snapshot.message.ifBlank { "暂无进度" } })
             }
         }
+        WidgetType.SmartNow -> PreviewMessage("概览专属卡片，桌面不提供")
         WidgetType.NextClass -> Unit
     }
 }
@@ -382,7 +508,7 @@ private fun PreviewTitle(text: String) {
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
-        textAlign = TextAlign.Center,
+        textAlign = TextAlign.Start,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
@@ -427,7 +553,7 @@ private fun PreviewBucketBars(buckets: Map<ScoreBucket, Int>) {
 @Composable
 private fun PreviewMessage(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center)
+        textAlign = TextAlign.Start)
 }
 
 private fun previewNumber(value: Double): String =

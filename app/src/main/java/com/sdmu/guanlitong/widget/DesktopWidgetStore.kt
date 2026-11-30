@@ -32,7 +32,7 @@ class DesktopWidgetStore(context: Context) {
     fun load(id: Int): DesktopWidgetConfig = DesktopWidgetConfig(
         size = DesktopSize.fromKey(prefs.getString("size_$id", null)),
         type = WidgetType.entries.firstOrNull {
-            it.key == prefs.getString("type_$id", null)
+            it.desktopEnabled && it.key == prefs.getString("type_$id", null)
         } ?: WidgetType.NextClass,
         gradeConfig = loadGradeConfig(id),
     )

@@ -1,6 +1,7 @@
 package com.sdmu.guanlitong.data.srun
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -67,11 +68,7 @@ internal class SrunAutoAuth(
     }
 }
 
-/**
- * 只在系统 Wi-Fi 网络变化时触发一次，没有定时轮询、常驻服务或循环唤醒。
- * Android 的 Network.toString() 是系统分配的网络 ID，不含 Wi-Fi 名称、账号或 IP。
- */
-/** 监听门槛是纯逻辑：任何一项不满足都必须停止，不能靠默认开启绕过。 */
+/** 每次重新求值偏好与凭据；不缓存开关，也不引入全局锁。 */
 internal class SrunAutoListenerGate(
     private val enabled: () -> Boolean,
     private val hasCredentials: () -> Boolean,
@@ -80,6 +77,10 @@ internal class SrunAutoListenerGate(
         get() = enabled() && hasCredentials()
 }
 
+/**
+ * 只在系统 Wi-Fi 网络变化时触发一次，没有定时轮询、常驻服务或循环唤醒。
+ * Android 的 Network.toString() 是系统分配的网络 ID，不含 Wi-Fi 名称、账号或 IP。
+ */
 internal class SrunAutoAuthMonitor(
     context: Context,
     private val scope: CoroutineScope,
@@ -104,19 +105,22 @@ internal class SrunAutoAuthMonitor(
     private var work: Job? = null
     private var lastWifiKey = ""
     private var disposed = false
-    private val gate = SrunAutoListenerGate(store.autoEnabled::value, auth::hasCredentials)
+    private val gate = SrunAutoListenerGate(store::isAutoEnabled, auth::hasCredentials)
     private var registered = false
     private var startedAt = 0L
+    private var observing = false
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == SrunStore.AUTO_ENABLED_KEY) syncSetting()
+    }
 
-    /** 开关与凭据都在每次回调时重新确认；关闭后不再等待或访问门户。 */
+    /** 每次直接读偏好与凭据，不使用创建 Monitor 时的 Store 实例缓存。 */
     private fun canAuthenticate(): Boolean = gate.active
 
     fun observeSetting() {
-        callbackScope.launch {
-            store.autoEnabled.collect {
-                if (!disposed && canAuthenticate()) start() else stop()
-            }
-        }
+        if (observing || disposed) return
+        store.observeAutoEnabled(preferenceListener)
+        observing = true
+        syncSetting()
     }
 
     /** 输入完账号密码后按需启动，不让关闭的开关在回调中自行重启。 */
@@ -183,9 +187,11 @@ internal class SrunAutoAuthMonitor(
         registered = false
     }
 
-    /** Activity 销毁时结束 Flow 收集；单纯关闭开关只 stop，不影响以后再次开启。 */
+    /** Activity 销毁时注销偏好监听；单纯关闭开关只 stop，不影响以后再次开启。 */
     fun dispose() {
         disposed = true
+        if (observing) store.removeAutoEnabledObserver(preferenceListener)
+        observing = false
         stop()
         registered = false
         job.cancel()

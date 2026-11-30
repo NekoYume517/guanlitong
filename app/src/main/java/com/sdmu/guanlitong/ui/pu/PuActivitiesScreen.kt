@@ -122,6 +122,41 @@ fun PuActivitiesScreen(
     }
 
     suspend fun fetch(target: Int) {
+        if (target == 1 && effectiveQuery.isBlank()) {
+            loading = true
+            val coordinator = com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
+            if (items.isEmpty()) {
+                coordinator.cached<com.sdmu.guanlitong.data.refresh.PuOverview>(
+                    com.sdmu.guanlitong.data.refresh.CacheRefreshService.PU,
+                )?.let { items = it.value.activities }
+            }
+            when (val result = coordinator.refresh<com.sdmu.guanlitong.data.refresh.PuOverview>(
+                com.sdmu.guanlitong.data.refresh.CacheRefreshService.PU,
+                force = refreshKey > 0,
+            )) {
+                is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> {
+                    items = result.cached.value.activities
+                    page = 1
+                    totalPages = 1
+                    count = items.size
+                    error = null
+                }
+                is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> {
+                    items = result.cached.value.activities
+                    page = 1
+                    totalPages = 1
+                    count = items.size
+                    error = null
+                }
+                is com.sdmu.guanlitong.data.refresh.RefreshResult.Failed -> {
+                    result.cached?.let { items = it.value.activities }
+                    error = result.error.message ?: "第二课堂刷新失败"
+                }
+                com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> error = "请先登录第二课堂"
+            }
+            loading = false
+            return
+        }
         if (target == 1) {
             loading = true
         } else {

@@ -207,6 +207,8 @@ private fun SdgyWebView(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableIntStateOf(0) }
     var pageError by remember { mutableStateOf<String?>(null) }
+    // 可观察的「网页是否有历史」：无历史时 BackHandler 不接管，交给 NavHost 预测返回。
+    var canGoBack by remember { mutableStateOf(false) }
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
     val fileLauncher = rememberLauncherForActivityResult(
@@ -229,9 +231,8 @@ private fun SdgyWebView(
         }
     }
 
-    BackHandler {
-        val view = webView
-        if (view != null && view.canGoBack()) view.goBack() else onBack()
+    BackHandler(enabled = canGoBack) {
+        webView?.goBack()
     }
 
     Box(modifier) {
@@ -271,12 +272,14 @@ private fun SdgyWebView(
                             progress = 5
                             pageError = null
                             url?.let(onUrlChanged)
+                            canGoBack = view?.canGoBack() == true
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             progress = 100
                             url?.let(onUrlChanged)
+                            canGoBack = view?.canGoBack() == true
                             if (auth != null) applyWebCookies(auth, target)
                         }
 
@@ -287,6 +290,7 @@ private fun SdgyWebView(
                         ) {
                             super.doUpdateVisitedHistory(view, url, isReload)
                             url?.let(onUrlChanged)
+                            canGoBack = view?.canGoBack() == true
                         }
 
                         override fun onReceivedError(

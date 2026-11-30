@@ -110,12 +110,12 @@ object CxSignManualNotify {
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val intent = if (gesture) {
-            Intent(context, MainActivity::class.java)
+            MainActivity.deepLinkIntent(context)
                 .putExtra(EXTRA_ACTIVE_ID, activeId)
                 .putExtra(EXTRA_COURSE_ID, courseId)
                 .putExtra(EXTRA_CLASS_ID, classId)
         } else {
-            Intent(context, MainActivity::class.java)
+            MainActivity.deepLinkIntent(context)
                 .putExtra(EXTRA_PAGE, PAGE_INBOX)
         }
         val pending = PendingIntent.getActivity(
@@ -189,7 +189,7 @@ object CxSignManualNotify {
         PendingIntent.getActivity(
             context,
             requestCode,
-            Intent(context, MainActivity::class.java).putExtra(EXTRA_PAGE, page),
+            MainActivity.deepLinkIntent(context).putExtra(EXTRA_PAGE, page),
             PENDING_FLAGS,
         )
 

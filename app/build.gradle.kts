@@ -26,8 +26,8 @@ android {
         applicationId = "com.sdmu.guanlitong"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.4.5"
+        versionCode = 21
+        versionName = "1.5.0"
     }
 
     signingConfigs {
@@ -92,6 +92,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.animation:animation")
+    // 全 App 单一 NavHost / 官方返回栈与默认页面转场。
+    implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("sh.calvin.reorderable:reorderable:3.1.0")

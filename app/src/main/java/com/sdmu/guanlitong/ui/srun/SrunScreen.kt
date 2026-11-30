@@ -36,7 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +56,6 @@ import com.sdmu.guanlitong.data.AccountStore
 import com.sdmu.guanlitong.data.srun.SrunLoginOutcome
 import com.sdmu.guanlitong.data.srun.SrunOnlineStatus
 import com.sdmu.guanlitong.data.srun.SrunRepository
-import com.sdmu.guanlitong.data.srun.SrunAutoAuthMonitor
 import com.sdmu.guanlitong.data.srun.SrunStore
 import com.sdmu.guanlitong.data.srun.SrunStatus
 import com.sdmu.guanlitong.data.srun.formatSrunBytes
@@ -83,7 +81,7 @@ fun SrunScreen(
     val context = LocalContext.current
     val repository = remember(accounts) { SrunRepository(context.applicationContext, accounts) }
     val store = remember(context) { SrunStore(context) }
-    val autoEnabled by store.autoEnabled.collectAsState()
+    var autoEnabled by remember { mutableStateOf(store.isAutoEnabled()) }
     val scope = rememberCoroutineScope()
 
     val savedPassword = remember { repository.savedPassword() }
@@ -133,7 +131,6 @@ fun SrunScreen(
         } else if (!remember) {
             repository.forgetPassword()
         }
-        (context as? com.sdmu.guanlitong.MainActivity)?.syncSrunAutoAuth()
         hasSavedPassword = repository.savedPassword() != null
     }
 
@@ -309,10 +306,10 @@ fun SrunScreen(
                         }
                         Switch(
                             checked = autoEnabled,
-                            enabled = hasSavedPassword && username.isNotBlank(),
+                            enabled = autoEnabled || (hasSavedPassword && username.isNotBlank()),
                             onCheckedChange = { enabled ->
                                 store.setAutoEnabled(enabled)
-                                (context as? com.sdmu.guanlitong.MainActivity)?.syncSrunAutoAuth()
+                                autoEnabled = store.isAutoEnabled()
                             },
                         )
                     }

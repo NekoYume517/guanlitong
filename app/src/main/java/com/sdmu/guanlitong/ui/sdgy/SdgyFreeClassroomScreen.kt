@@ -1,14 +1,8 @@
 package com.sdmu.guanlitong.ui.sdgy
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -102,7 +96,15 @@ import java.util.Locale
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SdgyFreeClassroomScreen(onBack: () -> Unit, onOpenAccount: () -> Unit) {
+fun SdgyFreeClassroomScreen(
+    onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
+    /**
+     * 教室详情是真实路由：这里回调「打开某教室」，由 NavHost 压入详情目的地。
+     * 详情内容来自页面内存暂存（[SdgyClassroomDetails]），路由只带句柄。
+     */
+    onOpenRoom: (String) -> Unit = {},
+) {
     val appContext = LocalContext.current
     val repository = rememberSdgyRepository()
     val scope = rememberCoroutineScope()
@@ -111,7 +113,6 @@ fun SdgyFreeClassroomScreen(onBack: () -> Unit, onOpenAccount: () -> Unit) {
     val sdgyAccount = accounts["sdgy"]
     val loggedIn = sdgyAccount?.loggedIn == true
     var context by remember { mutableStateOf<SdgyFreeClassroomContext?>(null) }
-    var selectedRoom by rememberSaveable { mutableStateOf<String?>(null) }
     var dateText by rememberSaveable { mutableStateOf("") }
     var lessonsText by rememberSaveable { mutableStateOf("") }
     var building by rememberSaveable { mutableStateOf("") }
@@ -238,92 +239,63 @@ fun SdgyFreeClassroomScreen(onBack: () -> Unit, onOpenAccount: () -> Unit) {
 
     val activeContext = context
     val needLogin = needsSdgyLogin(loggedIn, error)
-    AnimatedContent(
-        targetState = selectedRoom,
-        modifier = Modifier.fillMaxSize(),
-        transitionSpec = {
-            // 与 AppRoot 的页面转场一致：进入时从右侧滑入，返回时反向滑出。
-            if (targetState != null) {
-                (slideInHorizontally(animationSpec = tween(320)) { it } + fadeIn(animationSpec = tween(200)))
-                    .togetherWith(
-                        slideOutHorizontally(animationSpec = tween(320)) { -it / 4 } +
-                            fadeOut(animationSpec = tween(200))
-                    )
-            } else {
-                (slideInHorizontally(animationSpec = tween(320)) { -it / 4 } + fadeIn(animationSpec = tween(200)))
-                    .togetherWith(
-                        slideOutHorizontally(animationSpec = tween(320)) { it } + fadeOut(animationSpec = tween(200))
-                    )
-            }
-        },
-        label = "classroom",
-    ) { openRoom ->
-        // 转场期间返回键只收起教室详情，不会把空闲教室页一并退出。
-        val animating = transition.currentState != transition.targetState
-        BackHandler(enabled = openRoom != null || animating) { selectedRoom = null }
-        if (openRoom != null && activeContext != null) {
-            ClassroomScheduleScreen(
-                repository = repository,
-                context = activeContext,
-                classroom = openRoom,
-                onBack = { selectedRoom = null },
-                onOpenAccount = onOpenAccount,
-            )
-        } else {
-            SdgyScaffold(
-                title = "空闲教室", onBack = onBack,
-                actions = {
-                    // 未登录时只留登录入口，不摆点了也没用的筛选和查询。
-                    if (!needLogin) {
-                        IconButton(onClick = { showFilters = true }, enabled = context != null && !loading) {
-                            Icon(Icons.Outlined.FilterList, contentDescription = "筛选")
-                        }
-                        IconButton(onClick = ::refresh, enabled = !loading) {
-                            Icon(Icons.Outlined.Search, contentDescription = "查询")
-                        }
+    SdgyScaffold(
+            title = "空闲教室", onBack = onBack,
+            actions = {
+                // 未登录时只留登录入口，不摆点了也没用的筛选和查询。
+                if (!needLogin) {
+                    IconButton(onClick = { showFilters = true }, enabled = context != null && !loading) {
+                        Icon(Icons.Outlined.FilterList, contentDescription = "筛选")
                     }
-                },
-            ) { padding ->
-                if (needLogin) {
-                    LoginRequired(onLogin = onOpenAccount, modifier = Modifier.padding(padding))
-                } else {
-                    LazyColumn(
-                        state = listState, modifier = Modifier.padding(padding).fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        item {
-                            SelectionSummary(
-                                date = dateText.ifBlank { context?.selectedDate?.toString().orEmpty() },
-                                lessons = lessonsText, building = building, keyword = keyword,
-                                onKeywordChange = { keyword = it }, onSearch = ::refresh,
-                            )
-                        }
-                        if (error != null) {
-                            item { ErrorState(error = error.orEmpty(), onRetry = ::refresh) }
-                        }
-                        if (loading && rooms.isEmpty()) {
-                            item { LoadingState() }
-                        } else if (error == null && rooms.isEmpty() && context != null) {
-                            item { EmptyState() }
-                        }
-                        items(rooms, key = { it }) { room ->
-                            ClassroomCard(room, onClick = { selectedRoom = room })
-                        }
-                        if (loadingMore) {
-                            item { Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                            } }
-                        }
-                        if (!hasMore && rooms.isNotEmpty()) {
-                            item { Text("已显示全部结果", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) }
-                        }
+                    IconButton(onClick = ::refresh, enabled = !loading) {
+                        Icon(Icons.Outlined.Search, contentDescription = "查询")
+                    }
+                }
+            },
+        ) { padding ->
+            if (needLogin) {
+                LoginRequired(onLogin = onOpenAccount, modifier = Modifier.padding(padding))
+            } else {
+                LazyColumn(
+                    state = listState, modifier = Modifier.padding(padding).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        SelectionSummary(
+                            date = dateText.ifBlank { context?.selectedDate?.toString().orEmpty() },
+                            lessons = lessonsText, building = building, keyword = keyword,
+                            onKeywordChange = { keyword = it }, onSearch = ::refresh,
+                        )
+                    }
+                    if (error != null) {
+                        item { ErrorState(error = error.orEmpty(), onRetry = ::refresh) }
+                    }
+                    if (loading && rooms.isEmpty()) {
+                        item { LoadingState() }
+                    } else if (error == null && rooms.isEmpty() && context != null) {
+                        item { EmptyState() }
+                    }
+                    items(rooms, key = { it }) { room ->
+                        ClassroomCard(room, onClick = {
+                            // 详情上下文（含换票后的会话）只在内存里流转，路由带句柄。
+                            activeContext?.let { current ->
+                                onOpenRoom(SdgyClassroomDetails.put(current, room))
+                            }
+                        })
+                    }
+                    if (loadingMore) {
+                        item { Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        } }
+                    }
+                    if (!hasMore && rooms.isNotEmpty()) {
+                        item { Text("已显示全部结果", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) }
                     }
                 }
             }
         }
-    }
 
     if (showFilters) {
         context?.let { current ->
@@ -381,7 +353,7 @@ internal fun needsSdgyLogin(loggedIn: Boolean, error: String?): Boolean =
 internal fun isSdgyLoginProblem(error: String?): Boolean = error?.contains("登录") == true
 
 @Composable
-private fun ClassroomScheduleScreen(
+internal fun ClassroomScheduleScreen(
     repository: SdgyRepository,
     context: SdgyFreeClassroomContext,
     classroom: String,

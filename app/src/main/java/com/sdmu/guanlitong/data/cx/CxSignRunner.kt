@@ -372,6 +372,7 @@ class CxSignRunner(
                 clazzId = course.clazzId,
                 detail = detail,
             ),
+            auto = true,
         )
     }
 

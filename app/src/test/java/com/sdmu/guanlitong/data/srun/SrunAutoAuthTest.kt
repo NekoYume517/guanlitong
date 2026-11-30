@@ -29,6 +29,21 @@ class SrunAutoAuthTest {
     }
 
     @Test
+    fun listenerReadsLatestSettingOnEveryCheck() {
+        val backingPreference = mutableMapOf<String, Boolean>(SrunStore.AUTO_ENABLED_KEY to false)
+        // 监听器持有读取器，不持有页面 Store 的 Flow；另一个实例只修改同一底层偏好。
+        val monitorGate = SrunAutoListenerGate(
+            enabled = { backingPreference[SrunStore.AUTO_ENABLED_KEY] == true },
+            hasCredentials = { true },
+        )
+        assertFalse(monitorGate.active)
+        backingPreference[SrunStore.AUTO_ENABLED_KEY] = true
+        assertTrue(monitorGate.active)
+        backingPreference[SrunStore.AUTO_ENABLED_KEY] = false
+        assertFalse(monitorGate.active)
+    }
+
+    @Test
     fun missingPasswordNeverChecksPortal() = runBlocking {
         val h = Harness(credentials = null)
         val (result, _) = h.auth.authenticate("42", SrunAutoState())

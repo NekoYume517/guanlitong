@@ -57,6 +57,9 @@ fun ServiceWebScreen(
     var progress by remember { mutableIntStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var currentUrl by remember { mutableStateOf(startUrl) }
+    // 可观察的「网页是否有历史」：由页面导航回调驱动，决定 BackHandler 是否接管。
+    // 无历史时 enabled=false，手势/返回键交给 NavHost 的预测返回预览并弹栈。
+    var canGoBack by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -68,13 +71,8 @@ fun ServiceWebScreen(
         }
     }
 
-    BackHandler {
-        val view = webView
-        if (view != null && view.canGoBack()) {
-            view.goBack()
-        } else {
-            onBack()
-        }
+    BackHandler(enabled = canGoBack) {
+        webView?.goBack()
     }
 
     Scaffold(
@@ -173,6 +171,7 @@ fun ServiceWebScreen(
                                 super.onPageStarted(view, url, favicon)
                                 progress = 5
                                 currentUrl = url ?: currentUrl
+                                canGoBack = view?.canGoBack() == true
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -180,9 +179,16 @@ fun ServiceWebScreen(
                                 progress = 100
                                 val landed = url ?: currentUrl
                                 currentUrl = landed
+                                canGoBack = view?.canGoBack() == true
                                 if (CookieUtils.looksLoggedIn(service.id, landed)) {
                                     onLoggedIn()
                                 }
+                            }
+
+                            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                super.doUpdateVisitedHistory(view, url, isReload)
+                                // 历史变化（含 SPA 内部跳转）也更新可观察状态。
+                                canGoBack = view?.canGoBack() == true
                             }
 
                             override fun shouldOverrideUrlLoading(

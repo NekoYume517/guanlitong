@@ -90,6 +90,58 @@ class SdgyPowerInsightsTest {
     }
 
     @Test
+    fun `金额模式样本只数有费用的日期`() {
+        // 30 天都有用量，只有最后一天有费用：不能把全部用量日当样本。
+        val days = (1..30).map { index ->
+            val date = "2026-11-${index.toString().padStart(2, '0')}"
+            if (index == 28) day(date, "2", "3.5", "度") else day(date, "2", "", "度")
+        }
+        val forecast = SdgyPowerInsights.forecast("60", "元", days, now, zone)
+        assertEquals(1, forecast.recentSamples)
+        assertEquals(1, forecast.overallSamples)
+        assertNull(forecast.recent)
+        assertNull(forecast.overall)
+        assertNull(forecast.exhaustedDate)
+        assertEquals("日均费用", forecast.basis)
+    }
+
+    @Test
+    fun `金额样本不足七个时不估算近七天和总体`() {
+        val days = (1..7).map { index ->
+            val date = "2026-11-2$index"
+            day(date, "2", if (index <= 3) "3" else "", "度")
+        }
+        val forecast = SdgyPowerInsights.forecast("60", "元", days, now, zone)
+        assertEquals(3, forecast.recentSamples)
+        assertEquals(3, forecast.overallSamples)
+        assertNull(forecast.recent)
+        assertNull(forecast.overall)
+        assertNull(forecast.exhaustedDate)
+    }
+
+    @Test
+    fun `金额样本满七个才正常估算`() {
+        val days = (1..7).map { index -> day("2026-11-2$index", "2", "3", "度") }
+        val forecast = SdgyPowerInsights.forecast("60", "元", days, now, zone)
+        assertEquals(7, forecast.recentSamples)
+        assertEquals(7, forecast.overallSamples)
+        assertEquals(20.0, forecast.recent!!, 0.0001)
+        assertEquals(20.0, forecast.overall!!, 0.0001)
+        assertEquals(LocalDate.of(2026, 12, 19), forecast.exhaustedDate)
+    }
+
+    @Test
+    fun `金额为零按样本计入但不产生预测`() {
+        val days = (1..7).map { index -> day("2026-11-2$index", "2", "0", "度") }
+        val forecast = SdgyPowerInsights.forecast("60", "元", days, now, zone)
+        // 0 是合法费用值，算样本；但均值为 0，不估算剩余天数。
+        assertEquals(7, forecast.recentSamples)
+        assertNull(forecast.recent)
+        assertNull(forecast.overall)
+        assertNull(forecast.exhaustedDate)
+    }
+
+    @Test
     fun `数值格式保留少量用电并避免过长小数`() {
         assertEquals("100", SdgyPowerInsights.formatNumber(100.04))
         assertEquals("12.35", SdgyPowerInsights.formatNumber(12.345))

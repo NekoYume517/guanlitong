@@ -11,17 +11,8 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.sdmu.guanlitong.data.AccountStore
-import com.sdmu.guanlitong.data.SettingsStore
-import com.sdmu.guanlitong.data.jwxt.JwxtAccess
-import com.sdmu.guanlitong.data.jwxt.JwxtAccessResolver
-import com.sdmu.guanlitong.data.jwxt.JwxtCache
-import com.sdmu.guanlitong.data.jwxt.JwxtGradesCache
-import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import com.sdmu.guanlitong.data.jwxt.CachedGrades
-import com.sdmu.guanlitong.data.pu.PuActions
-import com.sdmu.guanlitong.data.pu.PuCache
-import com.sdmu.guanlitong.data.pu.PuCredStore
+import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -37,21 +28,18 @@ import java.util.concurrent.TimeUnit
 /**
  * 桌面小组件的数据刷新与慢速预热。
  *
- * - 课表：三张教务卡片（今日课程 / 下一节课 / 教务概览）共用 [JwxtCache]；
- * - 成绩：[JwxtGradesCache]；
- * - 第二课堂：[PuCache]（首页活动 + 总学时）。
- *
- * 学习通不在刷新范围内，一律不请求，因此不触碰签到轮询与「限制访问」风控通道。
+ * - 课表、成绩、第二课堂通过统一 RefreshCoordinator；App 冷启动不再依赖组件存在。
+ * - 学习通不在桌面刷新范围内，因此不触碰签到轮询与「限制访问」风控通道。
  *
  * 纪律：
- * - 三个数据源各自 1 小时 TTL，过期才拉；手动刷新强制拉；
+ * - 自动请求统一 30 分钟 TTL，手动刷新强制；同资源在途任务共享；
  * - 同一时刻只有一次刷新在跑，多个小组件实例共享同一次结果；
  * - 冷启动 / 刚登录且本地无缓存时允许立即拉一次，失败后按数据源进入冷却；
  * - 任意数据源失败都保留旧缓存；只有课表失败会标注在卡片上，成绩/二课只记录失败与日志；
  * - 账号未登录直接跳过，不做请求，也不清空缓存。
  */
 object DesktopWidgetRefreshPolicy {
-    /** 桌面数据（课表、成绩、第二课堂）统一的缓存有效期。 */
+    /** 仅保留给旧策略测试；实际网络请求由 RefreshCoordinator 统一 30 分钟去重。 */
     const val DATA_TTL_MS = 60 * 60_000L
 
     /** 兼容旧名字：课表与其它数据共用同一 TTL。 */
@@ -240,22 +228,15 @@ internal class SingleFlight<T> {
 object DesktopWidgetRefresher {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val singleFlight = SingleFlight<DesktopRefreshReport>()
 
-    /**
-     * 发起（或复用）一次刷新，不等网络。多个小组件实例同时调用只会拿到同一个任务。
-     *
-     * @param force 手动刷新：跳过 TTL 与失败冷却，但仍受单飞去重约束。
-     */
+    /** 同资源单飞在协调器；force 只传给真实资源任务，不被桌面自己的 gate 吃掉。 */
     fun request(context: Context, force: Boolean = false): Deferred<DesktopRefreshReport> {
         val appContext = context.applicationContext
-        // 桌面没有卡片时就完全不发请求，避免为没装小组件的用户增加后台流量。
         if (!DesktopWidgetRefreshSchedule.hasAnyWidget(appContext)) {
             return CompletableDeferred(DesktopRefreshReport())
         }
-        return singleFlight.run(scope) {
+        return scope.async {
             val report = runOnce(appContext, force)
-            // 只有课表结果会影响卡片展示；成绩 / 二课失败不改变课表的「更新失败」标注。
             if (report.timetable is DesktopRefreshOutcome.Updated ||
                 report.timetable is DesktopRefreshOutcome.Failed
             ) {
@@ -276,163 +257,45 @@ object DesktopWidgetRefresher {
     suspend fun refreshPuNow(context: Context, force: Boolean = true): PrewarmOutcome =
         refreshNow(context, force).pu
 
-    /** 当前来源下的课表缓存；配置页用它显示「上次更新」。 */
+    /** 当前身份下的课表缓存；只读协调器，不触发网络。 */
     fun currentCachedTimetable(context: Context) =
-        currentJwxtOrigin(context).takeIf { it.isNotBlank() }
-            ?.let { JwxtCache.load(context, it) }
+        com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
+            .cached<com.sdmu.guanlitong.data.jwxt.Timetable>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.TIMETABLE)
+            ?.let { com.sdmu.guanlitong.data.jwxt.CachedTimetable(it.value, it.savedAt) }
 
-    /** 当前来源下的成绩缓存；只读本地，不触发网络。 */
+    /** 当前身份下的成绩缓存；只读协调器，不触发网络。 */
     fun currentCachedGrades(context: Context): CachedGrades? =
-        currentJwxtOrigin(context).takeIf { it.isNotBlank() }
-            ?.let { JwxtGradesCache.peek(context, it) }
+        com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
+            .cached<List<com.sdmu.guanlitong.data.jwxt.GradeItem>>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.GRADES)
+            ?.let { CachedGrades(it.value, it.savedAt) }
 
-    /** 第二课堂缓存；只读本地，不触发网络。 */
-    fun currentCachedPu(context: Context) = PuCache.peek(context)
+    /** 第二课堂缓存；只读协调器，不触发网络。 */
+    fun currentCachedPu(context: Context) =
+        com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
+            .cached<com.sdmu.guanlitong.data.refresh.PuOverview>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.PU)
+            ?.let { com.sdmu.guanlitong.data.pu.CachedPu(it.value.activities, it.value.totalCredit, it.savedAt) }
 
     private suspend fun runOnce(context: Context, force: Boolean): DesktopRefreshReport {
-        val timetable = refreshTimetable(context, force)
-        val grades = refreshGrades(context, force)
-        val pu = refreshPu(context, force)
-        return DesktopRefreshReport(timetable = timetable, grades = grades, pu = pu)
+        val coordinator = com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
+        fun timetableResult(result: com.sdmu.guanlitong.data.refresh.RefreshResult<com.sdmu.guanlitong.data.jwxt.Timetable>) = when (result) {
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> DesktopRefreshOutcome.Updated(result.cached.savedAt)
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> DesktopRefreshOutcome.Updated(result.cached.savedAt)
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Failed -> DesktopRefreshOutcome.Failed("刷新失败")
+            com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> DesktopRefreshOutcome.NotLoggedIn
+        }
+        val timetable = timetableResult(coordinator.refresh(com.sdmu.guanlitong.data.refresh.CacheRefreshService.TIMETABLE, force))
+        val grades = prewarmResult(coordinator.refresh<List<com.sdmu.guanlitong.data.jwxt.GradeItem>>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.GRADES, force))
+        val pu = prewarmResult(coordinator.refresh<com.sdmu.guanlitong.data.refresh.PuOverview>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.PU, force))
+        return DesktopRefreshReport(timetable, grades, pu)
     }
 
-    private suspend fun refreshTimetable(context: Context, force: Boolean): DesktopRefreshOutcome =
-        withContext(Dispatchers.IO) {
-            val access = currentAccess(context) ?: return@withContext DesktopRefreshOutcome.NotLoggedIn
-            val origin = access.origin
-            if (origin.isBlank()) return@withContext DesktopRefreshOutcome.NotLoggedIn
+    private fun prewarmResult(result: com.sdmu.guanlitong.data.refresh.RefreshResult<*>): PrewarmOutcome = when (result) {
+        is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> PrewarmOutcome.Updated(result.cached.savedAt)
+        is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> PrewarmOutcome.Skipped
+        is com.sdmu.guanlitong.data.refresh.RefreshResult.Failed -> PrewarmOutcome.Failed("刷新失败")
+        com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> PrewarmOutcome.NotLoggedIn
+    }
 
-            val cached = JwxtCache.load(context, origin)
-            val store = DesktopWidgetRefreshStore(context)
-            val now = System.currentTimeMillis()
-            if (!force &&
-                !DesktopWidgetRefreshPolicy.shouldRefresh(
-                    cached?.savedAt,
-                    store.lastFailureAt(origin, DesktopRefreshSource.Timetable),
-                    now,
-                )
-            ) {
-                return@withContext DesktopRefreshOutcome.Skipped
-            }
-
-            // 只使用现有会话；不在后台跑验证码重登，避免静默请求风暴。
-            val cookie = access.cookie()
-            if (cookie.isBlank()) return@withContext DesktopRefreshOutcome.NotLoggedIn
-            val client = access.client(cookie)
-                ?: return@withContext DesktopRefreshOutcome.NotLoggedIn
-
-            try {
-                val timetable = client.fetchTimetable()
-                val saved = JwxtCache.save(context, origin, timetable)
-                store.markSuccess(origin, DesktopRefreshSource.Timetable)
-                DesktopRefreshOutcome.Updated(saved.savedAt)
-            } catch (t: Throwable) {
-                store.markFailure(origin, now, DesktopRefreshSource.Timetable)
-                DesktopRefreshOutcome.Failed(t.message?.take(60) ?: "刷新失败")
-            }
-        }
-
-    private suspend fun refreshGrades(context: Context, force: Boolean): PrewarmOutcome =
-        withContext(Dispatchers.IO) {
-            val settings = SettingsStore(context)
-            val source = settings.jwxtSource.value
-            val accounts = AccountStore(context).accounts.value
-            val access = currentAccess(context)
-            val origin = access?.origin.orEmpty()
-            val cached = origin.takeIf { it.isNotBlank() }
-                ?.let { JwxtGradesCache.peek(context, it) }
-            val store = DesktopWidgetRefreshStore(context)
-            val now = System.currentTimeMillis()
-
-            runPrewarm(
-                now = now,
-                force = force,
-                loggedIn = DesktopPrewarmPolicy.jwxtLoggedIn(source, accounts),
-                cachedAt = cached?.savedAt,
-                lastFailureAt = store.lastFailureAt(origin, DesktopRefreshSource.Grades),
-                fetch = {
-                    val cookie = access?.cookie().orEmpty()
-                    if (cookie.isBlank()) throw PrewarmLoginMissing()
-                    val client = access?.client(cookie) ?: throw PrewarmLoginMissing()
-                    client.fetchGrades()
-                },
-                onSuccess = { grades ->
-                    val saved = JwxtGradesCache.save(context, origin, grades)
-                    store.markSuccess(origin, DesktopRefreshSource.Grades)
-                    saved.savedAt
-                },
-                onFailure = { error, failedAt ->
-                    if (error is PrewarmLoginMissing) {
-                        Log.d(TAG, "成绩预热跳过：教务会话不存在")
-                        PrewarmOutcome.NotLoggedIn
-                    } else {
-                        store.markFailure(origin, failedAt, DesktopRefreshSource.Grades)
-                        Log.w(TAG, "成绩预热失败，保留旧缓存：${error.message}")
-                        PrewarmOutcome.Failed(error.message?.take(60) ?: "成绩预热失败")
-                    }
-                },
-            )
-        }
-
-    private suspend fun refreshPu(context: Context, force: Boolean): PrewarmOutcome =
-        withContext(Dispatchers.IO) {
-            val accounts = AccountStore(context).accounts.value
-            val cached = PuCache.peek(context)
-            val store = DesktopWidgetRefreshStore(context)
-            val now = System.currentTimeMillis()
-            // 桌面刷新没有「窗口」，用固定 key 记录失败时间。
-            val origin = PU_REFRESH_KEY
-
-            runPrewarm(
-                now = now,
-                force = force,
-                loggedIn = DesktopPrewarmPolicy.puLoggedIn(accounts),
-                cachedAt = cached?.savedAt,
-                lastFailureAt = store.lastFailureAt(origin, DesktopRefreshSource.Pu),
-                fetch = {
-                    val cred = PuCredStore(context)
-                    if (!cred.loggedIn) throw PrewarmLoginMissing()
-                    val page = PuActions.activities(page = 1, limit = 20)
-                    val totalCredit = runCatching { PuActions.me().second.total }
-                        .getOrElse { error ->
-                            Log.w(TAG, "第二课堂学时预热失败，沿用旧学时：${error.message}")
-                            cached?.totalCredit ?: 0.0
-                        }
-                    PuPrewarmPayload(page.list, totalCredit)
-                },
-                onSuccess = { payload ->
-                    val saved = PuCache.save(context, payload.activities, payload.totalCredit)
-                    store.markSuccess(origin, DesktopRefreshSource.Pu)
-                    saved.savedAt
-                },
-                onFailure = { error, failedAt ->
-                    if (error is PrewarmLoginMissing) {
-                        Log.d(TAG, "第二课堂预热跳过：未登录")
-                        PrewarmOutcome.NotLoggedIn
-                    } else {
-                        store.markFailure(origin, failedAt, DesktopRefreshSource.Pu)
-                        Log.w(TAG, "第二课堂预热失败，保留旧缓存：${error.message}")
-                        PrewarmOutcome.Failed(error.message?.take(60) ?: "第二课堂预热失败")
-                    }
-                },
-            )
-        }
-
-    private fun currentAccess(context: Context): JwxtAccess? =
-        JwxtAccessResolver.current(context)
-
-    private fun currentJwxtOrigin(context: Context): String =
-        JwxtAccessResolver.currentOrigin(context)
-
-    private data class PuPrewarmPayload(
-        val activities: List<com.sdmu.guanlitong.data.pu.PuActivity>,
-        val totalCredit: Double,
-    )
-
-    private class PrewarmLoginMissing : Exception("session-missing")
-
-    private const val PU_REFRESH_KEY = "pu"
-    private const val TAG = "DesktopWidget"
 }
 
 /** 「上次更新 14:05」；不是今天时带上月日。 */

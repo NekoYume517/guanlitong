@@ -46,6 +46,8 @@ internal fun SportsyunPasswordWebView(session: SportsyunSession?, modifier: Modi
     var error by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var firstLoad by remember { mutableStateOf(true) }
+    // 可观察的网页历史：无历史时 BackHandler 不接管，交给外层导航的预测返回。
+    var canGoBack by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -57,7 +59,7 @@ internal fun SportsyunPasswordWebView(session: SportsyunSession?, modifier: Modi
             webView = null
         }
     }
-    BackHandler(enabled = webView?.canGoBack() == true) { webView?.goBack() }
+    BackHandler(enabled = canGoBack) { webView?.goBack() }
 
     Box(modifier) {
         AndroidView(
@@ -93,13 +95,20 @@ internal fun SportsyunPasswordWebView(session: SportsyunSession?, modifier: Modi
                             super.onPageStarted(view, url, favicon)
                             progress = 5
                             error = null
+                            canGoBack = view?.canGoBack() == true
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             progress = 100
+                            canGoBack = view?.canGoBack() == true
                             // 只同步应用登录得到的 JSESSIONID，不回读网页 Cookie。
                             // 网页之后产生的会话不写入本地持久化，避免误认改密成功。
+                        }
+
+                        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                            super.doUpdateVisitedHistory(view, url, isReload)
+                            canGoBack = view?.canGoBack() == true
                         }
 
                         override fun onReceivedError(

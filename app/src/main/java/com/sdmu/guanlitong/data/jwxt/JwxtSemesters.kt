@@ -79,8 +79,13 @@ object JwxtSemesters {
 
     // ── 显示名 ──────────────────────────────────────
 
-    /** 学期代码；网站 jwxt_api.py 已核实 3=第一学期、12=第二学期。 */
-    private val TERM_NAMES = mapOf("3" to "第一学期", "12" to "第二学期")
+    /** 学期代码：3/12 已在 jwxt_api.py 核实；教学计划里的 1/2 是同样的含义。 */
+    private val TERM_NAMES = mapOf(
+        "1" to "第一学期",
+        "2" to "第二学期",
+        "3" to "第一学期",
+        "12" to "第二学期",
+    )
     private val ACADEMIC_YEAR = Regex("""^(\d{4})$""")
     private val YEAR_RANGE = Regex("""^(\d{4})-(\d{4})$""")
     private val READABLE = Regex("""(学年|学期)""")

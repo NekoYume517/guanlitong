@@ -75,6 +75,19 @@
             </intent-filter>
         </activity>
 
+        <!--
+            全屏功能页的统一容器：非导出、standard，每次打开一个实例，
+            系统 task/Activity 栈负责返回与 Android 16 预测性返回动画。
+            不写自定义窗口动画，不长期启用回调拦系统返回。
+        -->
+        <activity
+            android:name=".ui.page.PageActivity"
+            android:exported="false"
+            android:launchMode="standard"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.GuanLiTong" />
+
         <activity
             android:name=".widget.DesktopWidgetConfigActivity"
             android:exported="true"

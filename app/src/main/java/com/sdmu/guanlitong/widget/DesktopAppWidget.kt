@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -21,6 +22,7 @@ import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -38,7 +40,12 @@ import androidx.glance.text.TextStyle
 
 import com.sdmu.guanlitong.MainActivity
 import com.sdmu.guanlitong.data.WidgetType
+import com.sdmu.guanlitong.data.WidgetCardPadding
+import com.sdmu.guanlitong.data.WidgetCardPaddingSmall
+import com.sdmu.guanlitong.data.WidgetTitleGap
 import com.sdmu.guanlitong.data.jwxt.CachedTimetable
+import com.sdmu.guanlitong.data.jwxt.Course
+import java.time.LocalDate
 import com.sdmu.guanlitong.data.ServiceCatalog
 import com.sdmu.guanlitong.ui.format.semesterText
 
@@ -96,12 +103,17 @@ private fun DesktopContent(state: DesktopState) {
         modifier = GlanceModifier.fillMaxSize()
             .background(GlanceTheme.colors.surface)
             .clickable(onClick = actionStartActivity<MainActivity>())
-            .padding(if (state.size == DesktopSize.Small) 12.dp else 16.dp)
+            .padding(
+                if (state.size == DesktopSize.Small) WidgetCardPaddingSmall else WidgetCardPadding,
+            )
             .cornerRadius(24.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = state.title,
                 style = TextStyle(
@@ -112,7 +124,7 @@ private fun DesktopContent(state: DesktopState) {
                 maxLines = 1,
             )
         }
-        Spacer(GlanceModifier.height(6.dp))
+        Spacer(GlanceModifier.height(WidgetTitleGap))
         if (state.type == WidgetType.NextClass) {
             NextClassDesktop(state)
         } else {
@@ -132,6 +144,7 @@ private fun NextClassDesktop(state: DesktopState) {
             DesktopMessage("接下来一周没有课")
         }
         state.size == DesktopSize.Small -> {
+            // 2x2 卡片保持单列：大字号时间 + 课名 + 一行状态，避免两列把课名挤成省略号。
             val first = snapshot.upcoming.first()
             Text(
                 text = if (first.isOngoing) "上课中" else first.start?.let(::formatClock) ?: "下一节",
@@ -144,54 +157,24 @@ private fun NextClassDesktop(state: DesktopState) {
                 maxLines = 1,
             )
             Text(
-                text = listOf(dayPrefix(first, snapshot.today), first.course.room.takeIf { it.isNotBlank() }?.let { "@$it" }, countdownLabel(first))
-                    .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
-                style = captionStyle(), maxLines = 2,
+                text = listOf(
+                    dayPrefix(first, snapshot.today),
+                    first.course.room.takeIf { it.isNotBlank() }?.let { "@$it" },
+                    countdownLabel(first),
+                ).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+                style = captionStyle(),
+                maxLines = 2,
             )
         }
         else -> {
-            val first = snapshot.upcoming.first()
-            Text(
-                text = if (first.isOngoing) "正在上课" else countdownLabel(first),
-                style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium),
-                maxLines = 1,
-            )
-            Text(
-                text = first.course.name,
-                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                maxLines = 2,
-            )
-            Text(
-                text = listOf(dayPrefix(first, snapshot.today).takeIf { it.isNotBlank() }, first.timeLabel,
-                    first.course.room.takeIf { it.isNotBlank() }?.let { "@$it" })
-                    .filterNotNull().joinToString(" · "),
-                style = captionStyle(), maxLines = 1,
-            )
-            snapshot.upcoming.drop(1).take(if (state.size == DesktopSize.Large) 2 else 1).forEach { item ->
-                Spacer(GlanceModifier.height(8.dp))
-                Column(
-                    modifier = GlanceModifier.fillMaxWidth()
-                        .background(GlanceTheme.colors.secondaryContainer)
-                        .cornerRadius(14.dp)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = listOf(dayPrefix(item, snapshot.today).takeIf { it.isNotBlank() },
-                            item.start?.let(::formatClock).orEmpty(), item.course.name)
-                            .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSecondaryContainer,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = listOf(countdownLabel(item), item.course.room.takeIf { it.isNotBlank() }?.let { "@$it" })
-                            .filterNotNull().joinToString(" · "),
-                        style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 10.sp),
-                        maxLines = 1,
+            val visible = snapshot.upcoming.take(if (state.size == DesktopSize.Large) 3 else 2)
+            Column(modifier = GlanceModifier.fillMaxWidth()) {
+                visible.forEachIndexed { index, item ->
+                    if (index > 0) Spacer(GlanceModifier.height(8.dp))
+                    NextTimelineGlanceRow(
+                        item = item,
+                        today = snapshot.today,
+                        emphasis = index == 0,
                     )
                 }
             }
@@ -218,6 +201,154 @@ private fun NextClassDesktop(state: DesktopState) {
     )
 }
 
+/**
+ * 桌面侧的「下一节课」时间线行，列宽与概览共用 [NextLabelWidth]。
+ *
+ * 左列是固定宽度的倒计时胶囊，右列用 `defaultWeight()` 吃掉剩余宽度；所有行右列起点一致。
+ */
+@Composable
+private fun NextTimelineGlanceRow(
+    item: UpcomingClass,
+    today: LocalDate,
+    emphasis: Boolean,
+) {
+    Row(
+        modifier = GlanceModifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = GlanceModifier
+                .width(NextLabelWidth)
+                .height(26.dp)
+                .background(GlanceTheme.colors.secondaryContainer)
+                .cornerRadius(13.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = countdownLabel(item),
+                style = TextStyle(
+                    color = GlanceTheme.colors.onSecondaryContainer,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+        }
+        Spacer(GlanceModifier.width(10.dp))
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(
+                text = "${item.course.name} · ${startLabel(item, today)}",
+                style = TextStyle(
+                    color = GlanceTheme.colors.onSurface,
+                    fontSize = if (emphasis) 15.sp else 13.sp,
+                    fontWeight = if (emphasis) FontWeight.Bold else FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+            if (item.course.room.isNotBlank()) {
+                Text(
+                    text = "@${item.course.room}",
+                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** 节次胶囊（Glance）：固定宽度容器，文字居中。 */
+@Composable
+private fun PeriodGlanceChip(course: Course, width: Dp, fontSize: androidx.compose.ui.unit.TextUnit = 10.sp) {
+    Box(
+        modifier = GlanceModifier
+            .width(width)
+            .height(22.dp)
+            .background(GlanceTheme.colors.secondaryContainer)
+            .cornerRadius(9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "${course.startPeriod}–${course.endPeriod}节",
+            style = TextStyle(
+                color = GlanceTheme.colors.onSecondaryContainer,
+                fontSize = fontSize,
+                fontWeight = FontWeight.Medium,
+            ),
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 桌面侧的今日课程行。
+ *
+ * 中/大号三列：节次 | 课程名（weight）| 时间（右对齐）。小号（2x2）放不下三列，
+ * 改成两行：课名占满第一行，第二行「节次 | 开始时间」，列宽见 `Today*WidthSmall`。
+ */
+@Composable
+private fun TodayCourseGlanceRow(course: Course, timeLabel: String, compact: Boolean = false) {
+    if (compact) {
+        Column(modifier = GlanceModifier.fillMaxWidth()) {
+            Text(
+                text = course.name,
+                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                maxLines = 1,
+            )
+            Spacer(GlanceModifier.height(2.dp))
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PeriodGlanceChip(course, TodayPeriodWidthSmall, 9.sp)
+                Spacer(GlanceModifier.defaultWeight())
+                Box(
+                    modifier = GlanceModifier.width(TodayTimeWidthSmall),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Text(
+                        text = timeLabel.substringBefore("–"),
+                        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 9.sp),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        return
+    }
+    Row(
+        modifier = GlanceModifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PeriodGlanceChip(course, TodayPeriodWidth)
+        Spacer(GlanceModifier.width(8.dp))
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(
+                text = course.name,
+                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                maxLines = 1,
+            )
+            if (course.room.isNotBlank()) {
+                Text(
+                    text = "@${course.room}",
+                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp),
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(GlanceModifier.width(8.dp))
+        Box(
+            modifier = GlanceModifier.width(TodayTimeWidth),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Text(
+                text = timeLabel,
+                style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
 @Composable
 private fun GenericDesktop(state: DesktopState) {
     when (state.type) {
@@ -230,26 +361,13 @@ private fun GenericDesktop(state: DesktopState) {
                 DesktopMessage("今天没有课")
             } else {
                 if (state.size != DesktopSize.Small) TodayDayTape(state)
-                state.todayCourses.take(if (state.size == DesktopSize.Medium) 2 else 4).forEach {
-                    Column(
-                        modifier = GlanceModifier.fillMaxWidth()
-                            .background(GlanceTheme.colors.secondaryContainer)
-                            .cornerRadius(14.dp)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = "${it.startPeriod}–${it.endPeriod}节 · ${it.name}",
-                            style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = listOf(it.room.takeIf { room -> room.isNotBlank() }?.let { room -> "@$room" }, it.teacher.orEmpty())
-                                .filterNotNull().filter { text -> text.isNotBlank() }.joinToString(" · "),
-                            style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 10.sp), maxLines = 1,
-                        )
-                    }
-                    Spacer(GlanceModifier.height(6.dp))
+                state.todayCourses.take(if (state.size == DesktopSize.Medium) 2 else 4).forEachIndexed { index, course ->
+                    if (index > 0) Spacer(GlanceModifier.height(6.dp))
+                    TodayCourseGlanceRow(
+                        course = course,
+                        timeLabel = courseClockLabel(state.cached.timetable, course),
+                        compact = state.size == DesktopSize.Small,
+                    )
                 }
             }
             LastUpdatedLine(state)
@@ -316,6 +434,7 @@ private fun GenericDesktop(state: DesktopState) {
         WidgetType.Pu -> PuDesktop(state)
         WidgetType.CxStudy -> CxStudyDesktop(state)
 
+        WidgetType.SmartNow -> Unit // 概览专属情境卡，桌面不提供
         WidgetType.NextClass -> Unit
     }
     Spacer(GlanceModifier.fillMaxWidth())
@@ -364,8 +483,9 @@ private fun LastUpdatedLine(state: DesktopState) {
 
 @Composable
 private fun DesktopMessage(text: String) {
-    Column(modifier = GlanceModifier.height(80.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalAlignment = Alignment.CenterHorizontally) {
+    // 空态/错误态与正文同一个起始 x，不做居中提示。
+    Column(modifier = GlanceModifier.fillMaxWidth().height(80.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.Start) {
         Text(text, style = bodyStyle())
     }
 }

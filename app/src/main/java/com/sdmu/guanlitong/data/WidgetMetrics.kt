@@ -1,5 +1,7 @@
 package com.sdmu.guanlitong.data
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -61,3 +63,14 @@ fun staleUpdateLabel(
     if (nowMs - savedAtMs < ttlMs) return null
     return freshnessLabel(savedAtMs, nowMs, zone)?.let { "$it 更新" }
 }
+
+/**
+ * 卡片排版共用尺寸：概览（Compose）、桌面（Glance）与编辑页预览都引用同一套，
+ * 避免同一种卡片在不同入口内边距、标题间距对不上。
+ */
+val WidgetCardPadding: Dp = 18.dp
+val WidgetCardPaddingSmall: Dp = 14.dp
+val WidgetTitleGap: Dp = 8.dp
+val WidgetTitleGapCompact: Dp = 4.dp
+val WidgetRowGap: Dp = 8.dp
+val WidgetRowGapTight: Dp = 6.dp
