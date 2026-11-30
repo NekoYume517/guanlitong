@@ -112,7 +112,7 @@ fun upcomingClasses(
                 start = start,
                 end = end,
                 isOngoing = ongoing,
-                minutesUntil = startsAt?.let { Duration.between(now, it).toMinutes().coerceAtLeast(0) },
+                minutesUntil = startsAt?.let { minutesUntil(it, now) },
             )
             if (result.size >= limit) return result
         }
@@ -176,6 +176,10 @@ fun startLabel(item: UpcomingClass, today: LocalDate): String {
     val clock = item.start?.let(::formatClock) ?: "${item.course.startPeriod}–${item.course.endPeriod}节"
     return listOf(prefix, clock).filter { it.isNotBlank() }.joinToString(" ")
 }
+
+/** 每次本地重绘都用当前时刻重算；不创建周期任务，也不触发数据拉取。 */
+fun minutesUntil(start: LocalDateTime, now: LocalDateTime): Long =
+    Duration.between(now, start).toMinutes().coerceAtLeast(0)
 
 fun countdownLabel(item: UpcomingClass): String = when {
     item.isOngoing -> "正在上课"

@@ -90,6 +90,7 @@ class SmartNowEngineTest {
         study: SmartNowStudy? = null,
         unread: SmartNowUnread? = null,
         activities: List<SmartNowActivity> = emptyList(),
+        activitiesFresh: Boolean = false,
         network: SmartNowNetwork? = null,
     ) = SmartNowInput(
         now = at,
@@ -99,6 +100,7 @@ class SmartNowEngineTest {
         study = study,
         unread = unread,
         activities = activities,
+        activitiesFresh = activitiesFresh,
         network = network,
     )
 
@@ -461,6 +463,19 @@ class SmartNowEngineTest {
     }
 
     @Test
+    fun `二课活动缓存只在协调器TTL内有效`() {
+        val nowMs = ms(at(10, 0))
+        val ttl = com.sdmu.guanlitong.data.refresh.RefreshGatePolicy.DEFAULT_TTL_MS
+
+        assertTrue(SmartNowEngine.isActivityCacheFresh(nowMs, nowMs))
+        assertTrue(SmartNowEngine.isActivityCacheFresh(nowMs - ttl + 1, nowMs))
+        assertTrue(!SmartNowEngine.isActivityCacheFresh(null, nowMs))
+        assertTrue(!SmartNowEngine.isActivityCacheFresh(0L, nowMs))
+        assertTrue(!SmartNowEngine.isActivityCacheFresh(nowMs - ttl, nowMs))
+        assertTrue(!SmartNowEngine.isActivityCacheFresh(nowMs + 1, nowMs))
+    }
+
+    @Test
     fun `第二课堂只给24小时内的活动名和地点`() {
         val now = at(10, 0)
         val activities = listOf(
@@ -478,13 +493,71 @@ class SmartNowEngineTest {
             ),
         )
 
-        val result = SmartNowEngine.suggest(input(now, activities = activities), catalog)
+        val result = SmartNowEngine.suggest(
+            input(now, activities = activities, activitiesFresh = true),
+            catalog,
+        )
 
         val activity = result.single { it.featureId == "pu.activities" }
         assertEquals("第二课堂 · 近期活动", activity.title)
         assertEquals("志愿服务 · @图书馆", activity.reason)
         assertTrue(!activity.reason.contains("报名") && !activity.reason.contains("参加"))
         assertTrue(result.none { it.reason.contains("校园马拉松") })
+    }
+
+    @Test
+    fun `第二课堂缓存未知或超过30分钟时不推荐活动`() {
+        val now = at(10, 0)
+        val activity = SmartNowActivity(
+            name = "志愿服务",
+            startMs = ms(now) + 2 * 60 * 60_000L,
+            endMs = ms(now) + 4 * 60 * 60_000L,
+            place = "图书馆",
+        )
+
+        val unknown = SmartNowEngine.suggest(input(now, activities = listOf(activity)), catalog)
+        val stale = SmartNowEngine.suggest(
+            input(now, activities = listOf(activity), activitiesFresh = false),
+            catalog,
+        )
+
+        assertTrue(unknown.none { it.featureId == "pu.activities" })
+        assertTrue(stale.none { it.featureId == "pu.activities" })
+    }
+
+    @Test
+    fun `普通活动低于更重要的事项且不改变重要事项顺序`() {
+        val now = at(10, 0)
+        val activity = SmartNowActivity(
+            name = "志愿服务",
+            startMs = ms(now) + 2 * 60 * 60_000L,
+            endMs = ms(now) + 4 * 60 * 60_000L,
+            place = "图书馆",
+        )
+        val important = SmartNowEngine.suggest(
+            input(
+                now,
+                exams = listOf(examAt()),
+                sign = signAt(now),
+                study = SmartNowStudy(ms(now), true, "线性代数", 42),
+                activities = listOf(activity),
+                activitiesFresh = true,
+            ),
+            catalog,
+        )
+
+        assertEquals(listOf("cx.sign", "jwxt.exams", "cx.courses"), important.map { it.featureId })
+        val lowerPriority = SmartNowEngine.suggest(
+            input(
+                now,
+                unread = SmartNowUnread(1, "作业提醒"),
+                activities = listOf(activity),
+                activitiesFresh = true,
+            ),
+            catalog,
+            limit = 2,
+        )
+        assertEquals(listOf("cx.notices", "pu.activities"), lowerPriority.map { it.featureId })
     }
 
     @Test

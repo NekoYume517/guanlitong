@@ -84,6 +84,8 @@ data class SmartNowInput(
     val study: SmartNowStudy? = null,
     val unread: SmartNowUnread? = null,
     val activities: List<SmartNowActivity> = emptyList(),
+    /** 第二课堂首页缓存是否仍处于协调器的默认有效期内；未知/过期时活动不参与推荐。 */
+    val activitiesFresh: Boolean = false,
     val network: SmartNowNetwork? = null,
 )
 
@@ -120,6 +122,17 @@ object SmartNowEngine {
     /** 校园网失败只提示半小时内最近一次，避免很久以前的结果一直挂着。 */
     private const val NETWORK_MAX_AGE_MS = 30L * 60 * 1000
 
+    /** 缓存有效期与统一刷新协调器一致；未知、未来时间戳或已过期都不可信。 */
+    fun isActivityCacheFresh(
+        savedAt: Long?,
+        nowMs: Long,
+        ttlMs: Long = com.sdmu.guanlitong.data.refresh.RefreshGatePolicy.DEFAULT_TTL_MS,
+    ): Boolean {
+        if (savedAt == null || savedAt <= 0L || ttlMs <= 0L) return false
+        val age = nowMs - savedAt
+        return age in 0 until ttlMs
+    }
+
     private const val SCORE_SIGN = 120
     private const val SCORE_EXAM_ONGOING = 116
     private const val SCORE_CLASS_ONGOING = 110
@@ -127,7 +140,8 @@ object SmartNowEngine {
     private const val SCORE_CLASS_SOON = 100
     private const val SCORE_STUDY = 85
     private const val SCORE_NETWORK = 80
-    private const val SCORE_ACTIVITY = 75
+    /** 普通活动仅作低优先级补充，不挤占签到、考试、课程等更重要事项。 */
+    private const val SCORE_ACTIVITY = 45
     private const val SCORE_UNREAD = 72
     private const val SCORE_CLASS_FIRST = 65
     private const val SCORE_FREE_ROOM = 55
@@ -150,7 +164,7 @@ object SmartNowEngine {
         classSummary(input, upcoming, catalog, candidates)
         studySummary(input.study, nowMs, catalog, candidates)
         networkSummary(input.network, nowMs, catalog, candidates)
-        activitySummary(input.activities, nowMs, catalog, candidates)
+        activitySummary(input.activities, input.activitiesFresh, nowMs, catalog, candidates)
         unreadSummary(input.unread, catalog, candidates)
         freeClassroomAction(upcoming, catalog, candidates)
 
@@ -420,11 +434,12 @@ object SmartNowEngine {
 
     private fun activitySummary(
         activities: List<SmartNowActivity>,
+        cacheFresh: Boolean,
         nowMs: Long,
         catalog: SmartNowCatalog,
         out: MutableList<SmartNowSuggestion>,
     ) {
-        if (PU_ACTIVITIES_ID !in catalog.titles) return
+        if (PU_ACTIVITIES_ID !in catalog.titles || !cacheFresh) return
         val named = activities.filter { it.name.isNotBlank() }
         val ongoing = named
             .filter { it.startMs in 1..nowMs && it.endMs > nowMs }

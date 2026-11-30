@@ -97,6 +97,12 @@ data class DesktopRefreshReport(
     val pu: PrewarmOutcome = PrewarmOutcome.Skipped,
 )
 
+/** Glance 必须覆盖本次实际更新的任一数据源；Fresh/Skipped 不代表缓存变化。 */
+internal fun DesktopRefreshReport.shouldRenderWidgets(): Boolean =
+    timetable is DesktopRefreshOutcome.Updated ||
+        grades is PrewarmOutcome.Updated ||
+        pu is PrewarmOutcome.Updated
+
 sealed interface PrewarmDecision {
     data object Fetch : PrewarmDecision
     data object Fresh : PrewarmDecision
@@ -237,9 +243,7 @@ object DesktopWidgetRefresher {
         }
         return scope.async {
             val report = runOnce(appContext, force)
-            if (report.timetable is DesktopRefreshOutcome.Updated ||
-                report.timetable is DesktopRefreshOutcome.Failed
-            ) {
+            if (report.shouldRenderWidgets()) {
                 renderDesktopWidgets(appContext)
             }
             report
@@ -279,7 +283,7 @@ object DesktopWidgetRefresher {
         val coordinator = com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
         fun timetableResult(result: com.sdmu.guanlitong.data.refresh.RefreshResult<com.sdmu.guanlitong.data.jwxt.Timetable>) = when (result) {
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> DesktopRefreshOutcome.Updated(result.cached.savedAt)
-            is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> DesktopRefreshOutcome.Updated(result.cached.savedAt)
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> DesktopRefreshOutcome.Skipped
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Failed -> DesktopRefreshOutcome.Failed("刷新失败")
             com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> DesktopRefreshOutcome.NotLoggedIn
         }

@@ -57,6 +57,20 @@ class NextTimelineTest {
     )
 
     @Test
+    fun `本地重绘时按新时刻重新计算分钟倒计时`() {
+        val start = today.atTime(8, 30)
+        assertEquals(30L, minutesUntil(start, today.atTime(8, 0)))
+        assertEquals(29L, minutesUntil(start, today.atTime(8, 1)))
+    }
+
+    @Test
+    fun `分钟倒计时跨午夜连续计算`() {
+        val start = today.plusDays(1).atTime(0, 5)
+        assertEquals(10L, minutesUntil(start, today.atTime(23, 55)))
+        assertEquals(9L, minutesUntil(start, today.atTime(23, 56)))
+    }
+
+    @Test
     fun `59 分钟显示为 X分钟后`() {
         assertEquals("59分钟后", countdownLabel(item(59)))
     }

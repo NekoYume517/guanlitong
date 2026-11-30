@@ -410,12 +410,6 @@ fun OverviewScreen(
                     }
                 }
 
-                TextButton(
-                    onClick = { galleryOpen = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("添加小组件")
-                }
             }
         }
 

@@ -10,6 +10,41 @@ class DesktopWidgetRefreshPolicyTest {
     private val ttl = DesktopWidgetRefreshPolicy.TIMETABLE_TTL_MS
 
     @Test
+    fun `课表 fresh 但成绩 updated 时必须重绘`() {
+        val report = DesktopRefreshReport(
+            timetable = DesktopRefreshOutcome.Skipped,
+            grades = PrewarmOutcome.Updated(2),
+        )
+        assertTrue(report.shouldRenderWidgets())
+    }
+
+    @Test
+    fun `仅第二课堂 updated 时必须重绘`() {
+        val report = DesktopRefreshReport(pu = PrewarmOutcome.Updated(2))
+        assertTrue(report.shouldRenderWidgets())
+    }
+
+    @Test
+    fun `全部 fresh 或跳过时不重绘`() {
+        val report = DesktopRefreshReport(
+            timetable = DesktopRefreshOutcome.Skipped,
+            grades = PrewarmOutcome.Skipped,
+            pu = PrewarmOutcome.Skipped,
+        )
+        assertFalse(report.shouldRenderWidgets())
+    }
+
+    @Test
+    fun `刷新失败但没有缓存更新时不重绘`() {
+        val report = DesktopRefreshReport(
+            timetable = DesktopRefreshOutcome.Failed("failed"),
+            grades = PrewarmOutcome.Failed("failed"),
+            pu = PrewarmOutcome.Failed("failed"),
+        )
+        assertFalse(report.shouldRenderWidgets())
+    }
+
+    @Test
     fun `缓存未过期时不刷新`() {
         assertFalse(DesktopWidgetRefreshPolicy.shouldRefresh(now - ttl / 2, 0, now))
     }

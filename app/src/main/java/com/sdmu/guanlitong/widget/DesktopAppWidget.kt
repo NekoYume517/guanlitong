@@ -59,10 +59,10 @@ abstract class DesktopWidgetReceiver : GlanceAppWidgetReceiver() {
         appWidgetManager: android.appwidget.AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        super.onUpdate(context, appWidgetManager, appWidgetIds)
-        // 系统添加 / 周期 onUpdate 都走这里：缓存过期才真的拉一次，冷却中直接跳过。
+        // Glance 依据本地缓存重绘；网络刷新由 WorkManager 兜底负责。
+        // 系统可能合并或延迟 updatePeriodMillis，仅作为机会性时间重绘。
         DesktopWidgetRefreshSchedule.ensurePeriodic(context)
-        refreshDesktopWidgets(context)
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {

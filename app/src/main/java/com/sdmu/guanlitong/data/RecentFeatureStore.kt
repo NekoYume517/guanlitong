@@ -27,8 +27,11 @@ class RecentFeatureStore private constructor(
     private val state = MutableStateFlow(
         RecentFeatureCompletions.top(events, completions, clock()),
     )
+    private val openEventsVersionState = MutableStateFlow(0)
 
     val counts: StateFlow<List<RecentFeatureCount>> = state.asStateFlow()
+    /** 任何打开历史变化都会递增，即使该功能不在 Top 8、counts 内容未变化。 */
+    val openEventsVersion: StateFlow<Int> = openEventsVersionState.asStateFlow()
 
     /**
      * 只读的原始打开事件快照（近 7 天，已按时间裁剪）。
@@ -48,6 +51,7 @@ class RecentFeatureStore private constructor(
             if (next == events) return
             events = next
             prefs.edit().putString(KEY_EVENTS, RecentFeatureCodec.encode(next)).apply()
+            openEventsVersionState.value += 1
             state.value = RecentFeatureCompletions.top(next, completions, now)
         }
     }
@@ -80,12 +84,14 @@ class RecentFeatureStore private constructor(
             val nextEvents = RecentFeatureHistory.remove(events, featureId)
             val nextCompletions = RecentFeatureCompletions.remove(completions, featureId)
             if (nextEvents == events && nextCompletions == completions) return
+            val openEventsChanged = nextEvents != events
             events = nextEvents
             completions = nextCompletions
             prefs.edit()
                 .putString(KEY_EVENTS, RecentFeatureCodec.encode(nextEvents))
                 .putString(KEY_COMPLETIONS, RecentCompletionCodec.encode(nextCompletions))
                 .apply()
+            if (openEventsChanged) openEventsVersionState.value += 1
             state.value = RecentFeatureCompletions.top(nextEvents, nextCompletions, clock())
         }
     }
@@ -96,6 +102,7 @@ class RecentFeatureStore private constructor(
             val now = clock()
             val nextEvents = RecentFeatureHistory.prune(events, now)
             val nextCompletions = RecentFeatureCompletions.prune(completions, now)
+            val openEventsChanged = nextEvents != events
             if (nextEvents != events || nextCompletions != completions) {
                 events = nextEvents
                 completions = nextCompletions
@@ -104,6 +111,7 @@ class RecentFeatureStore private constructor(
                     .putString(KEY_COMPLETIONS, RecentCompletionCodec.encode(nextCompletions))
                     .apply()
             }
+            if (openEventsChanged) openEventsVersionState.value += 1
             state.value = RecentFeatureCompletions.top(nextEvents, nextCompletions, now)
         }
     }

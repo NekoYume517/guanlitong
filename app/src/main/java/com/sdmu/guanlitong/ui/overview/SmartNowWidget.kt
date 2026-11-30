@@ -161,9 +161,16 @@ internal fun SmartNowWidget(
     }
 
     val catalog = remember { smartNowCatalog() }
-    val recentEvents = remember(recentFeatures) { recentFeatures?.eventsSnapshot().orEmpty() }
+    // counts 在每次打开历史变化时发射；用它让 eventsSnapshot 与建议同步更新。
+    val openEventsVersion by (recentFeatures?.openEventsVersion ?: remember {
+        kotlinx.coroutines.flow.MutableStateFlow(0)
+    }).collectAsState()
+    val recentEvents = remember(recentFeatures, openEventsVersion) {
+        recentFeatures?.eventsSnapshot().orEmpty()
+    }
+    val activityCacheSavedAt = puCache?.savedAt
 
-    val suggestions = remember(now, cached, exams, recentEvents, sign, study, unread, activities, network) {
+    val suggestions = remember(now, cached, exams, recentEvents, sign, study, unread, activities, activityCacheSavedAt, network) {
         SmartNowEngine.suggest(
             input = SmartNowInput(
                 now = now,
@@ -174,6 +181,10 @@ internal fun SmartNowWidget(
                 study = study,
                 unread = unread,
                 activities = activities,
+                activitiesFresh = SmartNowEngine.isActivityCacheFresh(
+                    savedAt = activityCacheSavedAt,
+                    nowMs = now.atZone(CampusZone).toInstant().toEpochMilli(),
+                ),
                 network = network,
             ),
             catalog = catalog,
