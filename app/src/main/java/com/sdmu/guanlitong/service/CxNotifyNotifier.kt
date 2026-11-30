@@ -60,7 +60,7 @@ object CxNotifyNotifier {
     private fun openInbox(context: Context): PendingIntent = PendingIntent.getActivity(
         context,
         SUMMARY_ID,
-        Intent(context, MainActivity::class.java).putExtra("cx_page", PAGE_INBOX),
+        MainActivity.deepLinkIntent(context).putExtra("cx_page", PAGE_INBOX),
         PENDING_FLAGS,
     )
 }

@@ -2,6 +2,10 @@ package com.sdmu.guanlitong.data.cx
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.sdmu.guanlitong.data.CompletionRules
+import com.sdmu.guanlitong.data.RecentCompletionSource
+import com.sdmu.guanlitong.data.RecentCompletionSummary
+import com.sdmu.guanlitong.data.RecentFeatureStore
 
 /**
  * 签到设置。
@@ -27,8 +31,10 @@ interface CxSignLedger {
     /**
      * 「最近记录」追加一条事件。与去重台账分开：台账只留最新状态，历史按时间追加。
      * 默认空实现，单测里的假台账不用管它。
+     *
+     * [auto] 表示这次签到由后台自动任务提交，只用于完成事件的来源标记。
      */
-    fun appendHistory(accountKey: String, entry: CxSignHistoryEntry) {}
+    fun appendHistory(accountKey: String, entry: CxSignHistoryEntry, auto: Boolean = false) {}
 
     /** 本账号当前是否处于「限制访问」退避期；过期返回 null。 */
     fun restriction(accountKey: String, nowMs: Long): CxSignRestriction? = null
@@ -64,7 +70,8 @@ fun signAccountKey(session: CxSession): String =
  */
 class CxSignStore(context: Context) : CxSignLedger {
 
-    private val prefs: SharedPreferences = context.applicationContext
+    private val appContext = context.applicationContext
+    private val prefs: SharedPreferences = appContext
         .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
     fun settings(): CxSignSettings = CxSignSettings(
@@ -136,11 +143,18 @@ class CxSignStore(context: Context) : CxSignLedger {
     fun history(accountKey: String): List<CxSignHistoryEntry> =
         decodeSignHistory(prefs.getString(historyKey(accountKey), null).orEmpty())
 
-    override fun appendHistory(accountKey: String, entry: CxSignHistoryEntry) {
+    override fun appendHistory(accountKey: String, entry: CxSignHistoryEntry, auto: Boolean) {
         val current = history(accountKey)
         val next = appendSignHistory(current, entry)
         if (next == current) return
         prefs.edit().putString(historyKey(accountKey), encodeSignHistory(next)).apply()
+        // 去重台账已经保证同一活动只成功一次；这里只在真正新增成功记录时记完成。
+        if (CompletionRules.cxSignSucceeded(entry.result, appended = true)) {
+            RecentFeatureStore.get(appContext).recordCompletion(
+                RecentCompletionSummary.CX_CHECKIN,
+                source = if (auto) RecentCompletionSource.AUTO else RecentCompletionSource.USER,
+            )
+        }
     }
 
     private fun historyKey(accountKey: String): String = "history:$accountKey"

@@ -355,7 +355,7 @@ class ZhsTaskService : Service() {
     private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
         this,
         2,
-        Intent(this, MainActivity::class.java).putExtra(ZhsDeepLink.EXTRA_PAGE, ZhsDeepLink.PAGE_STUDY),
+        MainActivity.deepLinkIntent(this).putExtra(ZhsDeepLink.EXTRA_PAGE, ZhsDeepLink.PAGE_STUDY),
         PENDING_FLAGS,
     )
 

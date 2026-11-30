@@ -365,17 +365,28 @@ private fun PowerForecastCard(usage: SdgyPowerApi.Usage, daily: List<SdgyPowerAp
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val moneyBasis = forecast.basis.contains("费用")
                     SdgyKeyValueRow(
-                        "近 7 个样本（不含今日）",
+                        if (moneyBasis) "近 7 个费用样本（不含今日）" else "近 7 个有效用量样本（不含今日）",
                         forecast.recent?.let { "预计 ${it.toInt()} 天" } ?: "暂不估算",
                     )
                     SdgyKeyValueRow(
-                        "全部 ${forecast.overallSamples} 个有效样本",
+                        if (moneyBasis) {
+                            "全部 ${forecast.overallSamples} 个有效费用样本"
+                        } else {
+                            "全部 ${forecast.overallSamples} 个有效用量样本"
+                        },
                         "预计 ${forecast.overall.toInt()} 天",
                     )
                 }
                 else -> Text(
-                    "暂无可估算的数据",
+                    if (forecast.basis.isNotBlank() &&
+                        forecast.recentSamples < SdgyPowerInsights.RECENT_SAMPLE_DAYS
+                    ) {
+                        "暂无可靠预测"
+                    } else {
+                        "暂无可估算的数据"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -384,7 +395,11 @@ private fun PowerForecastCard(usage: SdgyPowerApi.Usage, daily: List<SdgyPowerAp
                 when {
                     forecast.basis.isBlank() -> "余额单位无法与日用量或费用对应，不估算可用天数。"
                     forecast.recentSamples < SdgyPowerInsights.RECENT_SAMPLE_DAYS ->
-                        "至少需要 7 个完整的有效日样本，当前仅 ${forecast.recentSamples} 个，不补造历史。"
+                        if (forecast.basis.contains("费用")) {
+                            "至少需要 7 个有费用的有效日样本，当前仅 ${forecast.recentSamples} 个，不补造历史。"
+                        } else {
+                            "至少需要 7 个完整有效用量日样本，当前仅 ${forecast.recentSamples} 个，不补造历史。"
+                        }
                     forecast.overall == null -> "有效样本的${forecast.basis}为零，暂不估算。"
                     else -> "按${forecast.basis}平均估算，仅供参考；充值、用电变化和接口缺报都会影响结果。"
                 },

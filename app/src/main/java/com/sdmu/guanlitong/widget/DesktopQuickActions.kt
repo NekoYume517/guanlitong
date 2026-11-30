@@ -7,6 +7,7 @@ import com.sdmu.guanlitong.data.CxPage
 import com.sdmu.guanlitong.data.FeatureAction
 import com.sdmu.guanlitong.data.FeatureCatalog
 import com.sdmu.guanlitong.service.CxSignManualNotify
+import com.sdmu.guanlitong.ui.FeatureDeepLink
 
 /**
  * 桌面「快捷功能」里的一个入口。
@@ -70,7 +71,8 @@ object DesktopQuickActions {
 
 /** 桌面卡片点击后的启动 Intent；有深链参数时交给 MainActivity 现有的解析入口。 */
 fun quickActionIntent(context: Context, action: DesktopQuickAction): Intent =
-    Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    MainActivity.deepLinkIntent(context).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        putExtra(FeatureDeepLink.EXTRA_FEATURE_ID, action.featureId)
         action.cxPage?.let { putExtra(CxSignManualNotify.EXTRA_PAGE, it) }
     }

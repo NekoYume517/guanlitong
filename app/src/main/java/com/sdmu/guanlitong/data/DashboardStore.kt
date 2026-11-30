@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TipsAndUpdates
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,6 +43,8 @@ enum class WidgetType(
     val subtitle: String,
     val icon: ImageVector,
     val sizes: Set<WidgetSize> = WidgetSize.entries.toSet(),
+    /** 只给概览用的情境卡片不上桌面，不进入桌面小组件的类型列表。 */
+    val desktopEnabled: Boolean = true,
 ) {
     TodayCourses("today_courses", "今日课程", "今天要上的课与时间", Icons.Outlined.CalendarMonth),
     NextClass(
@@ -69,6 +72,16 @@ enum class WidgetType(
 
     /** 刷课进度：概览读进程内状态，桌面读刷课快照。 */
     CxStudy("cx_study", "刷课进度", "任务点完成情况与最近结果", Icons.Outlined.Bolt),
+
+    /** 情境推荐：纯本地规则，只读课表、考试、签到、刷课、未读与第二课堂缓存。 */
+    SmartNow(
+        key = "smart_now",
+        title = "现在可以做",
+        subtitle = "按签到、课表、考试和本地缓存给的即时建议",
+        icon = Icons.Outlined.TipsAndUpdates,
+        sizes = setOf(WidgetSize.Medium),
+        desktopEnabled = false,
+    ),
 }
 
 /** 概览页上的一块小组件。同一个功能可以用不同尺寸出现多次，所以用 id 区分。 */
@@ -195,6 +208,7 @@ class DashboardStore private constructor(context: Context) {
 
     private fun defaultItems(): List<DashboardItem> = listOf(
         DashboardItem("today_courses", WidgetType.TodayCourses, WidgetSize.Large),
+        DashboardItem("smart_now", WidgetType.SmartNow, WidgetSize.Medium),
         DashboardItem("quick_actions", WidgetType.QuickActions, WidgetSize.Medium),
         DashboardItem("semester", WidgetType.Semester, WidgetSize.Small),
         DashboardItem("accounts", WidgetType.Accounts, WidgetSize.Small),

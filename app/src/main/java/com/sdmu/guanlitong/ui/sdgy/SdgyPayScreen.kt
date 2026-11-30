@@ -53,6 +53,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.data.CompletionRules
+import com.sdmu.guanlitong.data.RecentCompletionSummary
+import com.sdmu.guanlitong.data.RecentFeatureStore
 import com.sdmu.guanlitong.data.sdgy.SdgyPayApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -95,6 +98,8 @@ fun SdgyPayScreen(
     var balanceReload by remember { mutableIntStateOf(0) }
     var countdown by remember { mutableLongStateOf(60) }
     var showWallets by remember { mutableStateOf(false) }
+    // 每张付款码只记一次完成；换码（60 秒或重新进入）后是新的码，可再记。
+    val paidCodes = remember { mutableSetOf<String>() }
 
     suspend fun refreshCode() {
         if (studentId.isBlank()) {
@@ -177,6 +182,12 @@ fun SdgyPayScreen(
                     prefs.edit().putString("acc_name", state.accName).apply()
                 }
                 if (state.paid) {
+                    // 只记「已支付」这一事实；金额、商户、卡号、账户名等一律不落缓存。
+                    if (CompletionRules.payPaid(state.paid, ui.qr, paidCodes)) {
+                        paidCodes += ui.qr
+                        RecentFeatureStore.get(context)
+                            .recordCompletion(RecentCompletionSummary.PAY_PAID)
+                    }
                     val wallet = withContext(Dispatchers.IO) { SdgyPayApi.wallet(ui.cardNo) }
                     ui = ui.copy(
                         paid = state,

@@ -150,52 +150,42 @@ fun CxInboxScreen(
         }
     }
 
-    fun refresh() {
-        // 进入/下拉时签到扫描与通知刷新并行发起，签到不用等通知列表。
-        scanSigns()
+    fun refresh(force: Boolean = true, scan: Boolean = true) {
+        if (scan) scanSigns()
         if (refreshing) return
         scope.launch {
             refreshing = true
             error = null
-            try {
-                val key = repo.withSession { signAccountKey(it) }
-                accountKey = key
-                loggedIn = true
-                Log.i(TAG, "收件箱刷新：key=$key")
-                val added = CxNoticeRunner(CxRemoteNoticeGateway(repo), store, key).poll()
-                val cached = store.notices(key)
-                Log.i(TAG, "收件箱刷新完成：key=$key 新增 ${added.size} 条，本地 ${cached.size} 条")
-                notices = cached
-            } catch (e: Throwable) {
-                if (e is CancellationException) throw e
-                Log.e(TAG, "收件箱刷新失败 key=${accountKey.ifBlank { "未知" }}", e)
-                error = e.cxMessage()
-                // 失败不清缓存：先算出本账号的 key（会话取不到时退回已记下的），
-                // 本地有列表就继续展示并只留顶部小字提示；真的空才进中央失败态。
-                val key = accountKey.ifBlank {
-                    runCatching { repo.withSession { signAccountKey(it) } }.getOrNull().orEmpty()
+            val coordinator = com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
+            when (val result = coordinator.refresh<List<CxNoticeEntity>>(
+                com.sdmu.guanlitong.data.refresh.CacheRefreshService.CX_INBOX, force,
+            )) {
+                is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> {
+                    notices = result.cached.value
+                    loggedIn = true
                 }
-                if (key.isNotBlank()) accountKey = key
-                val cached = if (key.isNotBlank()) {
-                    runCatching { store.notices(key) }.getOrDefault(emptyList())
-                } else {
-                    emptyList()
+                is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> {
+                    notices = result.cached.value
+                    loggedIn = true
                 }
-                if (cached.isNotEmpty()) {
-                    notices = cached
-                } else if (notices.isNullOrEmpty()) {
-                    notices = emptyList()
+                is com.sdmu.guanlitong.data.refresh.RefreshResult.Failed -> {
+                    result.cached?.let { notices = it.value }
+                    error = result.error.cxMessage()
                 }
-            } finally {
-                refreshing = false
+                com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> {
+                    loggedIn = false
+                    error = "请先登录学习通"
+                }
             }
+            refreshing = false
         }
     }
 
     LaunchedEffect(Unit) {
         CxNotifySchedule.ensure(context)
         if (repo.loggedIn) {
-            refresh()
+            // 自动进入只刷新收件箱；签到扫描必须保留为用户显式动作。
+            refresh(force = false, scan = false)
         } else {
             notices = emptyList()
             openSigns = emptyList()

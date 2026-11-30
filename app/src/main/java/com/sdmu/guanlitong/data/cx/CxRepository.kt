@@ -138,10 +138,11 @@ class CxRepository internal constructor(
     /** 只清会话；账号页的登录状态与密码由 AccountStore 负责。 */
     fun clearSession() = cred.clear()
 
-    /** 用户主动退出：会话与本机密码一起清。 */
+    /** 用户主动退出：会话、本机密码、进程内课程名片一起清。 */
     fun signOut() {
         cred.clear()
         vault.clear()
+        CxCourseIndex.clear()
     }
 
     companion object {

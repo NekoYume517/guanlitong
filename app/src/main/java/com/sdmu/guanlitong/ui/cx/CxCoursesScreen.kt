@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.cx.CxCourse
+import com.sdmu.guanlitong.data.cx.CxCourseIndex
+import com.sdmu.guanlitong.data.cx.CxCredStore
 import com.sdmu.guanlitong.data.cx.CxRepository
 import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.service.CxNotifySchedule
@@ -86,19 +88,26 @@ fun CxCoursesScreen(
     // 收件箱/提醒的周期任务：开关开着就确保已入队（幂等），全关则取消。
     LaunchedEffect(Unit) { CxNotifySchedule.ensure(context) }
 
+    val coordinator = remember(context) { com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context) }
     LaunchedEffect(refreshKey, loggedIn) {
         if (!loggedIn) return@LaunchedEffect
-        loading = true
-        error = null
-        try {
-            courses = repo.courses()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            error = e.cxMessage()
-        } finally {
-            loading = false
+        if (refreshKey == 0) {
+            courses = coordinator.cached<List<CxCourse>>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.CX_COURSES)?.value
         }
+        loading = true
+        when (val result = coordinator.refresh<List<CxCourse>>(
+            com.sdmu.guanlitong.data.refresh.CacheRefreshService.CX_COURSES,
+            force = refreshKey > 0,
+        )) {
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> { courses = result.cached.value; error = null }
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> { courses = result.cached.value; error = null }
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Failed -> {
+                result.cached?.let { courses = it.value }
+                error = result.error.cxMessage()
+            }
+            com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> error = "请先登录学习通"
+        }
+        loading = false
     }
 
     Scaffold(

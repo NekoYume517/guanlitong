@@ -85,19 +85,38 @@ object SdgyPowerInsights {
         val recent = days.filterNot { day ->
             day.date.toLocalDate()?.let { !it.isBefore(today) } == true
         }.takeLast(RECENT_SAMPLE_DAYS)
-        val recentRate = dailyRate(recent, moneyBalance, powerBalance)
-        val overallRate = dailyRate(days, moneyBalance, powerBalance)
+        // 样本数按当前口径的字段计数：金额模式只算有费用的日，不能拿全部用量日充数。
+        val recentSamples = sampleCount(recent, moneyBalance, powerBalance)
+        val overallSamples = sampleCount(days, moneyBalance, powerBalance)
+        val enoughRecent = recentSamples >= RECENT_SAMPLE_DAYS
+        // 金额模式样本不足时近 7 日也不估算，避免用一两天的费用硬算剩余天数。
+        val recentRate = if (moneyBalance && !enoughRecent) {
+            null
+        } else {
+            dailyRate(recent, moneyBalance, powerBalance)
+        }
+        val overallRate = if (enoughRecent) dailyRate(days, moneyBalance, powerBalance) else null
         val recentDays = balance?.let { b -> recentRate?.let { b / it } }
-        val overallDays = if (recent.size < RECENT_SAMPLE_DAYS) null
-        else balance?.let { b -> overallRate?.let { b / it } }
+        val overallDays = balance?.let { b -> overallRate?.let { b / it } }
         return Forecast(
             recent = recentDays,
             overall = overallDays,
-            recentSamples = recent.size,
-            overallSamples = days.size,
+            recentSamples = recentSamples,
+            overallSamples = overallSamples,
             basis = basis,
             exhaustedDate = overallDays?.let { today.plusDays(ceil(it).toLong()) },
         )
+    }
+
+    /** 当前口径下真正可用于估算的样本数；未知单位不估算，样本记 0。 */
+    private fun sampleCount(
+        days: List<SdgyPowerApi.DayUsage>,
+        moneyBalance: Boolean,
+        powerBalance: Boolean,
+    ): Int = when {
+        moneyBalance -> days.count { it.money.toFiniteNonNegativeDouble() != null }
+        powerBalance -> days.count { it.value.toFiniteNonNegativeDouble() != null }
+        else -> 0
     }
 
     fun shortDate(value: String): String = value.toLocalDate()?.let {

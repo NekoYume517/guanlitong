@@ -56,8 +56,8 @@ import java.util.Locale
  */
 
 internal fun featureIntent(context: Context, featureId: String): Intent =
-    Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    MainActivity.deepLinkIntent(context).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         putExtra(FeatureDeepLink.EXTRA_FEATURE_ID, featureId)
     }
 
@@ -71,10 +71,10 @@ internal fun CxSignDesktop(state: DesktopState) {
     Column(
         modifier = GlanceModifier.fillMaxSize()
             .clickable(onClick = actionStartActivityIntent(featureIntent(context, "cx.sign"))),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
     ) {
         Spacer(GlanceModifier.defaultWeight())
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.Start) {
         when {
             restriction != null -> {
                 BigLine("受限中", GlanceTheme.colors.error)
@@ -130,7 +130,7 @@ internal fun CxSignDesktop(state: DesktopState) {
 
             snapshot?.lastResultLabel?.isNotBlank() == true -> {
                 val success = snapshot.lastResultLabel == "成功"
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(horizontalAlignment = Alignment.Start) {
                     Text(
                         snapshot.lastResultLabel,
                         style = TextStyle(
@@ -195,10 +195,10 @@ internal fun CxInboxDesktop(state: DesktopState) {
     Column(
         modifier = GlanceModifier.fillMaxSize()
             .clickable(onClick = actionStartActivityIntent(featureIntent(context, "cx.notices"))),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
     ) {
         Spacer(GlanceModifier.defaultWeight())
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.Start) {
         if (summary == null || !summary.hasData) {
             EmptyBlock("收件箱未同步", "打开收件箱同步后显示")
             return@Column
@@ -267,10 +267,10 @@ internal fun GradesDesktop(state: DesktopState) {
     Column(
         modifier = GlanceModifier.fillMaxSize()
             .clickable(onClick = actionStartActivityIntent(featureIntent(context, "jwxt.grades"))),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
     ) {
         Spacer(GlanceModifier.defaultWeight())
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.Start) {
         if (board == null || cached == null) {
             EmptyBlock("暂无成绩", "打开成绩页同步后显示")
             return@Column
@@ -354,10 +354,10 @@ internal fun PuDesktop(state: DesktopState) {
     Column(
         modifier = GlanceModifier.fillMaxSize()
             .clickable(onClick = actionStartActivityIntent(featureIntent(context, "pu.activities"))),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
     ) {
         Spacer(GlanceModifier.defaultWeight())
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.Start) {
         if (cached == null || summary == null) {
             EmptyBlock("暂无学时数据", "打开第二课堂后显示")
             return@Column
@@ -405,10 +405,10 @@ internal fun CxStudyDesktop(state: DesktopState) {
     Column(
         modifier = GlanceModifier.fillMaxSize()
             .clickable(onClick = actionStartActivityIntent(featureIntent(context, "cx.courses"))),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
     ) {
         Spacer(GlanceModifier.defaultWeight())
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.Start) {
         if (snapshot == null) {
             EmptyBlock("未在刷课", "打开课程页开始刷课")
             return@Column
@@ -487,7 +487,7 @@ private fun CaptionLine(text: String) {
 /** 空态：主指标占位 + 如实说明，不画装饰图形。 */
 @Composable
 private fun EmptyBlock(title: String, caption: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(horizontalAlignment = Alignment.Start) {
         Text(
             "—",
             style = TextStyle(color = GlanceTheme.colors.outline, fontSize = 24.sp, fontWeight = FontWeight.Bold),

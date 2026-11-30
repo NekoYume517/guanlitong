@@ -28,7 +28,7 @@ object SrunAutoNotifier {
         val intent = PendingIntent.getActivity(
             appContext,
             NOTIFICATION_ID,
-            Intent(appContext, MainActivity::class.java).putExtra("feature_id", "srun.login"),
+            MainActivity.deepLinkIntent(appContext).putExtra("feature_id", "srun.login"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)

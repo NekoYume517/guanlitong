@@ -1,6 +1,5 @@
 package com.sdmu.guanlitong.ui.onboarding
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -87,8 +86,18 @@ fun OnboardingScreen(
     /** 去登录再返回时，回到上次停留的那一页。 */
     initialPage: Int = 0,
     onPageChange: (Int) -> Unit = {},
+    /** 目的地真正销毁时才调用：预测返回手势取消不会误写「已看过引导」。 */
+    onExit: () -> Unit = {},
 ) {
-    BackHandler(onBack = onSkip)
+    // 返回键/手势统一交给导航栈；这里不拦截，避免预测返回被取消时仍触发 onSkip 写标记。
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_DESTROY) onExit()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     val pager = rememberPagerState(initialPage = initialPage, pageCount = { 3 })
     val scope = rememberCoroutineScope()

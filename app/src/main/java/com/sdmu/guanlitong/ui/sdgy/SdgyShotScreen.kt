@@ -16,7 +16,6 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,7 +43,7 @@ import java.io.FileOutputStream
 @Composable
 fun SdgyShotScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // 分包版本身就是整页 HTML（含微信栏 + 红色标题条），不再套原生 Scaffold 顶栏。
-    BackHandler(onBack = onBack)
+    // 不拦截返回：交给 NavHost 的预测返回，手势取消/提交都由系统决定。
     AndroidView(
         modifier = modifier
             .fillMaxSize()

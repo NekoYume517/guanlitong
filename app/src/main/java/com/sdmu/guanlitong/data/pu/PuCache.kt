@@ -38,13 +38,15 @@ object PuCache {
             ).also { store = it }
         }
 
-    fun peek(context: Context): CachedPu? = store(context).peek()
+    fun peek(context: Context, account: String = PuCredStore(context).account.orEmpty()): CachedPu? =
+        store(context).peek(account)
 
     fun save(
         context: Context,
         activities: List<PuActivity>,
         totalCredit: Double,
-    ): CachedPu = store(context).save(activities, totalCredit)
+        account: String = "",
+    ): CachedPu = store(context).save(activities, totalCredit, account)
 
     fun clear(context: Context) = store(context).clear()
 }
@@ -57,19 +59,22 @@ internal class PuCacheData(
 ) {
 
     private var memory: CachedPu? = null
+    private var memoryAccount: String? = null
 
-    fun peek(): CachedPu? {
+    fun peek(account: String = ""): CachedPu? {
         synchronized(this) {
-            memory?.let { return it }
+            if (memoryAccount == account) return memory
             val raw = shelf.get(KEY) ?: return null
             val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+            if (root.optString("account") != account) return null
             val decoded = runCatching { decode(root) }.getOrNull() ?: return null
             memory = decoded
+            memoryAccount = account
             return decoded
         }
     }
 
-    fun save(activities: List<PuActivity>, totalCredit: Double): CachedPu {
+    fun save(activities: List<PuActivity>, totalCredit: Double, account: String = ""): CachedPu {
         val cached = CachedPu(
             activities = activities,
             totalCredit = totalCredit,
@@ -77,7 +82,8 @@ internal class PuCacheData(
         )
         synchronized(this) {
             memory = cached
-            runCatching { shelf.put(KEY, encode(cached).toString()) }
+            memoryAccount = account
+            runCatching { shelf.put(KEY, encode(cached, account).toString()) }
             version.bump()
         }
         return cached
@@ -86,13 +92,15 @@ internal class PuCacheData(
     fun clear() {
         synchronized(this) {
             memory = null
+            memoryAccount = null
             shelf.clear()
             version.bump()
         }
     }
 
-    private fun encode(cached: CachedPu): JSONObject = JSONObject().apply {
+    private fun encode(cached: CachedPu, account: String): JSONObject = JSONObject().apply {
         put("savedAt", cached.savedAt)
+        put("account", account)
         put("totalCredit", cached.totalCredit)
         put("activities", JSONArray().apply {
             cached.activities.forEach { put(it.raw) }

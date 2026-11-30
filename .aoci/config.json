@@ -17,6 +17,7 @@
     "htmlcov"
   ],
   "exclude_root_dirs": [
+    ".tmp",
     "backup",
     "backups",
     "build",

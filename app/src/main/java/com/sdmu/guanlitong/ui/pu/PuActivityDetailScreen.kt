@@ -58,6 +58,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sdmu.guanlitong.data.RecentCompletionSummary
+import com.sdmu.guanlitong.data.RecentFeatureStore
 import com.sdmu.guanlitong.data.pu.PuActions
 import com.sdmu.guanlitong.data.pu.PuActivity
 import com.sdmu.guanlitong.data.pu.PuSignStatus
@@ -127,12 +129,13 @@ fun PuActivityDetailScreen(
             ?: "定位签到"
     }
 
-    fun runAction(successText: String, block: suspend () -> Unit) {
+    fun runAction(successText: String, onSuccess: () -> Unit = {}, block: suspend () -> Unit) {
         scope.launch {
             busy = true
             actionMessage = null
             when (val r = puCall(context) { block() }) {
                 is PuOutcome.Ok -> {
+                    onSuccess()
                     toast(context, successText)
                     refresh++
                 }
@@ -241,7 +244,16 @@ fun PuActivityDetailScreen(
                     item {
                         ActionSection(
                             busy = busy,
-                            onJoin = { runAction("报名成功") { PuActions.join(activityId) } },
+                            onJoin = {
+                                runAction(
+                                    "报名成功",
+                                    onSuccess = {
+                                        // 只有服务端明确返回成功才记一次报名完成。
+                                        RecentFeatureStore.get(context)
+                                            .recordCompletion(RecentCompletionSummary.PU_JOINED)
+                                    },
+                                ) { PuActions.join(activityId) }
+                            },
                             onCancel = { runAction("已取消报名") { PuActions.cancel(activityId) } },
                             onSignIn = {
                                 runAction("签到成功") { PuActions.signIn(activityId, signAddress()) }

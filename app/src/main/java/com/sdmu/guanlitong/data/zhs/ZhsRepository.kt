@@ -194,6 +194,8 @@ class ZhsRepository(
     fun logout(clearPassword: Boolean = true) {
         sessions.clear()
         accounts?.signOut(SERVICE_ID, clearPassword = clearPassword)
+        // 课程名片只活在当前账号的内存里，退出即失效。
+        ZhsCourseCache.clear()
     }
 
     fun forgetPassword() {

@@ -136,7 +136,7 @@ class DesktopWidgetConfigActivity : ComponentActivity() {
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            WidgetType.entries.forEach { type ->
+                            WidgetType.entries.filter { it.desktopEnabled }.forEach { type ->
                                 val selected = type == selectedType
                                 Column(
                                     modifier = Modifier
@@ -300,15 +300,9 @@ class DesktopWidgetConfigActivity : ComponentActivity() {
                                     scope.launch {
                                         refreshing = true
                                         refreshMessage = null
-                                        var report = DesktopWidgetRefresher.refreshNow(
+                                        val report = DesktopWidgetRefresher.refreshNow(
                                             this@DesktopWidgetConfigActivity, force = true,
                                         )
-                                        if (report.timetable is DesktopRefreshOutcome.Skipped) {
-                                            // 刚好撞上后台刷新时共享了它的结果；手动刷新再补一次强制拉取。
-                                            report = DesktopWidgetRefresher.refreshNow(
-                                                this@DesktopWidgetConfigActivity, force = true,
-                                            )
-                                        }
                                         lastSavedAt = DesktopWidgetRefresher
                                             .currentCachedTimetable(this@DesktopWidgetConfigActivity)?.savedAt
                                         val warmed = listOfNotNull(

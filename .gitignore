@@ -11,6 +11,7 @@ local.properties
 # 构建产物与临时截图
 *.apk
 /*.png
+.tmp/
 .tmp_shots/
 
 # 签名密钥与密码，绝不提交

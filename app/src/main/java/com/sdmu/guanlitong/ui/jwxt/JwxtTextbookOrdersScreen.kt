@@ -35,9 +35,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sdmu.guanlitong.data.CompletionRules
+import com.sdmu.guanlitong.data.RecentCompletionSummary
+import com.sdmu.guanlitong.data.RecentFeatureStore
 import com.sdmu.guanlitong.data.jwxt.JwxtAccess
 import com.sdmu.guanlitong.data.jwxt.JwxtException
 import com.sdmu.guanlitong.data.jwxt.JwxtSessionExpiredException
@@ -65,6 +69,7 @@ internal fun JwxtTextbookOrdersScreen(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val origin = remember(access) { access.origin }
     val usingGrab = access.source == JwxtSource.Grab
 
@@ -150,6 +155,11 @@ internal fun JwxtTextbookOrdersScreen(
                         .setTextbookOrdered(item.classId, ordered)
                 }
                 if (result.success) {
+                    // 只有「提交预订」成功才记完成；取消预订、超时和结果不确定都不记。
+                    if (CompletionRules.textbookOrdered(result.success, ordered)) {
+                        RecentFeatureStore.get(context)
+                            .recordCompletion(RecentCompletionSummary.JWXT_TEXTBOOK_ORDERED)
+                    }
                     notice = result.message
                     noticeError = false
                     // 先按住这一行，再以服务端为准重新取列表；刷新结束前不允许再次提交。

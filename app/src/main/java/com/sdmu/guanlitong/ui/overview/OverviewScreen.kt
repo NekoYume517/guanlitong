@@ -95,10 +95,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.Account
 import com.sdmu.guanlitong.data.DashboardItem
@@ -108,7 +111,11 @@ import com.sdmu.guanlitong.data.QuickActionStore
 import com.sdmu.guanlitong.data.SchoolService
 import com.sdmu.guanlitong.data.ServiceCatalog
 import com.sdmu.guanlitong.data.ServiceFeature
+import com.sdmu.guanlitong.data.WidgetCardPadding
+import com.sdmu.guanlitong.data.WidgetCardPaddingSmall
 import com.sdmu.guanlitong.data.WidgetSize
+import com.sdmu.guanlitong.data.WidgetTitleGap
+import com.sdmu.guanlitong.data.WidgetTitleGapCompact
 import com.sdmu.guanlitong.data.WidgetType
 import com.sdmu.guanlitong.data.targetServiceId
 import com.sdmu.guanlitong.data.jwxt.CachedTimetable
@@ -121,11 +128,18 @@ import com.sdmu.guanlitong.ui.components.StatusDot
 import com.sdmu.guanlitong.ui.format.formatMonthDayTime
 import com.sdmu.guanlitong.ui.format.semesterText
 import com.sdmu.guanlitong.ui.format.termText
+import com.sdmu.guanlitong.widget.NextLabelWidth
+import com.sdmu.guanlitong.widget.TodayPeriodWidth
+import com.sdmu.guanlitong.widget.TodayPeriodWidthSmall
+import com.sdmu.guanlitong.widget.TodayTimeWidth
+import com.sdmu.guanlitong.widget.TodayTimeWidthSmall
 import com.sdmu.guanlitong.widget.UpcomingClass
 import com.sdmu.guanlitong.widget.countdownLabel
+import com.sdmu.guanlitong.widget.courseClockLabel
 import com.sdmu.guanlitong.widget.dayPrefix
 import com.sdmu.guanlitong.widget.formatClock
 import com.sdmu.guanlitong.widget.nextClassSnapshot
+import com.sdmu.guanlitong.widget.startLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -155,6 +169,7 @@ fun OverviewScreen(
     accounts: Map<String, Account>,
     dashboard: DashboardStore,
     quickActions: com.sdmu.guanlitong.data.QuickActionStore,
+    recentFeatures: com.sdmu.guanlitong.data.RecentFeatureStore,
     jwxtBaseUrl: String,
     onOpenFeature: (ServiceFeature) -> Unit,
     onOpenTimetable: () -> Unit,
@@ -163,12 +178,15 @@ fun OverviewScreen(
     modifier: Modifier = Modifier,
     jwxtSource: JwxtSource = JwxtSource.Official,
     scrollState: ScrollState = rememberScrollState(),
+    bottomBarHeight: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val items by dashboard.items.collectAsState()
     val currentItems by rememberUpdatedState(items)
     val cached = remember(jwxtBaseUrl) {
-        if (jwxtBaseUrl.isBlank()) null else JwxtCache.load(context, jwxtBaseUrl)
+        com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
+            .cached<com.sdmu.guanlitong.data.jwxt.Timetable>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.TIMETABLE)
+            ?.let { com.sdmu.guanlitong.data.jwxt.CachedTimetable(it.value, it.savedAt) }
     }
     val today = remember { LocalDate.now(ZoneId.of("Asia/Shanghai")) }
     var galleryOpen by remember { mutableStateOf(false) }
@@ -366,6 +384,8 @@ fun OverviewScreen(
                                     accounts = accounts,
                                     jwxtSource = jwxtSource,
                                     quickActions = quickFeaturesFor(item.id),
+                                    jwxtBaseUrl = jwxtBaseUrl,
+                                    recentFeatures = recentFeatures,
                                     onQuickActionPress = quickPress::down,
                                     onOpenQuickActionMenu = { target, token ->
                                         quickPress.longPress(token)
@@ -411,6 +431,8 @@ fun OverviewScreen(
                 today = today,
                 accounts = accounts,
                 jwxtSource = jwxtSource,
+                jwxtBaseUrl = jwxtBaseUrl,
+                recentFeatures = recentFeatures,
                 quickFeatures = quickFeaturesFor(dragged.id),
                 onOpenFeature = onOpenFeature,
                 onOpenTimetable = onOpenTimetable,
@@ -433,7 +455,8 @@ fun OverviewScreen(
             exit = fadeOut() + scaleOut(targetScale = 0.6f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 24.dp, bottom = 28.dp),
+                // 删除区必须抬到根底栏上方，否则底栏先画、按钮会被遮住。
+                .padding(end = 24.dp, bottom = bottomBarHeight + 20.dp),
         ) {
             val hovered = drag.hoverDelete
             val fabScale by animateFloatAsState(
@@ -1056,6 +1079,8 @@ private fun DraggedCardOverlay(
     today: LocalDate,
     accounts: Map<String, Account>,
     jwxtSource: JwxtSource,
+    jwxtBaseUrl: String = "",
+    recentFeatures: com.sdmu.guanlitong.data.RecentFeatureStore? = null,
     quickFeatures: List<ServiceFeature> = FeatureCatalog.quickFeatures,
     onOpenFeature: (ServiceFeature) -> Unit,
     onOpenTimetable: () -> Unit,
@@ -1153,7 +1178,9 @@ private fun DraggedCardOverlay(
             today = today,
             accounts = accounts,
             jwxtSource = jwxtSource,
+            jwxtBaseUrl = jwxtBaseUrl,
             quickActions = quickFeatures,
+            recentFeatures = recentFeatures,
             onOpenFeature = onOpenFeature,
             onOpenTimetable = onOpenTimetable,
             onOpenAccount = onOpenAccount,
@@ -1218,7 +1245,11 @@ private fun WidgetContent(
     today: LocalDate,
     accounts: Map<String, Account>,
     jwxtSource: JwxtSource,
+    jwxtBaseUrl: String = "",
     quickActions: List<ServiceFeature>,
+    recentFeatures: com.sdmu.guanlitong.data.RecentFeatureStore? = null,
+    /** 添加面板/预览时允许 SmartNow 显示明确标注的示例。 */
+    smartNowPreview: Boolean = false,
     onOpenQuickActionMenu: (QuickActionTarget, Long) -> Unit = { _, _ -> },
     onQuickActionPress: (Offset) -> Long = { 0L },
     menuTargetIndex: Int? = null,
@@ -1243,6 +1274,17 @@ private fun WidgetContent(
             accounts = accounts,
             jwxtSource = jwxtSource,
             onOpenTimetable = onOpenTimetable,
+        )
+
+        WidgetType.SmartNow -> SmartNowWidget(
+            size = item.size,
+            cached = cached,
+            accounts = accounts,
+            jwxtSource = jwxtSource,
+            examOrigin = jwxtBaseUrl,
+            recentFeatures = recentFeatures,
+            preview = smartNowPreview,
+            onOpenFeature = onOpenFeature,
         )
 
         WidgetType.QuickActions -> QuickActionsContent(
@@ -1302,6 +1344,10 @@ internal fun WidgetCard(
     actionIcon: ImageVector? = null,
     actionContent: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    /** 只给个别卡片放大标题用；不传时保持原有 titleMedium/titleSmall。 */
+    titleStyle: TextStyle? = null,
+    headerTopPadding: Dp = WidgetTitleGap,
+    headerGap: Dp = WidgetTitleGap,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = MaterialTheme.shapes.large
@@ -1319,11 +1365,11 @@ internal fun WidgetCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
-                        start = 14.dp,
+                        start = WidgetCardPaddingSmall,
                         // 标题行右侧有 40dp 图标时，图标自带垂直留白，顶部内边距相应收紧。
-                        top = if (actionIcon != null) 0.dp else 14.dp,
-                        end = 14.dp,
-                        bottom = 14.dp,
+                        top = if (actionIcon != null) 0.dp else WidgetCardPaddingSmall,
+                        end = WidgetCardPaddingSmall,
+                        bottom = WidgetCardPaddingSmall,
                     ),
             ) {
                 WidgetTitle(
@@ -1334,7 +1380,7 @@ internal fun WidgetCard(
                     onAction = onAction,
                     actionIcon = actionIcon,
                 )
-                Spacer(Modifier.height(if (actionIcon != null) 0.dp else 4.dp))
+                Spacer(Modifier.height(if (actionIcon != null) 0.dp else WidgetTitleGapCompact))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1350,9 +1396,14 @@ internal fun WidgetCard(
         } else {
             Column(
                 modifier = if (compactHeader) {
-                    Modifier.padding(start = 18.dp, top = 8.dp, end = 18.dp, bottom = 14.dp)
+                    Modifier.padding(
+                        start = WidgetCardPadding,
+                        top = headerTopPadding,
+                        end = WidgetCardPadding,
+                        bottom = WidgetCardPaddingSmall,
+                    )
                 } else {
-                    Modifier.padding(18.dp)
+                    Modifier.padding(WidgetCardPadding)
                 },
             ) {
                 WidgetTitle(
@@ -1363,8 +1414,9 @@ internal fun WidgetCard(
                     onAction = onAction,
                     actionIcon = actionIcon,
                     actionContent = actionContent,
+                    titleStyle = titleStyle,
                 )
-                Spacer(Modifier.height(if (compactHeader) 4.dp else 8.dp))
+                Spacer(Modifier.height(if (compactHeader) headerGap else WidgetTitleGapCompact))
                 content()
             }
         }
@@ -1380,11 +1432,12 @@ private fun WidgetTitle(
     onAction: (() -> Unit)? = null,
     actionIcon: ImageVector? = null,
     actionContent: (@Composable () -> Unit)? = null,
+    titleStyle: TextStyle? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = title,
-            style = if (size == WidgetSize.Small) {
+            style = titleStyle ?: if (size == WidgetSize.Small) {
                 MaterialTheme.typography.titleSmall
             } else {
                 MaterialTheme.typography.titleMedium
@@ -1512,9 +1565,8 @@ private fun TodayCoursesWidget(
                     visible.forEach { course ->
                         TodayCourseRow(
                             course = course,
-                            timeLabel = timetable.jcTimes[course.startPeriod]?.let {
-                                "${it.start}–${it.end}"
-                            },
+                            timeLabel = courseClockLabel(timetable, course),
+                            compact = size == WidgetSize.Small,
                         )
                     }
                     val hidden = courses.size - visible.size
@@ -1532,22 +1584,42 @@ private fun TodayCoursesWidget(
 }
 
 @Composable
-private fun TodayCourseRow(course: Course, timeLabel: String?) {
+private fun TodayCourseRow(course: Course, timeLabel: String?, compact: Boolean = false) {
+    if (compact) {
+        // 半宽卡片放不下三列：第一行课名占满，第二行「节次 | 开始时间」，左右边缘对齐。
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = course.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PeriodChip(course, TodayPeriodWidthSmall, compact = true)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = timeLabel.orEmpty().substringBefore("–"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.width(TodayTimeWidthSmall),
+                )
+            }
+        }
+        return
+    }
+    // 三列固定：节次 | 课程名（weight）| 时间（右对齐）。长课程名只在中间省略，不挤右列。
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            shape = RoundedCornerShape(9.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer,
-        ) {
-            Text(
-                text = "${course.startPeriod}–${course.endPeriod}节",
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            )
-        }
-        Spacer(Modifier.width(10.dp))
+        PeriodChip(course, TodayPeriodWidth)
+        Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = course.name,
@@ -1566,11 +1638,43 @@ private fun TodayCourseRow(course: Course, timeLabel: String?) {
                 )
             }
         }
-        if (timeLabel != null) {
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = timeLabel.orEmpty(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.width(TodayTimeWidth),
+        )
+    }
+}
+
+/** 节次胶囊：固定宽度容器 + 居中文字，三种尺寸共用同一外观。 */
+@Composable
+private fun PeriodChip(course: Course, width: Dp, compact: Boolean = false) {
+    Box(
+        modifier = Modifier.width(width),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(9.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
             Text(
-                text = timeLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = "${course.startPeriod}–${course.endPeriod}节",
+                // 小号把字缩到 10sp、横向内边距收到 3dp，「10–12节」在 44dp 里放得下。
+                style = if (compact) {
+                    MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+                } else {
+                    MaterialTheme.typography.labelSmall
+                },
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.padding(
+                    horizontal = if (compact) 3.dp else 6.dp,
+                    vertical = 5.dp,
+                ),
             )
         }
     }
@@ -1659,6 +1763,7 @@ private fun NextClassWidget(
             }
 
             size == WidgetSize.Small -> {
+                // 半宽小卡片放不下两列，保持单列：大字号时间 + 课名 + 一行状态。
                 val next = upcoming.first()
                 Text(
                     text = if (next.isOngoing) "上课中" else next.start?.let { formatClock(it) } ?: "下一节",
@@ -1692,67 +1797,16 @@ private fun NextClassWidget(
             }
 
             else -> {
-                val first = upcoming.first()
-                val second = upcoming.getOrNull(1)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            shape = RoundedCornerShape(9.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Text(
-                                text = listOf(dayPrefix(first, today), first.timeLabel)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" "),
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = first.course.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = buildList {
-                                    first.course.room.takeIf { it.isNotBlank() }?.let { add("@$it") }
-                                    add(countdownLabel(first))
-                                }.joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                val visible = upcoming.take(if (size == WidgetSize.Medium) 2 else 3)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    visible.forEachIndexed { index, item ->
+                        NextTimelineRow(
+                            item = item,
+                            today = today,
+                            emphasis = index == 0,
+                        )
                     }
-                    if (second != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = buildList {
-                                    add(second.course.name)
-                                    second.course.room.takeIf { it.isNotBlank() }?.let { add("@$it") }
-                                }.joinToString(" · "),
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = buildList {
-                                    dayPrefix(second, today).takeIf { it.isNotBlank() }?.let(::add)
-                                    add(second.start?.let { formatClock(it) } ?: second.timeLabel)
-                                    add(countdownLabel(second))
-                                }.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
+                    if (visible.size < 2) {
                         Text(
                             text = "接下来没有别的课了",
                             style = MaterialTheme.typography.bodySmall,
@@ -1769,6 +1823,69 @@ private fun NextClassWidget(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 「下一节课」时间线的一行：左列固定宽度的倒计时胶囊，右列课程名 · 开始时间 + 地点。
+ *
+ * 第一行与后续行共用这个组件，只差字重；右列起点严格对齐。
+ */
+@Composable
+private fun NextTimelineRow(
+    item: UpcomingClass,
+    today: LocalDate,
+    emphasis: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.width(NextLabelWidth),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Text(
+                    text = countdownLabel(item),
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = "${item.course.name} · ${startLabel(item, today)}",
+                style = if (emphasis) {
+                    MaterialTheme.typography.titleMedium
+                } else {
+                    MaterialTheme.typography.titleSmall
+                },
+                fontWeight = if (emphasis) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.course.room.isNotBlank()) {
+                Text(
+                    text = "@${item.course.room}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -2268,6 +2385,7 @@ private fun WidgetPreview(
                 accounts = accounts,
                 jwxtSource = jwxtSource,
                 quickActions = FeatureCatalog.quickFeatures,
+                smartNowPreview = true,
                 onOpenFeature = {},
                 onOpenTimetable = {},
                 onOpenAccount = {},

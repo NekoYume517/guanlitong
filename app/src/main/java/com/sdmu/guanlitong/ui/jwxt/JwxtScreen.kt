@@ -140,8 +140,9 @@ fun JwxtScreen(
     val context = LocalContext.current
     val origin = remember(access) { access.origin }
     val usingGrab = access.source == JwxtSource.Grab
-    val cached = remember(origin) {
-        if (origin.isBlank()) null else JwxtCache.load(context, origin)
+    val coordinator = remember(context) { com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context) }
+    val cached = remember(origin, initialUsername) {
+        coordinator.cached<Timetable>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.TIMETABLE)
     }
     // 连教务数据都没有时，用山管课表撑起同一个页面；教务数据永远优先。
     val sdgyFallback = remember { SdgyTimetableSource.toJwxtTimetable(context) }
@@ -156,7 +157,7 @@ fun JwxtScreen(
         mutableStateOf<TimetableState>(
             cached?.let {
                 TimetableState.Ready(
-                    timetable = it.timetable,
+                    timetable = it.value,
                     updatedAt = it.savedAt,
                     fromCache = true,
                 )
@@ -189,11 +190,37 @@ fun JwxtScreen(
     LaunchedEffect(access, refreshToken, attempt, cookie, semester) {
         // 有缓存时保持课表可见，在后台刷新；没有缓存才显示整页加载
         val cachedState = state as? TimetableState.Ready
-        // 历史学期不用当前学期缓存兜底，避免把别的学期当成本学期显示。
         val useFallback = semester.isBlank()
         val (xnm, xqm) = JwxtSemesters.query(semester)
         if (cachedState == null) state = TimetableState.Loading
         refreshing = true
+        if (useFallback && origin.isNotBlank()) {
+            when (val result = coordinator.refresh<Timetable>(
+                com.sdmu.guanlitong.data.refresh.CacheRefreshService.TIMETABLE,
+                force = attempt > 0,
+            )) {
+                is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated,
+                is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> {
+                    val cached = if (result is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated) result.cached
+                    else (result as com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh).cached
+                    semesterOptions = JwxtSemesters.mergeOptions(semesterOptions, cached.value.semesterOptions)
+                    state = TimetableState.Ready(cached.value, cached.savedAt, result is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh)
+                    if (result is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated) refreshDesktopWidgets(context)
+                }
+                is com.sdmu.guanlitong.data.refresh.RefreshResult.Failed -> {
+                    val reason = jwxtFailureMessage(result.error)
+                    state = cachedState?.copy(notice = reason) ?: fallbackState("$reason，下面是山管 App 课表")
+                        ?: TimetableState.Failed(reason, false)
+                }
+                com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> {
+                    state = cachedState?.copy(needsLogin = true, notice = "还没登录教务系统，下面是上次加载的课表")
+                        ?: fallbackState("还没登录教务系统，下面是山管 App 课表", needsLogin = true)
+                        ?: TimetableState.Failed("还没登录教务系统，登录后就能看课表", true)
+                }
+            }
+            refreshing = false
+            return@LaunchedEffect
+        }
         try {
             when {
                 origin.isBlank() -> {
@@ -237,7 +264,7 @@ fun JwxtScreen(
                         )
                         // 只有当前学期才写缓存和小组件，历史学期不能覆盖。
                         val savedAt = if (useFallback) {
-                            JwxtCache.save(context, origin, timetable).savedAt.also {
+                            JwxtCache.save(context, origin, timetable, initialUsername).savedAt.also {
                                 refreshDesktopWidgets(context)
                             }
                         } else {

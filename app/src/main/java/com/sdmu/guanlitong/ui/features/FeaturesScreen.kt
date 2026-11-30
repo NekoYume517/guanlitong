@@ -320,10 +320,7 @@ fun FeaturesScreen(
                 feature.serviceId != "sdgy" &&
                     (grabSource || !feature.grabSourceOnly) &&
                     (
-                        feature.title.contains(keyword, ignoreCase = true) ||
-                            feature.subtitle.contains(keyword, ignoreCase = true) ||
-                            ServiceCatalog.byId(feature.serviceId)
-                                ?.name?.contains(keyword, ignoreCase = true) == true
+                        featureMatchesQuery(feature, ServiceCatalog.byId(feature.serviceId)?.name.orEmpty(), keyword)
                         )
             }
             featureMatches + sdgyMatches
@@ -439,13 +436,19 @@ fun FeaturesScreen(
 
             // 主布局切换与列表样式一致：淡入淡出加轻微缩放，滚动状态仍由外层 scrollStates 保存。
             AnimatedContent(
-                targetState = layoutMode,
+                targetState = if (searching) null else layoutMode,
                 transitionSpec = {
-                    ((fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.97f)) togetherWith
-                        (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.97f)))
-                        .using(SizeTransform(clip = false))
+                    // 搜索切换直接换内容，避免新旧两侧同时淡出时出现整页空白。
+                    if (targetState == null || initialState == null) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        ((fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.97f)) togetherWith
+                            (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.97f)))
+                            .using(SizeTransform(clip = false))
+                    }
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentKey = { layout -> if (searching) "search" else layout },
                 label = "mainLayout",
             ) { layout ->
             Box(Modifier.fillMaxSize()) {

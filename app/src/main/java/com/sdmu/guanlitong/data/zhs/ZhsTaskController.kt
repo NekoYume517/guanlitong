@@ -2,6 +2,10 @@ package com.sdmu.guanlitong.data.zhs
 
 import android.content.Context
 import android.util.Log
+import com.sdmu.guanlitong.data.CompletionRules
+import com.sdmu.guanlitong.data.RecentCompletionSource
+import com.sdmu.guanlitong.data.RecentCompletionSummary
+import com.sdmu.guanlitong.data.RecentFeatureStore
 import com.sdmu.guanlitong.service.BrushTaskRegistry
 import com.sdmu.guanlitong.service.BrushTaskRoutes
 import com.sdmu.guanlitong.service.BrushTaskSnapshot
@@ -138,7 +142,7 @@ object ZhsTaskController {
                 onLog = machine::onLog,
                 shouldStop = { stopRequested },
             )
-            machine.finish(outcome)
+            finishAndRecord(outcome, context)
         }
     }
 
@@ -159,7 +163,28 @@ object ZhsTaskController {
                 onProgress = machine::onProgress,
                 onLog = machine::onLog,
             )
-            machine.finish(outcome)
+            finishAndRecord(outcome, context)
+        }
+    }
+
+    /**
+     * 统一的终态出口：先写状态机，再按真实结果决定是否记一次完成。
+     * 滑块验证、用户停止、目标与新增都为 0 的「假完成」都不记；metric 只放新增秒数。
+     */
+    private fun finishAndRecord(outcome: ZhsStudyOutcome, context: Context) {
+        machine.finish(outcome)
+        if (CompletionRules.zhsStudyCompleted(
+                captcha = outcome.captcha,
+                cancelled = outcome.cancelled,
+                targetSec = outcome.targetSec,
+                addedSec = outcome.addedSec,
+            )
+        ) {
+            RecentFeatureStore.get(context).recordCompletion(
+                RecentCompletionSummary.ZHS_STUDY_DONE,
+                metric = outcome.addedSec,
+                source = RecentCompletionSource.AUTO,
+            )
         }
     }
 
@@ -232,7 +257,7 @@ object ZhsTaskController {
                     onLog = machine::onLog,
                     shouldStop = { stopRequested },
                 )
-                machine.finish(outcome)
+                finishAndRecord(outcome, appContext)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

@@ -47,8 +47,13 @@ class AccountStore(context: Context) {
         }
     }
 
-    private fun refresh() {
+    /** 其它 AccountStore 实例写入后，重新读取偏好，避免持有过期登录快照。 */
+    fun reload() {
         _accounts.value = loadAll()
+    }
+
+    private fun refresh() {
+        reload()
         refreshDesktopWidgets(appContext)
     }
 

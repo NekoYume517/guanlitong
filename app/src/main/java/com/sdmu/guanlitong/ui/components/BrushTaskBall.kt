@@ -43,6 +43,8 @@ fun BrushTaskBall(
     onOpenTask: (BrushTaskSnapshot) -> Unit,
     modifier: Modifier = Modifier,
     bottomAvoid: Dp = 0.dp,
+    /** 跨 Activity 复用的位置/收起状态；不传则只在本组合内 remember。 */
+    controller: StudyBallController? = null,
 ) {
     if (tasks.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
@@ -63,6 +65,7 @@ fun BrushTaskBall(
         modifier = modifier,
         bottomAvoid = bottomAvoid,
         badge = BrushTaskRegistry.badgeCount(tasks),
+        controller = controller,
     )
     if (expanded) {
         ModalBottomSheet(

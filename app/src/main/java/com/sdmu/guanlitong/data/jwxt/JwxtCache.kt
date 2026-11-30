@@ -31,36 +31,41 @@ object JwxtCache {
     @Volatile
     private var memoryBaseUrl: String? = null
 
-    fun load(context: Context, baseUrl: String): CachedTimetable? {
+    @Volatile
+    private var memoryAccount: String? = null
+
+    fun load(context: Context, baseUrl: String, account: String = ""): CachedTimetable? {
         if (baseUrl.isBlank()) return null
         synchronized(this) {
-            if (memoryBaseUrl == baseUrl) return memory
+            if (memoryBaseUrl == baseUrl && memoryAccount == account) return memory
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val key = keyFor(baseUrl)
             // 兼容按来源分 key 之前的单份缓存。
             val raw = prefs.getString(key, null) ?: prefs.getString("snapshot", null)
                 ?: return null
             val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
-            if (root.optString("baseUrl") != baseUrl) return null
+            if (root.optString("baseUrl") != baseUrl || root.optString("account") != account) return null
             val decoded = runCatching { decode(root) }.getOrNull() ?: return null
             if (prefs.getString(key, null) == null) {
                 prefs.edit().putString(key, raw).apply()
             }
             memory = decoded
             memoryBaseUrl = baseUrl
+            memoryAccount = account
             return decoded
         }
     }
 
-    fun save(context: Context, baseUrl: String, timetable: Timetable): CachedTimetable {
+    fun save(context: Context, baseUrl: String, timetable: Timetable, account: String = ""): CachedTimetable {
         val cached = CachedTimetable(timetable = timetable, savedAt = System.currentTimeMillis())
         synchronized(this) {
             memory = cached
             memoryBaseUrl = baseUrl
+            memoryAccount = account
             runCatching {
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
-                    .putString(keyFor(baseUrl), encode(baseUrl, cached).toString())
+                    .putString(keyFor(baseUrl), encode(baseUrl, cached, account).toString())
                     .apply()
             }
         }
@@ -71,6 +76,7 @@ object JwxtCache {
         synchronized(this) {
             memory = null
             memoryBaseUrl = null
+            memoryAccount = null
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
@@ -80,10 +86,11 @@ object JwxtCache {
 
     // ── 序列化 ────────────────────────────────────────────
 
-    private fun encode(baseUrl: String, cached: CachedTimetable): JSONObject {
+    private fun encode(baseUrl: String, cached: CachedTimetable, account: String): JSONObject {
         val timetable = cached.timetable
         return JSONObject().apply {
             put("baseUrl", baseUrl)
+            put("account", account)
             put("savedAt", cached.savedAt)
             put("xnm", timetable.xnm)
             put("xqm", timetable.xqm)

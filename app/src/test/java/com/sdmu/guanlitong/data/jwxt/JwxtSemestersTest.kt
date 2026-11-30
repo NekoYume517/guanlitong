@@ -120,6 +120,9 @@ class JwxtSemestersTest {
         assertEquals("2026-2027学年 第一学期", JwxtSemesters.format("2026|3"))
         assertEquals("2025-2026学年 第二学期", JwxtSemesters.format("2025|12"))
         assertEquals("2026-2027学年 第一学期", JwxtSemesters.format("2026|3", label = "2026 3"))
+        // 教学计划里的学期代码 1/2 与 3/12 同义。
+        assertEquals("2014-2015学年 第一学期", JwxtSemesters.format("2014|1"))
+        assertEquals("2014-2015学年 第二学期", JwxtSemesters.format("2014|2"))
     }
 
     @Test fun alreadyReadableLabelsAreNotDoubleFormatted() {

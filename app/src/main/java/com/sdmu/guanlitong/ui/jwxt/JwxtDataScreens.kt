@@ -65,6 +65,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -84,6 +85,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sdmu.guanlitong.data.AccountStore
+import com.sdmu.guanlitong.data.CompletionRules
+import com.sdmu.guanlitong.data.RecentCompletionSummary
+import com.sdmu.guanlitong.data.RecentFeatureStore
 import com.sdmu.guanlitong.data.jwxt.ChosenCourse
 import com.sdmu.guanlitong.data.jwxt.ExamItem
 import com.sdmu.guanlitong.data.jwxt.GrabLogInfo
@@ -91,6 +96,7 @@ import com.sdmu.guanlitong.data.jwxt.GrabTaskInfo
 import com.sdmu.guanlitong.data.jwxt.GradeItem
 import com.sdmu.guanlitong.data.jwxt.JwxtAccess
 import com.sdmu.guanlitong.data.jwxt.JwxtAccessResolver
+import com.sdmu.guanlitong.data.jwxt.JwxtExamCache
 import com.sdmu.guanlitong.data.jwxt.JwxtGradesCache
 import com.sdmu.guanlitong.data.jwxt.JwxtSemesters
 import com.sdmu.guanlitong.data.jwxt.JwxtDataSource
@@ -273,53 +279,47 @@ fun JwxtGradesScreen(
     var state by remember(origin) { mutableStateOf<DataState<List<GradeItem>>>(DataState.Loading) }
     var semester by rememberSaveable { mutableStateOf(JwxtSemesters.ALL) }
     val context = LocalContext.current
+    val coordinator = remember(context) { com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context) }
+    var data by remember(origin, initialUsername) {
+        mutableStateOf(coordinator.cached<List<GradeItem>>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.GRADES))
+    }
+    var failure by remember(origin, initialUsername) { mutableStateOf<String?>(null) }
+    var forceRefresh by remember { mutableStateOf(false) }
 
     val cookie = remember(access, refreshToken, attempt) { access.cookie() }
-    val client = remember(access, cookie) { access.client(cookie) }
     val openLogin = {
         if (usingGrab) onGrabLogin() else showLogin = true
     }
 
     LaunchedEffect(access, refreshToken, attempt, cookie) {
         if (origin.isBlank()) {
-            state = DataState.Failed("这个数据来源暂时用不了")
-            return@LaunchedEffect
-        }
-        if (cookie.isBlank()) {
-            state = DataState.Failed(
-                if (usingGrab) "还没登录抢课助手" else "还没登录教务系统",
-            )
+            failure = "这个数据来源暂时用不了"
             return@LaunchedEffect
         }
         refreshing = true
-        state = DataState.Loading
-        state = try {
-            val grades = client?.fetchGrades() ?: throw JwxtException("数据来源不可用")
-            // 成绩页拿到的就是最新数据，顺手写进小组件读的那份缓存；origin 与读取端同一解析。
-            withContext(Dispatchers.IO) {
-                JwxtGradesCache.save(
-                    context,
-                    JwxtAccessResolver.currentOrigin(context).ifBlank { origin },
-                    grades,
-                )
+        when (val result = coordinator.refresh<List<GradeItem>>(
+            com.sdmu.guanlitong.data.refresh.CacheRefreshService.GRADES,
+            force = forceRefresh,
+        )) {
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> { data = result.cached; failure = null }
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> { data = result.cached; failure = null }
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Failed -> {
+                data = result.cached ?: data
+                failure = result.error.message?.takeIf { it.isNotBlank() } ?: "成绩没加载出来"
             }
-            DataState.Ready(grades)
-        } catch (e: JwxtSessionExpiredException) {
-            DataState.Failed("登录已过期")
-        } catch (e: JwxtException) {
-            DataState.Failed(jwxtDataMessage(e, "成绩没加载出来"))
-        } catch (e: Exception) {
-            DataState.Failed(jwxtDataMessage(e, "成绩没加载出来"))
-        } finally {
-            refreshing = false
+            com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> {
+                failure = if (usingGrab) "还没登录抢课助手" else "还没登录教务系统"
+            }
         }
+        forceRefresh = false
+        refreshing = false
     }
 
     JwxtPageScaffold(
         args = args,
         title = "成绩查询",
         refreshing = refreshing,
-        onRefresh = { attempt++ },
+        onRefresh = { forceRefresh = true; attempt++ },
         snackbar = snackbar,
     ) { padding ->
         Box(
@@ -327,17 +327,13 @@ fun JwxtGradesScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            when (val current = state) {
-                DataState.Loading -> LoadingBox()
-                is DataState.Failed -> if (current.message.contains("登录")) {
-                    LoginRequired(args, current.message, onLogin = openLogin)
-                } else {
-                    ErrorBox(current.message, onRetry = { attempt++ })
-                }
-
-                is DataState.Ready -> {
-                    val grades = current.data
-                    val semesterOptions = remember(grades) {
+            if (failure?.contains("登录") == true && data == null) {
+                LoginRequired(args, failure.orEmpty(), onLogin = openLogin)
+            } else if (data == null) {
+                if (refreshing) LoadingBox() else ErrorBox(failure ?: "成绩没加载出来", onRetry = { forceRefresh = true; attempt++ })
+            } else {
+                val grades = data!!.value
+                val semesterOptions = remember(grades) {
                         JwxtSemesters.optionsFrom(grades.map { it.semester })
                     }
                     // 刷新后选中的学期即使暂时没有数据也保留，不让选择凭空消失。
@@ -370,7 +366,6 @@ fun JwxtGradesScreen(
                             GradeCard(filtered[index])
                         }
                     }
-                }
             }
         }
     }
@@ -509,6 +504,14 @@ fun JwxtExamsScreen(
     modifier: Modifier = Modifier,
 ) {
     val origin = remember(access) { access.origin }
+    val context = LocalContext.current
+    val accountStore = remember(context) { AccountStore(context) }
+    val accounts by accountStore.accounts.collectAsState()
+    // 与请求来源对应的当前活动账号：抢课助手用 grab 账号，官方用教务账号；退出登录后为空。
+    val examAccount = (if (access.source == JwxtSource.Grab) accounts["grab"] else accounts["jwxt"])
+        ?.takeIf { it.loggedIn }
+        ?.username
+        .orEmpty()
     val usingGrab = access.source == JwxtSource.Grab
     val args = JwxtPageArgs(
         refreshToken, initialUsername, initialPassword, rememberInitial,
@@ -518,13 +521,17 @@ fun JwxtExamsScreen(
     var attempt by remember { mutableIntStateOf(0) }
     var showLogin by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
-    var state by remember(origin) { mutableStateOf<DataState<List<ExamItem>>>(DataState.Loading) }
+    val coordinator = remember(context) { com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context) }
+    var state by remember(origin, examAccount) { mutableStateOf<DataState<List<ExamItem>>>(
+        coordinator.cached<List<ExamItem>>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.EXAMS)
+            ?.let { DataState.Ready(it.value) } ?: DataState.Loading,
+    ) }
+    var forceRefresh by remember { mutableStateOf(false) }
     // 刷新只换数据，不动这里，选中的学期不会因为刷新而丢失。
     var semester by rememberSaveable { mutableStateOf(JwxtSemesters.ALL) }
     val listState = rememberLazyListState()
 
     val cookie = remember(access, refreshToken, attempt) { access.cookie() }
-    val client = remember(access, cookie) { access.client(cookie) }
     val openLogin = {
         if (usingGrab) onGrabLogin() else showLogin = true
     }
@@ -534,32 +541,29 @@ fun JwxtExamsScreen(
             state = DataState.Failed("这个数据来源暂时用不了")
             return@LaunchedEffect
         }
-        if (cookie.isBlank()) {
-            state = DataState.Failed(
+        refreshing = true
+        state = when (val result = coordinator.refresh<List<ExamItem>>(
+            com.sdmu.guanlitong.data.refresh.CacheRefreshService.EXAMS, forceRefresh,
+        )) {
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> DataState.Ready(result.cached.value)
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> DataState.Ready(result.cached.value)
+            is com.sdmu.guanlitong.data.refresh.RefreshResult.Failed -> {
+                result.cached?.let { DataState.Ready(it.value) }
+                    ?: DataState.Failed(jwxtDataMessage(result.error, "考试安排没加载出来"))
+            }
+            com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> DataState.Failed(
                 if (usingGrab) "还没登录抢课助手" else "还没登录教务系统",
             )
-            return@LaunchedEffect
         }
-        refreshing = true
-        state = DataState.Loading
-        state = try {
-            DataState.Ready(client?.fetchExams() ?: throw JwxtException("数据来源不可用"))
-        } catch (e: JwxtSessionExpiredException) {
-            DataState.Failed("登录已过期")
-        } catch (e: JwxtException) {
-            DataState.Failed(jwxtDataMessage(e, "考试安排没加载出来"))
-        } catch (e: Exception) {
-            DataState.Failed(jwxtDataMessage(e, "考试安排没加载出来"))
-        } finally {
-            refreshing = false
-        }
+        forceRefresh = false
+        refreshing = false
     }
 
     JwxtPageScaffold(
         args = args,
         title = "考试安排",
         refreshing = refreshing,
-        onRefresh = { attempt++ },
+        onRefresh = { forceRefresh = true; attempt++ },
         snackbar = snackbar,
     ) { padding ->
         Box(
@@ -751,6 +755,7 @@ fun JwxtSelectionScreen(
     )
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var attempt by remember { mutableIntStateOf(0) }
     var showLogin by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(0) } // 0 可选 / 1 已选
@@ -912,7 +917,10 @@ fun JwxtSelectionScreen(
                         scope.launch {
                             val result = c.choose(course.kchId, klass.doJxbId.ifBlank { klass.jxbId }, course.name)
                             snackbar.showSnackbar(result.message)
-                            if (result.success) {
+                            if (CompletionRules.actionSucceeded(result.success)) {
+                                // 服务端明确返回成功才记完成；超时/异常走不到这里。
+                                RecentFeatureStore.get(context)
+                                    .recordCompletion(RecentCompletionSummary.JWXT_COURSE_CHOSEN)
                                 classesByCourse.remove(course.kchId)
                                 expanded = null
                                 reloadChosen()
@@ -975,7 +983,11 @@ fun JwxtSelectionScreen(
                                 result = c.drop(course.kchId, course.jxbId)
                             }
                             snackbar.showSnackbar(result.message)
-                            if (result.success) reloadChosen()
+                            if (CompletionRules.actionSucceeded(result.success)) {
+                                RecentFeatureStore.get(context)
+                                    .recordCompletion(RecentCompletionSummary.JWXT_COURSE_DROPPED)
+                                reloadChosen()
+                            }
                             working = false
                         }
                     },
