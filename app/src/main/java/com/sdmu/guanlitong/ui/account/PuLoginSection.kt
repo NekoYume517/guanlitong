@@ -65,6 +65,7 @@ import com.sdmu.guanlitong.data.SchoolService
 import com.sdmu.guanlitong.data.pu.PuCredStore
 import com.sdmu.guanlitong.data.pu.PuException
 import com.sdmu.guanlitong.data.pu.PuLoginApi
+import com.sdmu.guanlitong.data.pu.PuRelogin
 import com.sdmu.guanlitong.data.pu.PuSchool
 import com.sdmu.guanlitong.data.pu.PuSchoolStore
 import com.sdmu.guanlitong.data.pu.PuSchoolsApi
@@ -83,8 +84,9 @@ private const val PU_LOGIN_LOST = "登录已失效，请重新登录"
  * 「我的 → 第二课堂」的账号区，仿 [SdgyLoginSection]。
  *
  * 与山管 App 的差异：
- * - PU 是 **token 授权**（密码只用于换 token），没有 session keeper、没有「被顶号自动重登」，
- *   所以这里只有一张说明卡，不做 `SdgyKickNotice` 那类顶号提示；
+ * - PU 是 **token 授权**（密码只用于换 token），没有 session keeper、没有「被顶号自动重登」的
+ *   服务器会话；token 丢失或失效时由 [PuRelogin] 在勾选过「记住密码」的前提下静默换新 token，
+ *   所以这里不做 `SdgyKickNotice` 那类顶号提示，只在恢复失败时保留「需要重新验证」卡片；
  * - 多一个「学校 go_id」输入框（`PuLoginApi.login` 的 `sid` 参数），默认山东管理学院，
  *   换学校/联培单位时改这里；
  * - 界面上**不出现 token 与密码原文**，已登录账号用 `mask()` 显示。
@@ -123,9 +125,18 @@ fun PuLoginSection(
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
 
-    // 只读快照：token 是否还在 Keystore 里。它不在 snapshot 状态里，
-    // 但登录/退出都会改 loading，触发重组时这里能拿到最新值。
-    val tokenReady = cred.loggedIn
+    // token 是否还在 Keystore 里。登录/退出会显式更新；账号态已登录但 token 丢失时，
+    // 下面的 LaunchedEffect 会用保存的密码静默重登一次，成功后置 true 让提示卡消失。
+    var tokenReady by remember(sid) { mutableStateOf(cred.loggedIn) }
+
+    // PU 是 token 授权：账号页仍显示已登录而 token 不在时，尝试一次自动恢复。
+    // 失败保持 tokenReady=false，保留「需要重新验证」卡片与手动登录，不动用户输入。
+    LaunchedEffect(sid, current.loggedIn, tokenReady) {
+        if (!current.loggedIn || tokenReady) return@LaunchedEffect
+        if (PuRelogin.ensure(context.applicationContext)) {
+            tokenReady = true
+        }
+    }
 
     fun showError(text: String?) {
         message = text ?: "登录失败"
@@ -198,6 +209,7 @@ fun PuLoginSection(
                         loading = true
                         runCatching { cred.clear() }
                         store.signOut(sid, clearPassword = false)
+                        tokenReady = false
                         password = ""
                         message = "已退出登录"
                         messageIsError = false
@@ -317,6 +329,7 @@ fun PuLoginSection(
                             )
                             username = session.account.ifBlank { user }
                             password = if (rememberPassword) pw else ""
+                            tokenReady = true
                             message = "登录成功，正在同步账号信息"
                             messageIsError = false
                             Toast.makeText(context, "登录成功", Toast.LENGTH_SHORT).show()
@@ -327,6 +340,7 @@ fun PuLoginSection(
                                 // 登录被拒：清掉残留的旧 token / 旧账号态，提示用服务端原因。
                                 runCatching { cred.clear() }
                                 runCatching { store.signOut(sid, clearPassword = false) }
+                                tokenReady = false
                                 showError(e.message?.takeIf { it.isNotBlank() } ?: PU_LOGIN_LOST)
                             } else {
                                 showError(e.puMessage())

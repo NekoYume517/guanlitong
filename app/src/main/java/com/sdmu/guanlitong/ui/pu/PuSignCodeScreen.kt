@@ -89,7 +89,7 @@ fun PuSignCodeScreen(
     var authLost by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(selectedId, refreshKey) {
+    LaunchedEffect(selectedId, refreshKey, store.loggedIn) {
         if (!store.loggedIn || selectedId != null) return@LaunchedEffect
         listLoading = true
         listError = null
@@ -101,7 +101,7 @@ fun PuSignCodeScreen(
         listLoading = false
     }
 
-    LaunchedEffect(selectedId, refreshKey) {
+    LaunchedEffect(selectedId, refreshKey, store.loggedIn) {
         val id = selectedId ?: return@LaunchedEffect
         if (!store.loggedIn) return@LaunchedEffect
         code = null

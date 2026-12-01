@@ -30,7 +30,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +50,7 @@ import com.sdmu.guanlitong.data.AccountStore
 import com.sdmu.guanlitong.data.pu.PuActivity
 import com.sdmu.guanlitong.data.pu.PuCredStore
 import com.sdmu.guanlitong.data.pu.PuException
+import com.sdmu.guanlitong.data.pu.PuRelogin
 import com.sdmu.guanlitong.data.pu.puMessage
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
@@ -81,30 +86,78 @@ internal sealed interface PuOutcome<out T> {
 /**
  * 统一的 PU 调用包装：
  * - `CancellationException` 原样抛出（页面离开时要能取消）；
- * - `PuException(code == 401)` → 清本地凭据 + 退出账号，返回 [PuOutcome.AuthLost]；
+ * - `PuException(code == 401)` → 先用保存的密码静默重登（[PuRelogin.ensure]），
+ *   成功则用新 token 重试业务一次；重试仍 401 才清本地凭据 + 退出账号，返回 [PuOutcome.AuthLost]；
+ * - 自动重登没能完成（没存密码、冷却期内、网络/密码失败）时只返回 [PuOutcome.AuthLost]，
+ *   保留账号与已保存密码，由账号页的「需要重新验证」卡片引导手动登录；
  * - 其余异常 → 用阶段 A 的 `puMessage()` 转成用户能看的文案。
  */
-internal suspend fun <T> puCall(context: Context, block: suspend () -> T): PuOutcome<T> = try {
-    PuOutcome.Ok(block())
-} catch (e: CancellationException) {
-    throw e
-} catch (e: PuException) {
-    if (e.code == 401) {
-        val app = context.applicationContext
+internal suspend fun <T> puCall(context: Context, block: suspend () -> T): PuOutcome<T> {
+    try {
+        return PuOutcome.Ok(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: PuException) {
+        if (e.code != 401) {
+            return PuOutcome.Fail(e.puMessage(), e.message?.takeIf { it.isNotBlank() })
+        }
+    } catch (e: Throwable) {
+        return PuOutcome.Fail(e.puMessage())
+    }
+
+    // 登录失效：先尝试用已保存的密码换新 token（失败只返回 false，不改账号态）。
+    val app = context.applicationContext
+    val relogged = try {
+        PuRelogin.ensure(app, force = true)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        false
+    }
+    if (relogged) {
+        val retry = try {
+            PuOutcome.Ok(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PuException) {
+            if (e.code != 401) {
+                return PuOutcome.Fail(e.puMessage(), e.message?.takeIf { it.isNotBlank() })
+            }
+            null
+        } catch (e: Throwable) {
+            return PuOutcome.Fail(e.puMessage())
+        }
+        if (retry != null) return retry
+
+        // 换了新 token 仍被拒：服务端确实不认这个账号的授权，按原有语义清凭据。
         runCatching { PuCredStore(app).clear() }
         runCatching { AccountStore(app).signOut("pu") }
-        PuOutcome.AuthLost
-    } else {
-        PuOutcome.Fail(e.puMessage(), e.message?.takeIf { it.isNotBlank() })
     }
-} catch (e: Throwable) {
-    PuOutcome.Fail(e.puMessage())
+    // 自动重登没完成时只有 token 失效这一事实，账号与密码保留，交给手动登录。
+    return PuOutcome.AuthLost
 }
 
+/**
+ * PU 页面统一的凭据 store。
+ *
+ * token 丢失/失效但账号仍已登录时，这里在后台尝试一次静默重登；成功后用
+ * `generation` 重建 [PuCredStore]，让各页面以 `store.loggedIn` 求值的登录门重新组合。
+ * 失败则保持现状，页面照常显示「去登录」。
+ */
 @Composable
 internal fun rememberPuCredStore(): PuCredStore {
     val app = LocalContext.current.applicationContext
-    return remember(app) { PuCredStore(app) }
+    var generation by remember(app) { mutableIntStateOf(0) }
+    val store = remember(app, generation) { PuCredStore(app) }
+
+    LaunchedEffect(app, generation) {
+        if (store.loggedIn) return@LaunchedEffect
+        if (!PuRelogin.ensure(app)) return@LaunchedEffect
+        // Keystore 不可用时 token 只留在内存，重建也读不到；只有重建后确实拿到
+        // token 才触发一次重组，避免在同一页反复打登录接口。
+        if (PuCredStore(app).loggedIn) generation++
+    }
+    return store
 }
 
 /** 未登录门：不发网络请求，进入对应账号分区登录。 */

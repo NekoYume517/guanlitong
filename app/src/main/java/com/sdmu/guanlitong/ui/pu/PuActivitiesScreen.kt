@@ -197,7 +197,7 @@ fun PuActivitiesScreen(
         loadingMore = false
     }
 
-    LaunchedEffect(effectiveQuery, refreshKey) {
+    LaunchedEffect(effectiveQuery, refreshKey, store.loggedIn) {
         if (!store.loggedIn) return@LaunchedEffect
         val firstEntry = com.sdmu.guanlitong.data.refresh.PageEntryPolicy.shouldForce(entryConsumed)
         entryConsumed = true

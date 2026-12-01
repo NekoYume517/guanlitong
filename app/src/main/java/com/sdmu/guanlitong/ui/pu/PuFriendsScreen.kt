@@ -119,7 +119,7 @@ fun PuFriendsScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Mod
         loadingMore = false
     }
 
-    LaunchedEffect(type, refreshKey) {
+    LaunchedEffect(type, refreshKey, store.loggedIn) {
         if (!store.loggedIn) return@LaunchedEffect
         items = emptyList()
         page = 1

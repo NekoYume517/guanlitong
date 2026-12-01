@@ -96,7 +96,7 @@ fun PuMineScreen(
         loadingMore = false
     }
 
-    LaunchedEffect(type, refreshKey) {
+    LaunchedEffect(type, refreshKey, store.loggedIn) {
         if (!store.loggedIn) return@LaunchedEffect
         items = emptyList()
         page = 1
