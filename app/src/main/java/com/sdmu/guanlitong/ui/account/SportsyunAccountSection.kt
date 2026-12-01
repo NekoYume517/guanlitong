@@ -44,6 +44,7 @@ import com.sdmu.guanlitong.data.sportsyun.SportsyunRepository
 import com.sdmu.guanlitong.data.sportsyun.SportsyunErrorKind
 import com.sdmu.guanlitong.data.sportsyun.SportsyunException
 import com.sdmu.guanlitong.data.sportsyun.sportsyunMessage
+import com.sdmu.guanlitong.ui.sportsyun.SportsyunPasswordResetDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -53,6 +54,7 @@ fun SportsyunAccountSection(
     account: Account,
     store: AccountStore,
     onChangePassword: () -> Unit,
+    onLoginSuccess: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -69,7 +71,48 @@ fun SportsyunAccountSection(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showPasswordHelp by remember { mutableStateOf(false) }
+    var passwordDialogDismissed by remember(account.username) { mutableStateOf(false) }
     val passwordRequired by repo.needsInitialPasswordChange.collectAsState()
+
+    // 改密服务端确认成功后，用刚输入的新密码自动登录；新密码只在内存中传递。
+    fun loginWithNewPassword(newPlain: String, remember: Boolean) {
+        val user = account.username.ifBlank { repo.account.username }
+        if (user.isBlank()) {
+            error = "密码已修改，请重新登录"
+            return
+        }
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                repo.loginAfterPasswordChange(user, newPlain, remember)
+                Toast.makeText(context, "密码已修改，已用新密码登录", Toast.LENGTH_LONG).show()
+                onLoginSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                error = "密码已修改，请用新密码登录：${e.sportsyunMessage()}"
+                Toast.makeText(context, "密码已修改，请用新密码登录", Toast.LENGTH_LONG).show()
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    // 默认密码登录被接受、站点要求先改密时，直接弹出与山管 App 一致的重置密码弹窗。
+    if (authState.requiresPasswordChange && !passwordDialogDismissed) {
+        SportsyunPasswordResetDialog(
+            initialOldPassword = repo.savedPassword.orEmpty(),
+            onSubmit = { old, new -> repo.changePassword(old, new) },
+            onDismiss = { passwordDialogDismissed = true },
+            onChanged = { newPlain, remember ->
+                passwordDialogDismissed = true
+                password = ""
+                rememberPassword = remember
+                loginWithNewPassword(newPlain, remember)
+            },
+        )
+    }
 
     if (showPasswordHelp) {
         AlertDialog(
@@ -150,12 +193,12 @@ fun SportsyunAccountSection(
         }
         if (passwordRequired) {
             Text(
-                "初始密码需要先修改。请在体测网页完成改密后重新登录。",
+                "需要先修改密码才能查询体测数据。",
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
             Button(onClick = onChangePassword, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
-                Text("前往网页修改密码")
+                Text("修改密码")
             }
         }
         Button(
@@ -165,11 +208,6 @@ fun SportsyunAccountSection(
                 val pwd = password
                 when {
                     user.isBlank() || pwd.isBlank() -> error = "请输入学号和密码"
-                    user == pwd -> {
-                        repo.markInitialPasswordRequired()
-                        store.signOut(SPORTSYUN_SERVICE_ID, clearPassword = false)
-                        onChangePassword()
-                    }
                     else -> scope.launch {
                         loading = true
                         error = null
@@ -182,7 +220,13 @@ fun SportsyunAccountSection(
                             )
                             repo.refreshAccount()
                             if (!rememberPassword) repo.forgetPassword()
-                            Toast.makeText(context, "登录成功", Toast.LENGTH_SHORT).show()
+                            if (repo.authState.value.requiresPasswordChange) {
+                                passwordDialogDismissed = false
+                                Toast.makeText(context, "需要先修改密码", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "登录成功", Toast.LENGTH_SHORT).show()
+                                onLoginSuccess()
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {

@@ -25,9 +25,19 @@ object NavPolicy {
         return if (Routes.decode(route) != null) route else null
     }
 
-    /** 登录成功后回跳：登录页在栈顶时才需要弹掉它。 */
-    fun loginReturnTarget(currentRoute: String?, loginRoute: String): Boolean =
-        currentRoute == loginRoute
+    /** 仅体测数据页显式携带的回跳标记，在该服务确认登录成功后生效。 */
+    fun loginReturnTarget(serviceId: String, returnRoute: String?, loginSucceeded: Boolean): String? {
+        if (!loginSucceeded || serviceId != "sportsyun") return null
+        val destination = returnRoute?.let(Routes::decode) as? Dest.Sportsyun ?: return null
+        return destination.route.takeIf {
+            destination.page in setOf(
+                com.sdmu.guanlitong.data.SportsyunPage.Current,
+                com.sdmu.guanlitong.data.SportsyunPage.History,
+                com.sdmu.guanlitong.data.SportsyunPage.Prescription,
+                com.sdmu.guanlitong.data.SportsyunPage.Standards,
+            )
+        }
+    }
 
     /** 根 Tab 点击：当前 Tab 已在栈顶时不入栈，但仍允许弹出它上面的二级页。 */
     fun shouldNavigateRoot(currentRoute: String?, target: String): Boolean {

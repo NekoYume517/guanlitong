@@ -61,6 +61,7 @@ import com.sdmu.guanlitong.data.ZhsPage
 import com.sdmu.guanlitong.data.cx.CxCourse
 import com.sdmu.guanlitong.data.cx.CxCourseIndex
 import com.sdmu.guanlitong.data.cx.CxCredStore
+import com.sdmu.guanlitong.data.cx.CxProgressStore
 import com.sdmu.guanlitong.data.cx.CxRepository
 import com.sdmu.guanlitong.data.cx.CxSignStore
 import com.sdmu.guanlitong.data.jwxt.JwxtAccess
@@ -77,6 +78,7 @@ import com.sdmu.guanlitong.data.update.UpdateInfo
 import com.sdmu.guanlitong.data.update.UpdatePrefs
 import com.sdmu.guanlitong.data.zhs.ZhsAuthCenter
 import com.sdmu.guanlitong.data.zhs.ZhsCourseCache
+import com.sdmu.guanlitong.data.zhs.ZhsProgressStore
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.ZhsSessionStore
 import com.sdmu.guanlitong.data.zhs.ZhsStoredAccountProvider
@@ -148,10 +150,16 @@ fun AppRoot(repository: AppRepository) {
     // 账号被登出（账号页/重登/退出全部）时，进程内课程名片立即失效，下一路由回落到列表。
     val cxLoggedIn = accounts["cx"]?.loggedIn == true && cxSession != null
     LaunchedEffect(cxLoggedIn) {
-        if (!cxLoggedIn) CxCourseIndex.clear()
+        if (!cxLoggedIn) {
+            CxCourseIndex.clear()
+            CxProgressStore.clear(appContext)
+        }
     }
     LaunchedEffect(zhsAccount) {
-        if (zhsAccount.isNullOrBlank()) ZhsCourseCache.clear()
+        if (zhsAccount.isNullOrBlank()) {
+            ZhsCourseCache.clear()
+            ZhsProgressStore.clear(appContext)
+        }
     }
 
     // 根 Tab 状态保存在根组合中，配置变化后同一页立即恢复，不再等待 NavController 首帧。
@@ -490,6 +498,12 @@ fun AppRoot(repository: AppRepository) {
                         updateState = updateState,
                         onCheckUpdate = { checkForUpdate(showUpToDate = true) },
                         onShowOnboarding = { goForward(Routes.ONBOARDING) },
+                        onOpenAccountManagement = {
+                            PageActivity.start(context, Routes.accountManagement())
+                        },
+                        onOpenSmartNowDebug = {
+                            PageActivity.start(context, Routes.smartNowDebug())
+                        },
                     )
                 }
                     else -> Unit
@@ -551,31 +565,33 @@ fun AppRoot(repository: AppRepository) {
                 )
             }
 
-            UpdateDialog(
-                state = updateState,
-                onDownload = { (updateState as? UpdateState.Available)?.let { downloadUpdate(it.info) } },
-                onInstall = ::installUpdate,
-                onRetry = { checkForUpdate(showUpToDate = true) },
-                onDismiss = {
-                    if (updateState is UpdateState.Downloading) downloadJob?.cancel()
-                    updateState = UpdateState.Idle
-                },
-            )
-
-            ZhsReloginDialog()
-
-            if (keepAliveGuideVisible) {
-                CxKeepAliveGuideDialog(
+            if (isForegroundActivity()) {
+                UpdateDialog(
+                    state = updateState,
+                    onDownload = { (updateState as? UpdateState.Available)?.let { downloadUpdate(it.info) } },
+                    onInstall = ::installUpdate,
+                    onRetry = { checkForUpdate(showUpToDate = true) },
                     onDismiss = {
-                        CxSignStore(appContext).markKeepAliveGuideShown()
-                        keepAliveGuideVisible = false
-                    },
-                    onOpenSettings = {
-                        CxSignStore(appContext).markKeepAliveGuideShown()
-                        keepAliveGuideVisible = false
-                        goForward(Routes.cx(CxPage.SignSettings))
+                        if (updateState is UpdateState.Downloading) downloadJob?.cancel()
+                        updateState = UpdateState.Idle
                     },
                 )
+
+                ZhsReloginDialog()
+
+                if (keepAliveGuideVisible) {
+                    CxKeepAliveGuideDialog(
+                        onDismiss = {
+                            CxSignStore(appContext).markKeepAliveGuideShown()
+                            keepAliveGuideVisible = false
+                        },
+                        onOpenSettings = {
+                            CxSignStore(appContext).markKeepAliveGuideShown()
+                            keepAliveGuideVisible = false
+                            goForward(Routes.cx(CxPage.SignSettings))
+                        },
+                    )
+                }
             }
         }
     }

@@ -285,6 +285,7 @@ fun JwxtGradesScreen(
     }
     var failure by remember(origin, initialUsername) { mutableStateOf<String?>(null) }
     var forceRefresh by remember { mutableStateOf(false) }
+    var entryConsumed by rememberSaveable { mutableStateOf(false) }
 
     val cookie = remember(access, refreshToken, attempt) { access.cookie() }
     val openLogin = {
@@ -296,10 +297,14 @@ fun JwxtGradesScreen(
             failure = "这个数据来源暂时用不了"
             return@LaunchedEffect
         }
+        val firstEntry = com.sdmu.guanlitong.data.refresh.PageEntryPolicy.shouldForce(entryConsumed)
+        entryConsumed = true
+        val manual = forceRefresh
+        forceRefresh = false
         refreshing = true
         when (val result = coordinator.refresh<List<GradeItem>>(
             com.sdmu.guanlitong.data.refresh.CacheRefreshService.GRADES,
-            force = forceRefresh,
+            force = manual || firstEntry,
         )) {
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> { data = result.cached; failure = null }
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> { data = result.cached; failure = null }
@@ -527,6 +532,7 @@ fun JwxtExamsScreen(
             ?.let { DataState.Ready(it.value) } ?: DataState.Loading,
     ) }
     var forceRefresh by remember { mutableStateOf(false) }
+    var entryConsumed by rememberSaveable { mutableStateOf(false) }
     // 刷新只换数据，不动这里，选中的学期不会因为刷新而丢失。
     var semester by rememberSaveable { mutableStateOf(JwxtSemesters.ALL) }
     val listState = rememberLazyListState()
@@ -541,9 +547,13 @@ fun JwxtExamsScreen(
             state = DataState.Failed("这个数据来源暂时用不了")
             return@LaunchedEffect
         }
+        val firstEntry = com.sdmu.guanlitong.data.refresh.PageEntryPolicy.shouldForce(entryConsumed)
+        entryConsumed = true
+        val manual = forceRefresh
+        forceRefresh = false
         refreshing = true
         state = when (val result = coordinator.refresh<List<ExamItem>>(
-            com.sdmu.guanlitong.data.refresh.CacheRefreshService.EXAMS, forceRefresh,
+            com.sdmu.guanlitong.data.refresh.CacheRefreshService.EXAMS, manual || firstEntry,
         )) {
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> DataState.Ready(result.cached.value)
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> DataState.Ready(result.cached.value)
@@ -576,7 +586,7 @@ fun JwxtExamsScreen(
                 is DataState.Failed -> if (current.message.contains("登录")) {
                     LoginRequired(args, current.message, onLogin = openLogin)
                 } else {
-                    ErrorBox(current.message, onRetry = { attempt++ })
+                    ErrorBox(current.message, onRetry = { forceRefresh = true; attempt++ })
                 }
 
                 is DataState.Ready -> {

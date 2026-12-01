@@ -76,6 +76,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -1017,9 +1019,11 @@ private fun TeachingPlanCard(
                 )
                 val meta = listOf(
                     plan.grade.takeIf { it.isNotBlank() }?.let { "$it 级" },
+                    plan.planYearName.takeIf { it.isNotBlank() },
                     plan.years.takeIf { it.isNotBlank() }?.let { "$it 年" },
                     plan.courseCount.takeIf { it.isNotBlank() }?.let { "$it 门课" },
                     plan.majorNo.takeIf { it.isNotBlank() },
+                    JwxtTeachingPlanTools.trainingFormLabel(plan.trainingForm).takeIf { it.isNotBlank() },
                     plan.category.takeIf { it.isNotBlank() },
                 ).filterNotNull()
                 if (meta.isNotEmpty()) {
@@ -1052,6 +1056,9 @@ private fun TeachingPlanDetailPane(
     var detailAttempt by remember(plan.id) { mutableIntStateOf(0) }
     var semester by rememberSaveable(plan.id) { mutableStateOf("") }
     var courseQuery by rememberSaveable(plan.id + "-courses") { mutableStateOf("") }
+    var courseFilter by rememberSaveable(plan.id + "-filter") {
+        mutableStateOf(JwxtTeachingPlanTools.CourseFilter.All)
+    }
 
     LaunchedEffect(access, plan.id, detailAttempt, refreshTick) {
         detail = DataState.Loading
@@ -1120,14 +1127,54 @@ private fun TeachingPlanDetailPane(
                         courses.map { JwxtSemesters.key(it.year, it.term) }.filter { it.isNotBlank() },
                     )
                 }
-                val shown = remember(courses, semester, courseQuery) {
+                val shown = remember(courses, semester, courseQuery, courseFilter) {
                     JwxtTeachingPlanTools.coursesInSemester(courses, semester)
                         .filter { JwxtTeachingPlanTools.matchesCourseQuery(it, courseQuery) }
+                        .filter { JwxtTeachingPlanTools.matchesCourseFilter(it, courseFilter) }
                 }
+                val summary = remember(plan) { JwxtTeachingPlanTools.planSummary(plan) }
                 LazyColumn(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (summary.isNotEmpty()) {
+                        item {
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                ),
+                            ) {
+                                Column(
+                                    Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    summary.chunked(2).forEach { row ->
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            row.forEach { (label, value) ->
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(
+                                                        label,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                    Text(
+                                                        value,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        fontWeight = FontWeight.Medium,
+                                                    )
+                                                }
+                                            }
+                                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (semesterOptions.isNotEmpty()) {
                         item {
                             JwxtSemesterTabs(
@@ -1154,6 +1201,20 @@ private fun TeachingPlanDetailPane(
                             },
                             modifier = Modifier.fillMaxWidth(),
                         )
+                    }
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            JwxtTeachingPlanTools.CourseFilter.entries.forEach { filter ->
+                                FilterChip(
+                                    selected = courseFilter == filter,
+                                    onClick = { courseFilter = filter },
+                                    label = { Text(filter.label) },
+                                )
+                            }
+                        }
                     }
                     if (current.data.requirements.isNotEmpty()) {
                         item { Text("课程要求", style = MaterialTheme.typography.labelLarge) }
@@ -1200,29 +1261,70 @@ private fun PlanRequirement(node: CreditNode, depth: Int) {
 
 @Composable
 private fun PlanCourseRow(course: TeachingPlanCourse) {
-    Column(Modifier.padding(vertical = 5.dp)) {
-        Row {
+    Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                course.name.ifBlank { course.code },
+                course.name.ifBlank { course.code.ifBlank { "未命名课程" } },
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
             if (course.credit.isNotBlank()) {
                 Text(course.credit + " 学分", style = MaterialTheme.typography.labelSmall)
             }
         }
-        val meta = listOf(
-            course.nature, course.category, course.department,
-            listOf(course.year, course.term).filter { it.isNotBlank() }.joinToString(" "),
-        ).filter { it.isNotBlank() }
-        if (meta.isNotEmpty()) {
+        val identity = listOf(course.code, course.nature, course.category)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+        if (identity.isNotBlank()) {
             Text(
-                meta.joinToString(" · "),
+                identity,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        course.extras.take(4).forEach { (label, value) ->
+        val tags = JwxtTeachingPlanTools.courseTags(course)
+        if (tags.isNotEmpty()) {
+            Text(
+                tags.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        val hours = JwxtTeachingPlanTools.courseHours(course)
+        if (hours.isNotBlank()) {
+            Text(
+                "学时：$hours",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val advised = listOf(course.year, JwxtSemesters.termLabel(course.term))
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        val allowed = listOf(course.allowedYear, JwxtSemesters.termLabel(course.allowedTerm))
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        val arranging = buildList {
+            if (advised.isNotBlank()) add("建议修读 $advised")
+            if (allowed.isNotBlank() && allowed != advised) add("允许修读 $allowed")
+            course.department.takeIf { it.isNotBlank() }?.let { add("开课 $it") }
+        }
+        if (arranging.isNotEmpty()) {
+            Text(
+                arranging.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (course.requirementNode.isNotBlank()) {
+            Text(
+                "修读要求：${course.requirementNode}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        course.extras.take(5).forEach { (label, value) ->
             Text(
                 "$label：$value",
                 style = MaterialTheme.typography.labelSmall,

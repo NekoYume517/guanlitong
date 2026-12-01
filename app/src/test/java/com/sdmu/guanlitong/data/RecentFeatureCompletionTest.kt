@@ -58,7 +58,7 @@ class RecentFeatureCompletionTest {
 
     @Test
     fun `不同摘要不互相压制`() {
-        val events = listOf(completion(RecentCompletionSummary.JWXT_COURSE_CHOSEN, now))
+        val events = listOf(completion(RecentCompletionSummary.PU_JOINED, now))
 
         val next = RecentFeatureCompletions.record(
             events,
@@ -66,7 +66,7 @@ class RecentFeatureCompletionTest {
         )
 
         assertEquals(
-            listOf(RecentCompletionSummary.JWXT_COURSE_CHOSEN, RecentCompletionSummary.JWXT_COURSE_DROPPED),
+            listOf(RecentCompletionSummary.PU_JOINED, RecentCompletionSummary.JWXT_COURSE_DROPPED),
             next.map { it.summary },
         )
     }
@@ -253,6 +253,17 @@ class RecentFeatureCompletionTest {
         assertTrue(CompletionRules.textbookOrdered(success = true, ordered = true))
         assertFalse("取消预订不记", CompletionRules.textbookOrdered(success = true, ordered = false))
         assertFalse("失败不记", CompletionRules.textbookOrdered(success = false, ordered = true))
+    }
+
+    @Test
+    fun `完成事件编码只有固定字段不含金额商户卡号`() {
+        val raw = RecentCompletionCodec.encode(listOf(completion(RecentCompletionSummary.PAY_PAID, now)))
+
+        val item = JSONArray(raw).getJSONObject(0)
+        assertEquals(setOf("id", "summary", "at", "source"), item.keys().asSequence().toSet())
+        listOf("amount", "merchant", "card", "account", "course").forEach { field ->
+            assertFalse("不应持久化 $field", raw.contains(field, ignoreCase = true))
+        }
     }
 
     private fun completion(

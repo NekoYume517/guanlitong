@@ -42,6 +42,7 @@ class CxRepository internal constructor(
     private val sourceFactory: (Map<String, String>) -> CxCoursesSource,
     private val attempts: Int = RELOGIN_ATTEMPTS,
     private val pause: suspend (Long) -> Unit = { delay(it) },
+    private val onSignOut: () -> Unit = {},
 ) {
 
     constructor(
@@ -52,6 +53,7 @@ class CxRepository internal constructor(
         vault = AccountStoreVault(accountStore, "cx"),
         loginApi = CxLoginApi::login,
         sourceFactory = { cookies -> CxCoursesSource { CxApi(cookies).courses() } },
+        onSignOut = { CxProgressStore.clear(context.applicationContext) },
     )
 
     private val reloginMutex = Mutex()
@@ -143,6 +145,7 @@ class CxRepository internal constructor(
         cred.clear()
         vault.clear()
         CxCourseIndex.clear()
+        onSignOut()
     }
 
     companion object {

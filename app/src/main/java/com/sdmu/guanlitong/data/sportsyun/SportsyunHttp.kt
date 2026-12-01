@@ -34,17 +34,67 @@ class SportsyunHttp(private val baseUrl: String = SPORTSYUN_BASE_URL) {
                 "passwd" to password,
             ),
         )
-        val isStudent = body.contains("/student/common/head.jsp") &&
-            cookies["JSESSIONID"]?.isNotBlank() == true
-        if (!isStudent) {
-            val message = JsoupErrorMessage.read(body)
-            throw SportsyunException(
-                SportsyunErrorKind.AUTH,
-                if (message.isBlank()) "账号或密码不正确" else message.take(100),
-            )
+        if (cookies["JSESSIONID"].isNullOrBlank()) {
+            throw SportsyunException(SportsyunErrorKind.AUTH, "账号或密码不正确")
         }
-        session()
+        // 默认密码被接受时，站点会直接给出「更改密码」表单；会话可用，先要求改密。
+        if (SportsyunPasswordChange.isChangePage(body)) {
+            SportsyunSession(
+                cookies.filterKeys { it == "JSESSIONID" }.toMap(),
+                requiresPasswordChange = true,
+            )
+        } else {
+            // index.jsp may already issue a pre-authentication JSESSIONID. It is needed for
+            // the POST, but cannot prove that the credentials were accepted.
+            val isStudent = SportsyunLoginResponse.isStudentFramePage(body) &&
+                cookies["JSESSIONID"]?.isNotBlank() == true
+            if (!isStudent) {
+                val message = SportsyunLoginResponse.errorMessage(body)
+                throw SportsyunException(
+                    SportsyunErrorKind.AUTH,
+                    if (message.isBlank()) "账号或密码不正确" else message.take(100),
+                )
+            }
+            session()
+        }
     }
+
+    /**
+     * 原生改密：字段与 [SPORTSYUN_PASSWORD_PATH] 页面脚本实际提交的一致。
+     * 成功页会在末尾输出 `alert('修改密码成功！')`；失败页输出具体原因。
+     */
+    suspend fun changePassword(oldPassword: String, newPassword: String, studentId: String): Unit =
+        withContext(Dispatchers.IO) {
+            if (cookies["JSESSIONID"].isNullOrBlank()) {
+                throw SportsyunException(SportsyunErrorKind.AUTH, "请先登录体测账号")
+            }
+            if (studentId.isBlank()) {
+                throw SportsyunException(SportsyunErrorKind.AUTH, "缺少学号，无法修改密码")
+            }
+            if (newPassword.length < 6) {
+                throw SportsyunException(SportsyunErrorKind.AUTH, "密码长度不能小于6位")
+            }
+            val body = request(
+                "servlet/adminservlet",
+                method = "POST",
+                form = linkedMapOf(
+                    "oldpwd" to oldPassword,
+                    "newpwd" to "",
+                    "okpwd" to newPassword,
+                    "password" to newPassword,
+                    "xh" to studentId,
+                    "operType" to "301",
+                    "submit" to "提   交",
+                ),
+            )
+            val result = SportsyunPasswordChange.result(body)
+            if (!result.success) {
+                throw SportsyunException(
+                    SportsyunErrorKind.AUTH,
+                    result.message.ifBlank { "密码修改没有成功，请重试" },
+                )
+            }
+        }
 
     suspend fun current(): String = authenticatedGet("student/queryHealthInfo.jsp")
     suspend fun history(): String = authenticatedGet("student/Historyhealth.jsp")
@@ -66,6 +116,9 @@ class SportsyunHttp(private val baseUrl: String = SPORTSYUN_BASE_URL) {
         }
         val url = resolve(path)
         val body = request(path)
+        if (SportsyunPasswordChange.isChangePage(body)) {
+            throw SportsyunException(SportsyunErrorKind.PASSWORD_REQUIRED, "请先修改登录密码")
+        }
         if (looksLoggedOut(body, url)) {
             throw SportsyunException(SportsyunErrorKind.AUTH, "体测登录已过期")
         }
@@ -194,11 +247,73 @@ private object JsoupLoginFlag {
         .selectFirst("input[name=loginflag]")?.attr("value")
 }
 
-private object JsoupErrorMessage {
-    fun read(html: String): String {
-        val text = org.jsoup.Jsoup.parse(html).body().text().replace(Regex("\\s+"), " ").trim()
-        return text.substringBefore("重新登录").substringBefore("返回登录").takeIf {
-            text.contains("错误") || text.contains("失败") || text.contains("不正确")
-        }.orEmpty()
+/**
+ * 登录结果判定。
+ *
+ * 实测：错误账号返回 HTTP 200，页面同样带 `/student/common/head.jsp` 框架，
+ * 差别只在一段 `alert("用户或者密码有误，请重新登录！")` 和跳回 `index.jsp` 的脚本。
+ * 因此不能只看 head.jsp 子串，也不能把登录前就存在的 JSESSIONID 当成功证据。
+ * 成功样本（真实成功页）尚未匿名留存，这里只做有证据支持的最小安全判定。
+ */
+/** 「更改密码」JSP 的结构与提交结果：成功/失败都以末尾的 alert 文本返回。 */
+internal object SportsyunPasswordChange {
+    data class Result(val success: Boolean, val message: String)
+
+    fun isChangePage(html: String): Boolean {
+        val document = org.jsoup.Jsoup.parse(html)
+        return document.selectFirst("input[name=oldpwd]") != null &&
+            document.selectFirst("input[name=operType][value=301]") != null
+    }
+
+    fun result(html: String): Result {
+        val dynamic = ALERT.findAll(html)
+            .map { it.groupValues[1].trim() }
+            .filter { message -> message.isNotBlank() && STATIC.none(message::contains) }
+        if (dynamic.any { it.contains("成功") }) return Result(true, dynamic.last())
+        return Result(false, dynamic.lastOrNull { it.length <= 100 }.orEmpty())
+    }
+
+    private val ALERT = Regex("""alert\(\s*['"]([^'"]*)['"]\s*\)""")
+    private val STATIC = listOf(
+        "请输入新密码",
+        "请确认新密码",
+        "两次输入的密码不一样",
+        "密码长度不能小于6位",
+    )
+}
+
+internal object SportsyunLoginResponse {
+    private val ERROR_WORDS = listOf("错误", "有误", "失败", "不正确", "无效")
+    private val ALERT = Regex("""alert\(\s*["']([^"']*)["']""")
+    private val INDEX_REDIRECT = Regex("""location(?:\.href)?\s*=\s*['"]/?index\.jsp""", RegexOption.IGNORE_CASE)
+
+    fun isStudentFramePage(html: String): Boolean {
+        val document = org.jsoup.Jsoup.parse(html)
+        // 登录表单回显页不是学生框架页。
+        if (document.select("input[name=userName], input[name=passwd], input[name=operType]").isNotEmpty()) {
+            return false
+        }
+        if (hasErrorSignal(document)) return false
+        return document.select("frame[src], iframe[src]").any { element ->
+            val path = runCatching { URI(element.attr("src")).path }.getOrNull().orEmpty()
+            path.endsWith("student/common/head.jsp")
+        }
+    }
+
+    fun errorMessage(html: String): String {
+        val alert = ALERT.findAll(html)
+            .map { it.groupValues[1].replace(Regex("\\s+"), " ").trim() }
+            .firstOrNull { message -> ERROR_WORDS.any(message::contains) }
+        if (!alert.isNullOrBlank()) {
+            return alert.substringBefore("请重新").substringBefore("重新登录")
+                .trimEnd('，', ',', '。', ' ').ifBlank { alert }
+        }
+        val text = org.jsoup.Jsoup.parse(html).text().replace(Regex("\\s+"), " ").trim()
+        return text.takeIf { it.length <= 200 && ERROR_WORDS.any(it::contains) }.orEmpty()
+    }
+
+    private fun hasErrorSignal(document: org.jsoup.nodes.Document): Boolean {
+        val scripts = document.select("script").joinToString(" ") { it.data() }
+        return ERROR_WORDS.any(scripts::contains) || INDEX_REDIRECT.containsMatchIn(scripts)
     }
 }

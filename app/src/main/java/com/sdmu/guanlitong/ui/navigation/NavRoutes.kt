@@ -24,6 +24,8 @@ object Routes {
     const val OVERVIEW = "overview"
     const val FEATURES = "features"
     const val ME = "me"
+    const val ACCOUNT_MANAGEMENT = "account_management"
+    const val SMART_NOW_DEBUG = "smart_now_debug"
 
     const val ACCOUNT = "account"          // account/{serviceId}
     const val SERVICE_WEB = "service_web"  // service_web/{serviceId}?key={handle}
@@ -53,6 +55,10 @@ object Routes {
     /** 根 Tab，顺序即底栏顺序。 */
     val roots: List<String> = listOf(OVERVIEW, FEATURES, ME)
 
+    fun accountManagement(): String = ACCOUNT_MANAGEMENT
+
+    fun smartNowDebug(): String = SMART_NOW_DEBUG
+
     fun jwxt(page: JwxtPage): String = "$JWXT/${page.name}"
     fun sdgy(page: SdgyPage): String = "$SDGY/${page.name}"
     fun pu(page: PuPage, activityId: Long? = null): String =
@@ -61,7 +67,11 @@ object Routes {
     fun zhs(page: ZhsPage): String = "$ZHS/${page.name}"
     fun sportsyun(page: SportsyunPage): String = "$SPORTSYUN/${page.name}"
 
-    fun account(serviceId: String): String = "$ACCOUNT/${encodeComponent(serviceId)}"
+    fun account(serviceId: String, returnAfterLogin: String? = null): String =
+        "$ACCOUNT/${encodeComponent(serviceId)}" + returnAfterLogin
+            ?.takeIf { it.isNotBlank() }
+            ?.let { "?returnAfterLogin=${encodeComponent(it)}" }
+            .orEmpty()
 
     /** 服务网页：startUrl 可能带会话参数，进 [WebRequests]，路由只带服务 id + 句柄。 */
     fun serviceWeb(serviceId: String, handle: String, returnAfterLogin: Boolean = false): String =
@@ -157,6 +167,8 @@ object Routes {
         if (segments.any { it.isEmpty() }) return null
         return when (segments[0]) {
             ONBOARDING -> Dest.Simple(ONBOARDING).takeIf { segments.size == 1 }
+            ACCOUNT_MANAGEMENT -> Dest.Simple(ACCOUNT_MANAGEMENT).takeIf { segments.size == 1 }
+            SMART_NOW_DEBUG -> Dest.Simple(SMART_NOW_DEBUG).takeIf { segments.size == 1 }
             OVERVIEW -> Dest.Root.OVERVIEW.takeIf { segments.size == 1 }
             FEATURES -> Dest.Root.FEATURES.takeIf { segments.size == 1 }
             ME -> Dest.Root.ME.takeIf { segments.size == 1 }

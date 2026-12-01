@@ -69,12 +69,12 @@ internal object ZhsCourseParser {
         return number.takeIf { it > 0 }
     }
 
-    /** `progress` 优先，其次 `studyRate`；四舍五入并夹在 0..100。 */
+    /** `progress` 优先，其次 `studyRate`；兼容 `"42.6%"` 百分号字符串，四舍五入并夹在 0..100。 */
     internal fun optProgress(raw: JSONObject): Int? {
         val value = raw.opt("progress") ?: raw.opt("studyRate")
         val number = when (value) {
             is Number -> value.toDouble()
-            is String -> value.trim().toDoubleOrNull()
+            is String -> value.trim().removeSuffix("%").trim().toDoubleOrNull()
             else -> null
         } ?: return null
         if (!number.isFinite()) return null

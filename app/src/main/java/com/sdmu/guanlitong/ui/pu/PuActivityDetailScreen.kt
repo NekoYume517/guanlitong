@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +63,7 @@ import com.sdmu.guanlitong.data.RecentCompletionSummary
 import com.sdmu.guanlitong.data.RecentFeatureStore
 import com.sdmu.guanlitong.data.pu.PuActions
 import com.sdmu.guanlitong.data.pu.PuActivity
+import com.sdmu.guanlitong.data.pu.PuSignEntry
 import com.sdmu.guanlitong.data.pu.PuSignStatus
 import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
 import com.sdmu.guanlitong.ui.sdgy.SdgyLoading
@@ -86,6 +88,7 @@ fun PuActivityDetailScreen(
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenSignCode: (Long) -> Unit,
+    onOpenPersonalCode: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -244,6 +247,7 @@ fun PuActivityDetailScreen(
                     item {
                         ActionSection(
                             busy = busy,
+                            signEntry = PuActions.signEntryOf(a.raw.optInt("signType", 0)),
                             onJoin = {
                                 runAction(
                                     "报名成功",
@@ -258,13 +262,15 @@ fun PuActivityDetailScreen(
                             onSignIn = {
                                 runAction("签到成功") { PuActions.signIn(activityId, signAddress()) }
                             },
+                            onShowPersonalCode = onOpenPersonalCode,
+                            onCodeSignIn = { code ->
+                                runAction("签到成功") { PuActions.codeSignIn(activityId, code, signAddress()) }
+                            },
                             onSignOut = {
                                 runAction("签退成功") { PuActions.signOut(activityId, signAddress()) }
                             },
                         )
                     }
-
-                    item { SignCodeCard(onOpenSignCode = { onOpenSignCode(activityId) }) }
 
                     item { SectionTitle("活动详情") }
                     item {
@@ -527,19 +533,59 @@ private fun ActionMessageCard(text: String, onDismiss: () -> Unit) {
 @Composable
 private fun ActionSection(
     busy: Boolean,
+    signEntry: PuSignEntry,
     onJoin: () -> Unit,
     onCancel: () -> Unit,
     onSignIn: () -> Unit,
+    onShowPersonalCode: () -> Unit,
+    onCodeSignIn: (String) -> Unit,
     onSignOut: () -> Unit,
 ) {
+    var code by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilledTonalButton(onClick = onJoin, enabled = !busy) { Text("报名") }
             OutlinedButton(onClick = onCancel, enabled = !busy) { Text("取消报名") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(onClick = onSignIn, enabled = !busy) { Text("签到") }
+            when (signEntry) {
+                PuSignEntry.PERSONAL_QR -> FilledTonalButton(
+                    onClick = onShowPersonalCode,
+                    enabled = !busy,
+                ) { Text("出示签到码") }
+
+                PuSignEntry.GPS -> FilledTonalButton(
+                    onClick = onSignIn,
+                    enabled = !busy,
+                ) { Text("定位签到") }
+
+                PuSignEntry.ACTIVITY_CODE -> FilledTonalButton(
+                    onClick = { if (code.isNotBlank()) onCodeSignIn(code.trim()) },
+                    enabled = !busy && code.isNotBlank(),
+                ) { Text("活动码签到") }
+
+                PuSignEntry.UNKNOWN -> FilledTonalButton(
+                    onClick = {},
+                    enabled = false,
+                ) { Text("签到不可用") }
+            }
             OutlinedButton(onClick = onSignOut, enabled = !busy) { Text("签退") }
+        }
+        if (signEntry == PuSignEntry.ACTIVITY_CODE) {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it.filter(Char::isDigit) },
+                label = { Text("活动码（由主办方提供）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (signEntry == PuSignEntry.PERSONAL_QR) {
+            Text(
+                "该活动为扫码签到：出示你的签到码，由签到员扫码即可完成。",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (busy) {
             Row(verticalAlignment = Alignment.CenterVertically) {

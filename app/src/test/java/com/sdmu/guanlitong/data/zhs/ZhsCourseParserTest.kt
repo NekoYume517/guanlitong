@@ -88,6 +88,20 @@ class ZhsCourseParserTest {
     }
 
     @Test
+    fun progressAcceptsPercentString() {
+        val body = """
+            {"result":{"courseOpenDtos":[
+              {"courseId":1,"recruitId":2,"courseName":"A","progress":"100.0%"},
+              {"courseId":3,"recruitId":4,"courseName":"B","progress":"42.6%"}
+            ]}}
+        """.trimIndent()
+
+        val courses = ZhsCourseParser.parseShared(body)
+        assertEquals(100, courses[0].progress)
+        assertEquals(43, courses[1].progress)
+    }
+
+    @Test
     fun missingEnvelopeThrowsParseError() {
         val error = assertThrows(ZhsException::class.java) {
             ZhsCourseParser.parseShared("{\"msg\":\"没有数据\"}")

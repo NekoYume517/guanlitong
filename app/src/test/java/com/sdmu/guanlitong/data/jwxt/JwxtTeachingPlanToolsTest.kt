@@ -225,4 +225,63 @@ class JwxtTeachingPlanToolsTest {
         assertTrue(scan.complete)
         assertTrue(scan.plans.isEmpty())
     }
+
+    // ── 计划/课程字段展示 ────────────────────────────
+
+    @Test fun trainingFormAndArchiveLabelsAcceptCodesAndText() {
+        assertEquals("全日制", JwxtTeachingPlanTools.trainingFormLabel("1"))
+        assertEquals("非全日制", JwxtTeachingPlanTools.trainingFormLabel("2"))
+        assertEquals("其他", JwxtTeachingPlanTools.trainingFormLabel("3"))
+        assertEquals("全日制", JwxtTeachingPlanTools.trainingFormLabel("全日制"))
+        assertEquals("是", JwxtTeachingPlanTools.archivedLabel("1"))
+        assertEquals("否", JwxtTeachingPlanTools.archivedLabel("否"))
+        assertEquals("", JwxtTeachingPlanTools.archivedLabel(""))
+    }
+
+    @Test fun planSummaryOnlyContainsPresentFields() {
+        val full = TeachingPlanItem(
+            id = "P", major = "信息管理与信息系统", majorNo = "120102", grade = "2024",
+            years = "4", courseCount = "58", category = "01",
+            trainingForm = "1", archived = "0", planYearName = "2024-2025",
+        )
+        val summary = JwxtTeachingPlanTools.planSummary(full).toMap()
+        assertEquals("信息管理与信息系统", summary["专业"])
+        assertEquals("120102", summary["专业代码"])
+        assertEquals("2024-2025", summary["计划学年"])
+        assertEquals("4 年", summary["学制"])
+        assertEquals("58 门", summary["课程数"])
+        assertEquals("全日制", summary["办学形式"])
+        assertEquals("否", summary["是否归档"])
+
+        val bare = TeachingPlanItem("Q", "英语", "", "", "", "", "")
+        assertTrue(JwxtTeachingPlanTools.planSummary(bare).none { it.first == "计划学年" })
+    }
+
+    @Test fun courseTagsAndHoursReflectStructuredFields() {
+        val course = course("数据库", code = "C1", year = "2025", term = "1").copy(
+            required = true, elective = false, limited = true, degreeCourse = true, majorCore = true,
+            totalHours = "64", theoryHours = "48", practiceHours = "8",
+            experimentHours = "4", computerHours = "4",
+        )
+        assertEquals(listOf("必修", "限选", "学位课程", "专业核心"), JwxtTeachingPlanTools.courseTags(course))
+        assertEquals("总 64 · 理论 48 · 实践 8 · 实验 4 · 上机 4", JwxtTeachingPlanTools.courseHours(course))
+        assertTrue(JwxtTeachingPlanTools.matchesCourseFilter(course, JwxtTeachingPlanTools.CourseFilter.Required))
+        assertTrue(JwxtTeachingPlanTools.matchesCourseFilter(course, JwxtTeachingPlanTools.CourseFilter.Degree))
+        assertTrue(JwxtTeachingPlanTools.matchesCourseFilter(course, JwxtTeachingPlanTools.CourseFilter.MajorCore))
+        assertTrue(JwxtTeachingPlanTools.matchesCourseFilter(course, JwxtTeachingPlanTools.CourseFilter.All))
+        // 没有选修标记时不进「选修」筛选。
+        assertEquals(false, JwxtTeachingPlanTools.matchesCourseFilter(course, JwxtTeachingPlanTools.CourseFilter.Elective))
+    }
+
+    @Test fun courseFilterFallsBackToNatureWhenFlagsMissing() {
+        val required = course("高数", year = "2025", term = "1").copy(nature = "必修")
+        val elective = course("选修课", year = "2025", term = "2").copy(nature = "选修")
+        assertTrue(JwxtTeachingPlanTools.matchesCourseFilter(required, JwxtTeachingPlanTools.CourseFilter.Required))
+        assertTrue(JwxtTeachingPlanTools.matchesCourseFilter(elective, JwxtTeachingPlanTools.CourseFilter.Elective))
+    }
+
+    @Test fun courseSearchAlsoMatchesRequirementNode() {
+        val course = course("数据库", year = "2025", term = "1").copy(requirementNode = "专业核心课")
+        assertTrue(JwxtTeachingPlanTools.matchesCourseQuery(course, "专业核心"))
+    }
 }

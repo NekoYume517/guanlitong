@@ -144,7 +144,8 @@ class JwxtAcademicParsingTest {
     @Test fun teachingPlansAreKeyedByPlanId() {
         val json = JSONObject(
             """{"items":[
-                {"jxzxjhxx_id":"P1","zymc":"信息管理与信息系统","zyh":"120102","njmc":"2024","xz":"4","kcs":"58","dlbs":"01"},
+                {"jxzxjhxx_id":"P1","zymc":"信息管理与信息系统","zyh":"120102","njmc":"2024","xz":"4",
+                 "kcs":"58","dlbs":"01","bjgs":"1","sfgazy":"0","jhxnmc":"2024-2025"},
                 {"zymc":"缺少 ID"}]}""",
         )
         val plans = JwxtAcademicParsing.teachingPlans(json)
@@ -152,19 +153,53 @@ class JwxtAcademicParsingTest {
         assertEquals("P1", plan.id)
         assertEquals("信息管理与信息系统", plan.major)
         assertEquals("58", plan.courseCount)
+        assertEquals("1", plan.trainingForm)
+        assertEquals("0", plan.archived)
+        assertEquals("2024-2025", plan.planYearName)
     }
 
-    @Test fun teachingPlanCoursesMapExtrasToChineseLabels() {
+    @Test fun teachingPlansAcceptUppercaseKeysFromOfficialSource() {
+        val json = JSONObject(
+            """{"items":[{"JXZXJHXX_ID":"P2","ZYMC":"英语","ZYH":"050201","NJMC":"2023",
+                          "BJGS":"2","SFGAZY":"是","JHXNMC":"2023-2024"}]}""",
+        )
+        val plan = JwxtAcademicParsing.teachingPlans(json).single()
+        assertEquals("P2", plan.id)
+        assertEquals("2", plan.trainingForm)
+        assertEquals("是", plan.archived)
+        assertEquals("2023-2024", plan.planYearName)
+    }
+
+    @Test fun teachingPlanCoursesMapStructuredFieldsAndFlags() {
         val json = JSONObject(
             """{"items":[{"kch":"C1","kcmc":"数据库","xf":"4","kcsx":"必修","kclb":"专业课",
-                          "kkbmmc":"管理学院","jyxdxnm":"2025","jyxdxqm":"1","zxs":"4","khfs":"考试","sfxwkc":"1"}]}""",
+                          "kkbmmc":"管理学院","jyxdxnm":"2025","jyxdxqm":"1",
+                          "zxss":"64","llss":"48","sjss":"8","syxs":"4","sxss":"4",
+                          "sfbx":"1","sfxx":"0","sxbj":"1","sfxwkc":"是","sfzyhxkc":"1",
+                          "xdyqjd":"专业核心课","yxxdxnm":"2025","yxxdxqm":"2",
+                          "zxs":"4","khfs":"考试"}]}""",
         )
         val course = JwxtAcademicParsing.teachingPlanCourses(json).single()
         assertEquals("数据库", course.name)
         assertEquals("管理学院", course.department)
         assertEquals("2025", course.year)
+        assertEquals("1", course.term)
+        assertEquals("64", course.totalHours)
+        assertEquals("48", course.theoryHours)
+        assertEquals("8", course.practiceHours)
+        assertEquals("4", course.experimentHours)
+        assertEquals("4", course.computerHours)
+        assertEquals("专业核心课", course.requirementNode)
+        assertEquals(true, course.required)
+        assertEquals(false, course.elective)
+        assertEquals(true, course.limited)
+        assertEquals(true, course.degreeCourse)
+        assertEquals(true, course.majorCore)
+        assertEquals("2025", course.allowedYear)
+        assertEquals("2", course.allowedTerm)
+        // 已结构化的是否字段不再重复进 extras，未知字段仍按中文标签保留。
         assertTrue(course.extras.contains("考核方式" to "考试"))
-        assertTrue(course.extras.contains("是否学位课程" to "1"))
+        assertTrue(course.extras.none { it.first == "是否学位课程" })
     }
 
     // ── 教材 ────────────────────────────────────

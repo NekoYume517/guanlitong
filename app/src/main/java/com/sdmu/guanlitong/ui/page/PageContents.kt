@@ -40,6 +40,8 @@ import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.ZhsSessionStore
 import com.sdmu.guanlitong.service.CxSignManualNotify
 import com.sdmu.guanlitong.ui.account.AccountScreen
+import com.sdmu.guanlitong.ui.mine.AccountManagementScreen
+import com.sdmu.guanlitong.ui.mine.SmartNowDebugScreen
 import com.sdmu.guanlitong.ui.account.GrabLoginCard
 import com.sdmu.guanlitong.ui.cx.CxCourseDetailScreen
 import com.sdmu.guanlitong.ui.cx.CxCourseHomeScreen
@@ -196,7 +198,24 @@ fun OnboardingPage(nav: PageNavigator) {
 // ── 账号 / 服务网页 ───────────────────────────────────────────
 
 @Composable
-fun AccountPage(serviceId: String, nav: PageNavigator) {
+fun AccountManagementPage(nav: PageNavigator) {
+    val ctx = pageContext(nav)
+    val accounts by ctx.accounts.accounts.collectAsState()
+    AccountManagementScreen(
+        accounts = accounts,
+        jwxtSource = ctx.jwxtSource,
+        onBack = { nav.back() },
+        onOpenAccount = { nav.open(Routes.account(it.id)) },
+    )
+}
+
+@Composable
+fun SmartNowDebugPage(nav: PageNavigator) {
+    SmartNowDebugScreen(onBack = { nav.back() })
+}
+
+@Composable
+fun AccountPage(serviceId: String, returnAfterLogin: String?, nav: PageNavigator) {
     val ctx = pageContext(nav)
     val accounts by ctx.accounts.accounts.collectAsState()
     val service = ServiceCatalog.byId(serviceId) ?: return
@@ -217,6 +236,14 @@ fun AccountPage(serviceId: String, nav: PageNavigator) {
         grabAccount = accounts["grab"],
         grabUrl = ctx.grabUrl,
         onOpenSportsyunPassword = { nav.open(Routes.sportsyun(SportsyunPage.Password)) },
+        onSportsyunLoginSuccess = {
+            val target = com.sdmu.guanlitong.ui.navigation.NavPolicy.loginReturnTarget(
+                serviceId = service.id,
+                returnRoute = returnAfterLogin,
+                loginSucceeded = true,
+            )
+            if (target != null && !nav.activity.isFinishing) nav.back()
+        },
         onGrabLoginChanged = { },
     )
 }
@@ -504,6 +531,7 @@ fun PuActivityPage(activityId: Long, nav: PageNavigator) {
         onBack = { nav.back() },
         onOpenAccount = { nav.open(Routes.account("pu")) },
         onOpenSignCode = { nav.open(Routes.pu(PuPage.SignCode, activityId)) },
+        onOpenPersonalCode = { nav.open(Routes.pu(PuPage.PersonalCode)) },
     )
 }
 
@@ -624,9 +652,12 @@ fun ZhsCourseDetailPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
 fun SportsyunPageRoute(page: SportsyunPage, nav: PageNavigator) {
     val ctx = pageContext(nav)
     val repo = remember { SportsyunRepository.get(nav.context, ctx.accounts) }
-    val openLogin = { nav.open(Routes.account("sportsyun")) }
+    fun openLogin(from: SportsyunPage) {
+        nav.open(Routes.account("sportsyun", returnAfterLogin = Routes.sportsyun(from)))
+    }
     val openPassword = {
-        repo.markInitialPasswordRequired()
+        // 已有会话时保留会话给原生改密；只有完全没登录时才走网页兜底并清旧态。
+        if (!repo.hasSession) repo.markInitialPasswordRequired()
         nav.open(Routes.sportsyun(SportsyunPage.Password))
     }
     if (page != SportsyunPage.Password) {
@@ -636,10 +667,18 @@ fun SportsyunPageRoute(page: SportsyunPage, nav: PageNavigator) {
         }
     }
     when (page) {
-        SportsyunPage.Current -> SportsyunCurrentScreen(repo, { nav.back() }, openLogin, openPassword)
-        SportsyunPage.History -> SportsyunHistoryScreen(repo, { nav.back() }, openLogin, openPassword)
-        SportsyunPage.Prescription -> SportsyunPrescriptionScreen(repo, { nav.back() }, openLogin, openPassword)
-        SportsyunPage.Standards -> SportsyunStandardsScreen(repo, { nav.back() }, openLogin, openPassword)
+        SportsyunPage.Current -> SportsyunCurrentScreen(
+            repo, { nav.back() }, { openLogin(SportsyunPage.Current) }, openPassword,
+        )
+        SportsyunPage.History -> SportsyunHistoryScreen(
+            repo, { nav.back() }, { openLogin(SportsyunPage.History) }, openPassword,
+        )
+        SportsyunPage.Prescription -> SportsyunPrescriptionScreen(
+            repo, { nav.back() }, { openLogin(SportsyunPage.Prescription) }, openPassword,
+        )
+        SportsyunPage.Standards -> SportsyunStandardsScreen(
+            repo, { nav.back() }, { openLogin(SportsyunPage.Standards) }, openPassword,
+        )
         SportsyunPage.Password -> SportsyunPasswordScreen(
             repo = repo,
             onBack = { nav.back() },

@@ -14,8 +14,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.sdmu.guanlitong.data.AppRepository
+import com.sdmu.guanlitong.ui.AppForeground
+import com.sdmu.guanlitong.ui.isForegroundActivity
 import com.sdmu.guanlitong.ui.components.BrushBallHost
 import com.sdmu.guanlitong.ui.components.StudyBallPresence
+import com.sdmu.guanlitong.ui.zhs.ZhsReloginDialog
 import com.sdmu.guanlitong.ui.components.brushTaskRoute
 import com.sdmu.guanlitong.ui.theme.GuanLiTongTheme
 
@@ -49,10 +52,12 @@ class PageActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         StudyBallPresence.attach(this)
+        AppForeground.attach(this)
     }
 
     override fun onPause() {
         StudyBallPresence.detach(this)
+        AppForeground.detach(this)
         super.onPause()
     }
 
@@ -94,6 +99,8 @@ private fun PageBody(route: String) {
             )
         }
     }
+    // 全局知到重登弹窗只由当前前台 Activity 渲染；否则会由后台 MainActivity 弹出。
+    if (isForegroundActivity()) ZhsReloginDialog()
 }
 
 /** 全屏页面的导航出口：前进开新 Activity，返回 finish 自己。 */

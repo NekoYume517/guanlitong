@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,15 +90,21 @@ fun CxCoursesScreen(
     LaunchedEffect(Unit) { CxNotifySchedule.ensure(context) }
 
     val coordinator = remember(context) { com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context) }
+    var entryConsumed by rememberSaveable { mutableStateOf(false) }
+    var forceRefresh by remember { mutableStateOf(false) }
     LaunchedEffect(refreshKey, loggedIn) {
         if (!loggedIn) return@LaunchedEffect
         if (refreshKey == 0) {
             courses = coordinator.cached<List<CxCourse>>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.CX_COURSES)?.value
         }
+        val firstEntry = com.sdmu.guanlitong.data.refresh.PageEntryPolicy.shouldForce(entryConsumed)
+        entryConsumed = true
+        val manual = forceRefresh
+        forceRefresh = false
         loading = true
         when (val result = coordinator.refresh<List<CxCourse>>(
             com.sdmu.guanlitong.data.refresh.CacheRefreshService.CX_COURSES,
-            force = refreshKey > 0,
+            force = manual || firstEntry,
         )) {
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> { courses = result.cached.value; error = null }
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> { courses = result.cached.value; error = null }
@@ -123,7 +130,7 @@ fun CxCoursesScreen(
                 },
                 actions = {
                     if (loggedIn) {
-                        IconButton(onClick = { refreshKey++ }) {
+                        IconButton(onClick = { forceRefresh = true; refreshKey++ }) {
                             Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
                         }
                     }
@@ -146,19 +153,19 @@ fun CxCoursesScreen(
                 loading && courses == null -> CxColdStartLoading(
                     text = "正在读取课程列表",
                     resetKey = refreshKey,
-                    onRetry = { refreshKey++ },
+                    onRetry = { forceRefresh = true; refreshKey++ },
                 )
 
                 error != null && courses == null -> SdgyMessage(
                     text = error.orEmpty(),
                     modifier = Modifier.fillMaxSize(),
-                    onRetry = { refreshKey++ },
+                    onRetry = { forceRefresh = true; refreshKey++ },
                 )
 
                 courses.isNullOrEmpty() -> SdgyMessage(
                     text = "还没有加入任何课程",
                     modifier = Modifier.fillMaxSize(),
-                    onRetry = { refreshKey++ },
+                    onRetry = { forceRefresh = true; refreshKey++ },
                 )
 
                 else -> LazyColumn(

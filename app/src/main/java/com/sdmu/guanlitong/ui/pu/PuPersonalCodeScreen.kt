@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sdmu.guanlitong.data.pu.PuActions
 import com.sdmu.guanlitong.data.pu.PuPersonalCode
+import com.sdmu.guanlitong.data.pu.PuPersonalCodec
 import com.sdmu.guanlitong.data.pu.mask
 import com.sdmu.guanlitong.ui.sdgy.QrImage
 import com.sdmu.guanlitong.ui.sdgy.SdgyLoading
@@ -45,73 +47,103 @@ import kotlinx.coroutines.delay
 /** 二维码边长（§4.2）。 */
 private val PERSONAL_QR_SIZE = 352.dp
 
-/** `refresh` 的钳制范围（§4.2）：服务端给了越界值也不能把客户端拖死。 */
+/** `refresh` 钳制范围（§4.2）：服务端给越界值也不能把客户端拖死。 */
 private const val REFRESH_MIN_SECONDS = 5
 private const val REFRESH_MAX_SECONDS = 600
 
+/** 每隔这么久重新对一次服务端时间，纠正本机时钟漂移。 */
+private const val RESYNC_SECONDS = 300
+
 /**
- * 个人签到二维码。
+ * 我的签到码。
  *
- * 服务端 30s 换一次码（`refresh` 字段），页面按同一周期自动重取；
- * `LaunchedEffect` 随页面离开而取消，不会在后台空转。
+ * 官方个人码明文是 `xyhui://user/{uid}/{秒级时间戳}/{username}`，DES 加密后固定 76 字符。
+ * 刷新时**只有时间戳在变**，uid 与账号不变，所以本地就能重算：
+ *
+ * - 首次（以及每 [RESYNC_SECONDS] 秒、手动刷新）向服务端取一次 uid/username 与服务端秒；
+ * - 其余时间本机每秒推进时间戳、本地重新加密，**不再发请求**；
+ * - 时间戳以服务端时间锚定，否则签到员端的时间校验会判过期。
  */
 @Composable
 fun PuPersonalCodeScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val store = rememberPuCredStore()
 
-    var code by remember { mutableStateOf<PuPersonalCode?>(null) }
-    var remaining by remember { mutableIntStateOf(0) }
-    var total by remember { mutableIntStateOf(0) }
+    var seed by remember { mutableStateOf<PuPersonalCode?>(null) }
+    var code by remember { mutableStateOf<String?>(null) }
+    var anchorTs by remember { mutableLongStateOf(0L) }
+    var elapsed by remember { mutableIntStateOf(0) }
+    var refreshSeconds by remember { mutableIntStateOf(30) }
+    var remaining by remember { mutableIntStateOf(30) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var authLost by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
 
+    // 1) 取种子：uid / username / 服务端秒 / 刷新间隔
     LaunchedEffect(refreshKey, store.loggedIn) {
         if (!store.loggedIn) return@LaunchedEffect
+        if (seed == null) loading = true
+        when (val r = puCall(context) { PuActions.personalCode() }) {
+            is PuOutcome.Ok -> {
+                seed = r.value
+                anchorTs = r.value.ts
+                elapsed = 0
+                refreshSeconds = r.value.refresh.coerceIn(REFRESH_MIN_SECONDS, REFRESH_MAX_SECONDS)
+                remaining = refreshSeconds
+                code = r.value.code
+                error = null
+                loading = false
+            }
+
+            is PuOutcome.AuthLost -> {
+                authLost = true
+                loading = false
+            }
+
+            is PuOutcome.Fail -> {
+                loading = false
+                error = r.message
+                // 已有种子时继续用本地时间戳续跑，不因一次刷新失败就断码。
+                if (seed == null) return@LaunchedEffect
+            }
+        }
+    }
+
+    // 2) 本地 tick：每秒推进时间戳，到点重新加密，不发网络请求
+    LaunchedEffect(seed, refreshSeconds) {
+        val current = seed ?: return@LaunchedEffect
+        var sinceResync = 0
         while (true) {
-            if (code == null) loading = true
-            when (val r = puCall(context) { PuActions.personalCode() }) {
-                is PuOutcome.Ok -> {
-                    val fresh = r.value
-                    code = fresh
-                    error = null
-                    loading = false
-                    val seconds = fresh.refresh.coerceIn(REFRESH_MIN_SECONDS, REFRESH_MAX_SECONDS)
-                    total = seconds
-                    remaining = seconds
-                    while (remaining > 0) {
-                        delay(1_000L)
-                        remaining -= 1
-                    }
-                }
-
-                is PuOutcome.AuthLost -> {
-                    authLost = true
-                    loading = false
-                    return@LaunchedEffect
-                }
-
-                is PuOutcome.Fail -> {
-                    loading = false
-                    error = r.message
-                    // 已有旧码时继续展示，但按固定间隔重试；没有码时由错误态提供手动重试。
-                    if (code == null) return@LaunchedEffect
-                    delay(5_000L)
-                }
+            delay(1_000L)
+            if (authLost) return@LaunchedEffect
+            elapsed += 1
+            sinceResync += 1
+            remaining = (refreshSeconds - elapsed).coerceAtLeast(0)
+            if (elapsed >= refreshSeconds) {
+                elapsed = 0
+                remaining = refreshSeconds
+                anchorTs += refreshSeconds
+                val ts = anchorTs
+                code = runCatching {
+                    PuPersonalCodec.encode(current.uid, current.username, ts)
+                }.getOrElse { code }
+            }
+            if (sinceResync >= RESYNC_SECONDS) {
+                sinceResync = 0
+                refreshKey++
             }
         }
     }
 
     SdgyScaffold(
-        title = "我的二维码",
+        title = "我的签到码",
         onBack = onBack,
         modifier = modifier,
         actions = {
             if (store.loggedIn && !authLost) {
                 IconButton(onClick = { refreshKey++ }, enabled = !loading) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "立即换码")
+                    Icon(Icons.Outlined.Refresh, contentDescription = "立即刷新")
                 }
             }
         },
@@ -121,16 +153,16 @@ fun PuPersonalCodeScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier
 
             authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize().padding(padding))
 
-            loading && code == null -> SdgyLoading("正在生成二维码…", Modifier.fillMaxSize().padding(padding))
+            loading && code == null -> SdgyLoading("正在生成签到码…", Modifier.fillMaxSize().padding(padding))
 
-            code == null -> PuErrorState(
-                error ?: "二维码生成失败",
+            code == null || seed == null -> PuErrorState(
+                error ?: "签到码生成失败",
                 onRetry = { refreshKey++ },
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
 
             else -> {
-                val current = code!!
+                val current = seed!!
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -140,7 +172,7 @@ fun PuPersonalCodeScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     QrImage(
-                        text = current.code,
+                        text = code!!,
                         modifier = Modifier.size(PERSONAL_QR_SIZE),
                         sizePx = 1024,
                     )
@@ -161,29 +193,27 @@ fun PuPersonalCodeScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier
                     )
                     Spacer(Modifier.height(14.dp))
 
-                    if (total > 0) {
-                        val fraction = (remaining.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                        LinearProgressIndicator(
-                            progress = { fraction },
-                            modifier = Modifier.fillMaxWidth(),
+                    val fraction = (remaining.toFloat() / refreshSeconds.toFloat()).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (remaining > 0) "$remaining 秒后自动刷新" else "正在换码…",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                if (remaining > 0) "$remaining 秒后自动换码" else "正在换码…",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                "每 $total 秒刷新",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            "每 $refreshSeconds 秒刷新",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
 
                     if (error != null) {
@@ -197,7 +227,7 @@ fun PuPersonalCodeScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "换码失败，展示的是上一张码",
+                                    "刷新失败，展示的是上一次的码",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.weight(1f),
@@ -209,14 +239,14 @@ fun PuPersonalCodeScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier
 
                     Spacer(Modifier.height(18.dp))
                     Text(
-                        "二维码内含加密后的账号标识，仅供活动签到时对方扫码使用；截图转发等同出示本人凭证。",
+                        "让签到员用「签到员扫码」对准这个二维码，扫到即完成签到。二维码每 $refreshSeconds 秒自动更换，截图会过期。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "编码长度 ${current.code.length} 字符",
+                        "码长 ${code!!.length} 字符 · 本地生成",
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),

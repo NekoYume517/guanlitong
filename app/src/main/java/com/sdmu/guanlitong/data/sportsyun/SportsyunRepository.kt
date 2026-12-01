@@ -37,6 +37,7 @@ interface SportsyunSessionStore {
 interface SportsyunTransport {
     suspend fun login(username: String, password: String): SportsyunSession
     suspend fun restore(session: SportsyunSession)
+    suspend fun changePassword(oldPassword: String, newPassword: String, studentId: String)
     suspend fun current(): String
     suspend fun history(): String
     suspend fun prescription(): String
@@ -46,6 +47,8 @@ interface SportsyunTransport {
 class SportsyunHttpTransport(private val http: SportsyunHttp = SportsyunHttp()) : SportsyunTransport {
     override suspend fun login(username: String, password: String) = http.login(username, password)
     override suspend fun restore(session: SportsyunSession) = http.restore(session)
+    override suspend fun changePassword(oldPassword: String, newPassword: String, studentId: String) =
+        http.changePassword(oldPassword, newPassword, studentId)
     override suspend fun current() = http.current()
     override suspend fun history() = http.history()
     override suspend fun prescription() = http.prescription()
@@ -76,9 +79,20 @@ class SportsyunSessionManager(
 
     init {
         sessionStore.read()?.let { saved ->
-            if (saved.cookies["JSESSIONID"].isNullOrBlank()) sessionStore.clear() else session = saved
+            if (saved.cookies["JSESSIONID"].isNullOrBlank()) {
+                sessionStore.clear()
+            } else {
+                session = saved.copy(requiresPasswordChange = preferences.initialPasswordRequired())
+            }
         }
         signedOut = !accountProvider().loggedIn
+        if (session?.requiresPasswordChange == true) {
+            _state.value = SportsyunAuthState(
+                username = accountProvider().username,
+                ready = true,
+                requiresPasswordChange = true,
+            )
+        }
     }
 
     suspend fun login(username: String, password: String, rememberPassword: Boolean) = mutex.withLock {
@@ -89,11 +103,37 @@ class SportsyunSessionManager(
         session = fresh
         sessionStore.write(fresh)
         if (rememberPassword) vault.write(password) else vault.clear()
-        preferences.setInitialPasswordRequired(false)
+        preferences.setInitialPasswordRequired(fresh.requiresPasswordChange)
         signedOut = false
-        _state.value = SportsyunAuthState(username = username.trim(), ready = true)
+        _state.value = SportsyunAuthState(
+            username = username.trim(),
+            ready = true,
+            requiresPasswordChange = fresh.requiresPasswordChange,
+        )
         generation++
     }
+
+    /** 原生改密成功后清会话与旧密码，必须用新密码重新登录。 */
+    suspend fun changePassword(oldPassword: String, newPassword: String) = mutex.withLock {
+        val active = session ?: throw SportsyunException(SportsyunErrorKind.AUTH, "请先登录体测账号")
+        if (oldPassword.isBlank()) throw SportsyunException(SportsyunErrorKind.AUTH, "请输入原始密码")
+        if (newPassword.length < 6) throw SportsyunException(SportsyunErrorKind.AUTH, "密码长度不能小于6位")
+        val studentId = accountProvider().username.ifBlank { _state.value.username }
+        transportPermit.withPermit {
+            transport.restore(active)
+            transport.changePassword(oldPassword, newPassword, studentId)
+        }
+        session = null
+        sessionStore.clear()
+        vault.clear()
+        preferences.setInitialPasswordRequired(false)
+        signedOut = true
+        _state.value = SportsyunAuthState()
+        generation++
+    }
+
+    val requiresPasswordChange: Boolean get() = session?.requiresPasswordChange == true
+    val hasSession: Boolean get() = session?.cookies?.get("JSESSIONID")?.isNotBlank() == true
 
     fun markInitialPasswordRequired() {
         if (preferences.initialPasswordRequired()) return
@@ -205,6 +245,7 @@ class SportsyunRepository internal constructor(
     val needsInitialPasswordChange = MutableStateFlow(session.needsInitialPasswordChange())
     val savedPassword get() = session.savedPassword()
     val webSession get() = session.webSession()
+    val hasSession get() = session.hasSession
     val account get() = session.accountProvider()
     val loggedIn = MutableStateFlow(account.loggedIn)
     fun refreshAccount() {
@@ -224,7 +265,40 @@ class SportsyunRepository internal constructor(
     suspend fun login(username: String, password: String, rememberPassword: Boolean) {
         session.login(username, password, rememberPassword)
         loggedIn.value = true
+        needsInitialPasswordChange.value = session.requiresPasswordChange
+        refreshAccount()
+    }
+
+    /** 原生改密：成功后清除会话与旧密码，账号回到未登录状态。 */
+    suspend fun changePassword(oldPassword: String, newPassword: String) {
+        session.changePassword(oldPassword, newPassword)
+        accountStore?.signOut(SPORTSYUN_SERVICE_ID, clearPassword = true)
+        loggedIn.value = false
         needsInitialPasswordChange.value = false
+        refreshAccount()
+    }
+
+    /**
+     * 改密确认成功后的自动登录。只应在 [changePassword] 成功返回后调用；
+     * 新密码只在本次调用内使用，不写日志、路由或偏好（记住密码仍走 AccountStore Keystore）。
+     */
+    suspend fun loginAfterPasswordChange(
+        username: String,
+        newPassword: String,
+        rememberPassword: Boolean,
+    ) {
+        if (username.isBlank()) throw SportsyunException(SportsyunErrorKind.AUTH, "缺少学号，请重新登录")
+        login(username, newPassword, rememberPassword)
+        if (needsInitialPasswordChange.value) {
+            completePasswordChange()
+            throw SportsyunException(SportsyunErrorKind.AUTH, "密码已修改，但站点仍要求重新登录")
+        }
+        accountStore?.markLoggedIn(
+            serviceId = SPORTSYUN_SERVICE_ID,
+            username = username,
+            password = if (rememberPassword) newPassword else null,
+        )
+        if (!rememberPassword) accountStore?.forgetPassword(SPORTSYUN_SERVICE_ID)
         refreshAccount()
     }
 
@@ -253,19 +327,27 @@ class SportsyunRepository internal constructor(
     fun forgetPassword() = session.forgetPassword()
 
     suspend fun current(): SportsyunCurrent = withContext(Dispatchers.IO) {
-        session.withSession { SportsyunParser.current(sessionTransport.current()) }
+        data { session.withSession { SportsyunParser.current(sessionTransport.current()) } }
     }
 
     suspend fun history(): List<SportsyunHistoryRecord> = withContext(Dispatchers.IO) {
-        session.withSession { SportsyunParser.history(sessionTransport.history()) }
+        data { session.withSession { SportsyunParser.history(sessionTransport.history()) } }
     }
 
     suspend fun prescription(): SportsyunPrescription = withContext(Dispatchers.IO) {
-        session.withSession { SportsyunParser.prescription(sessionTransport.prescription()) }
+        data { session.withSession { SportsyunParser.prescription(sessionTransport.prescription()) } }
     }
 
     suspend fun standards(): SportsyunStandards = withContext(Dispatchers.IO) {
-        session.withSession { SportsyunParser.standards(sessionTransport.standards()) }
+        data { session.withSession { SportsyunParser.standards(sessionTransport.standards()) } }
+    }
+
+    /** 站点把数据请求重定向到改密页时，同步界面门槛，改为走原生改密。 */
+    private suspend fun <T> data(block: suspend () -> T): T = try {
+        block()
+    } catch (e: SportsyunException) {
+        if (e.kind == SportsyunErrorKind.PASSWORD_REQUIRED) needsInitialPasswordChange.value = true
+        throw e
     }
 
     private val sessionTransport: SportsyunTransport get() = session.transport

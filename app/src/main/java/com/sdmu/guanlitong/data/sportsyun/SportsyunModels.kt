@@ -62,7 +62,11 @@ data class SportsyunStandards(
     val bonus: SportsyunGrid,
 )
 
-data class SportsyunSession(val cookies: Map<String, String>)
+/** 登录被接受但仍需修改密码时，会话保留用于原生的改密提交。 */
+data class SportsyunSession(
+    val cookies: Map<String, String>,
+    val requiresPasswordChange: Boolean = false,
+)
 
 enum class SportsyunErrorKind {
     AUTH,

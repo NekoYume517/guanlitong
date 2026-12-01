@@ -117,6 +117,9 @@ object JwxtSemesters {
         else -> null
     }
 
+    /** 单个学期的显示名，课程条目里只显示「第一学期」而不带学年。 */
+    fun termLabel(code: String): String = formatTerm(code.trim()).orEmpty().ifBlank { code.trim() }
+
     private fun formatTerm(code: String): String? = when {
         TERM_NAMES[code] != null -> TERM_NAMES[code]
         code.isBlank() -> ""

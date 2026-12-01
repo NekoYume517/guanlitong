@@ -44,8 +44,13 @@ object PuActions {
     }
 
     /**
-     * GPS 签到。先取详情做本地判定（`whySignIn`），判定不通过返回
-     * `{ok:false, id, name, reason}`，不请求服务端——与上游一致。
+     * 学生自助签到。按 `baseInfo.signType` 分流（官方三条独立路径）：
+     *
+     * - 1 / 2 扫码：本地不发请求，提示改用「我的签到码」由签到员扫码；
+     * - 3 外勤：[signInGps]；
+     * - 4 活动码：必须走 [codeSignIn]，没有码不发请求。
+     *
+     * 旧实现无条件打 `signInGps`，对扫码类活动会被服务端回「活动未开放定位签到」。
      */
     suspend fun signIn(id: Long, address: String? = null): JSONObject {
         val api = PuRuntime.requireApi()
@@ -53,16 +58,26 @@ object PuActions {
         val base = detail.optJSONObject("baseInfo") ?: JSONObject()
         val status = detail.optJSONObject("userStatus") ?: JSONObject()
         val name = base.optStringLoose("name")
-        val why = whySignIn(base, status)
-        if (why.isNotEmpty()) {
-            return JSONObject().put("ok", false).put("id", id).put("name", name).put("reason", why)
+        val why = whySelfSignIn(base, status)
+        if (why.isNotEmpty()) return blocked(id, name, why)
+
+        return when (signEntryOf(base.optIntLoose("signType"))) {
+            PuSignEntry.GPS -> signInGps(api, id, base, name, address)
+            PuSignEntry.ACTIVITY_CODE -> blocked(id, name, "该活动需要活动码签到，请使用活动码入口")
+            PuSignEntry.PERSONAL_QR -> blocked(id, name, "该活动为扫码签到，请出示「我的签到码」由签到员扫码")
+            PuSignEntry.UNKNOWN -> blocked(id, name, "活动未配置签到方式")
         }
+    }
 
-        var addr = address?.trim().orEmpty()
-        if (addr.isEmpty()) addr = base.optStringLoose("signPlace")
-        if (addr.isEmpty()) addr = base.optStringLoose("address")
-        if (addr.isEmpty()) addr = "定位签到"
-
+    /** 外勤签到（`/apis/activity/signInGps`）。 */
+    private suspend fun signInGps(
+        api: PuApi,
+        id: Long,
+        base: JSONObject,
+        name: String,
+        address: String?,
+    ): JSONObject {
+        val addr = resolveAddress(base, address)
         val body = JSONObject().put("activityId", id).put("signInAddress", addr)
         val lat = base.optStringLoose("signLat")
         val lng = base.optStringLoose("signLong")
@@ -74,6 +89,33 @@ object PuActions {
             .put("addr", addr).put("result", result)
     }
 
+    /**
+     * 签到员代签：把 [uid] 这个人签到 [id] 活动上（`/apis/activity/signIn`）。
+     *
+     * 官方判定顺序是「mid 属于活动成员」→「操作人是签到员」，所以这里**不检查**
+     * 当前登录人的报名/签到状态——签到员本人通常并未报名。
+     * 非签到员调用会被服务端回 `code=9405 不是签到员`，按原样透出。
+     */
+    suspend fun signInFor(id: Long, uid: String, address: String? = null): JSONObject {
+        val u = uid.trim()
+        if (u.isEmpty() || !u.all { it.isDigit() }) throw PuException("签到对象 uid 非法", 400)
+        val api = PuRuntime.requireApi()
+        val detail = api.api("POST", "/apis/activity/info", JSONObject().put("id", id))
+        val base = detail.optJSONObject("baseInfo") ?: JSONObject()
+        val name = base.optStringLoose("name")
+        val why = whyScanSignIn(base)
+        if (why.isNotEmpty()) return blocked(id, name, why)
+
+        val body = JSONObject().put("activityId", id).put("mid", u.toLong())
+        val result = api.api("POST", "/apis/activity/signIn", body)
+        return JSONObject().put("ok", true).put("id", id).put("name", name)
+            .put("mode", "signer").put("mid", u).put("result", result)
+    }
+
+    /**
+     * 学生自助签退。扫码类活动的官方签退同样需要签到员，学生侧只保留定位签退；
+     * 活动码类不提供自助签退入口。
+     */
     suspend fun signOut(id: Long, address: String? = null): JSONObject {
         val api = PuRuntime.requireApi()
         val detail = api.api("POST", "/apis/activity/info", JSONObject().put("id", id))
@@ -81,19 +123,30 @@ object PuActions {
         val status = detail.optJSONObject("userStatus") ?: JSONObject()
         val name = base.optStringLoose("name")
         val why = whySignOut(base, status)
-        if (why.isNotEmpty()) {
-            return JSONObject().put("ok", false).put("id", id).put("name", name).put("reason", why)
-        }
+        if (why.isNotEmpty()) return blocked(id, name, why)
 
-        var addr = address?.trim().orEmpty()
-        if (addr.isEmpty()) addr = base.optStringLoose("signPlace")
-        if (addr.isEmpty()) addr = base.optStringLoose("address")
-        if (addr.isEmpty()) addr = "定位签到"
-
+        val addr = resolveAddress(base, address)
         val body = JSONObject().put("activityId", id).put("signInAddress", addr)
         val result = api.api("POST", "/apis/activity/signOutGps", body)
         return JSONObject().put("ok", true).put("id", id).put("name", name)
             .put("addr", addr).put("result", result)
+    }
+
+    /** 签到员代签退：`/apis/activity/signOut`，参数与 [signInFor] 同构。 */
+    suspend fun signOutFor(id: Long, uid: String): JSONObject {
+        val u = uid.trim()
+        if (u.isEmpty() || !u.all { it.isDigit() }) throw PuException("签退对象 uid 非法", 400)
+        val api = PuRuntime.requireApi()
+        val detail = api.api("POST", "/apis/activity/info", JSONObject().put("id", id))
+        val base = detail.optJSONObject("baseInfo") ?: JSONObject()
+        val name = base.optStringLoose("name")
+        val why = whyScanSignIn(base)
+        if (why.isNotEmpty()) return blocked(id, name, why)
+
+        val body = JSONObject().put("activityId", id).put("mid", u.toLong())
+        val result = api.api("POST", "/apis/activity/signOut", body)
+        return JSONObject().put("ok", true).put("id", id).put("name", name)
+            .put("mode", "signer").put("mid", u).put("result", result)
     }
 
     suspend fun signStatus(id: Long): PuSignStatus {
@@ -123,9 +176,12 @@ object PuActions {
     /**
      * 主办方签到码。
      *
-     * - `mid` 优先用服务端毫秒时间戳（`/apis/system/time`），拿不到才用本机时钟（`src=local`）；
-     * - payload 按「full → 截断 title（level=cut）→ slim」逐级降级，保证 UTF-8 ≤ 120 字节（§6.4）；
-     * - `code` 是 payload 里的 `code` 值（毫秒时间戳字符串），`payload` 是要渲染进二维码的 JSON。
+     * - `code` 是**秒级**时间戳，优先取服务端（`/apis/system/time`），拿不到才用本机时钟
+     *   （`src=local`）。旧实现用毫秒，与官方个人码里的秒级时间戳（10 位）不一致，
+     *   扫码端校验时间会判过期。
+     * - payload 结构 `{"code","id","title","type":1}`，字段名与官方 `QrCode` 实体一致。
+     * - 不设字节上限降级：官方 `QrCode` 只有 4 个字段，未见 120 字节限制；
+     *   二维码容量远大于此，强行降级反而会让内容偏离官方格式。
      */
     suspend fun signCode(id: Long): PuSignCode {
         val api = PuRuntime.requireApi()
@@ -133,59 +189,58 @@ object PuActions {
         val base = detail.optJSONObject("baseInfo") ?: JSONObject()
         val name = base.optStringLoose("name")
 
-        var mid = sysTimeMs(api)
-        val src = if (mid > 0L) "server" else "local"
-        if (mid <= 0L) mid = System.currentTimeMillis()
+        val serverTs = runCatching { serverSeconds(api) }.getOrElse { error ->
+            if (error is PuException && error.code == 401) throw error
+            0L
+        }
+        val ts = if (serverTs > 0L) serverTs else System.currentTimeMillis() / 1000L
+        val src = if (serverTs > 0L) "server" else "local"
         val refresh = qrRefresh(api)
 
-        val full = JSONObject()
-            .put("code", mid.toString())
+        val payload = JSONObject()
+            .put("code", ts.toString())
             .put("id", id.toString())
             .put("title", name)
             .put("type", 1)
-        val slim = JSONObject()
-            .put("code", mid.toString())
-            .put("id", id.toString())
-            .put("type", 1)
-        val fitted = fitSignPayload(full, slim)
+            .toString()
 
         return PuSignCode(
-            code = mid.toString(),
-            mid = mid.toString(),
-            payload = fitted.json,
-            level = fitted.level,
+            code = ts.toString(),
+            mid = ts.toString(),
+            payload = payload,
+            level = "full",
             src = src,
             refresh = refresh,
+            activityId = id,
         )
     }
 
     /**
-     * 扫签到码签到：签到码里的活动 id（如果有）必须与当前活动一致；
-     * `mid` 能转数字时按 int64 发，否则按字符串发（§2.6 第 8 条）。
+     * 扫任意 PU 码 → 按内容类型分流：
+     *
+     * - 个人码 / 裸 uid → [signInFor]（签到员扫学生）；
+     * - 主办方活动码 → [codeSignIn]（学生扫主办方），并校验活动归属。
+     *
+     * 旧实现把活动码里的 `code`（时间戳）当 `mid` 提交，必然被服务端拒「你不是活动成员」。
      */
     suspend fun scanSignIn(id: Long, raw: String): JSONObject {
-        val api = PuRuntime.requireApi()
-        val detail = api.api("POST", "/apis/activity/info", JSONObject().put("id", id))
-        val base = detail.optJSONObject("baseInfo") ?: JSONObject()
-        val status = detail.optJSONObject("userStatus") ?: JSONObject()
-        val name = base.optStringLoose("name")
-        val why = whySignIn(base, status)
-        if (why.isNotEmpty()) {
-            return JSONObject().put("ok", false).put("id", id).put("name", name).put("reason", why)
-        }
+        val payload = PuScan.parse(raw)
+        return when (payload.kind) {
+            PuScanKind.ACTIVITY_CODE -> {
+                if (payload.activityId > 0L && payload.activityId != id) {
+                    throw PuException("签到码属于活动 ${payload.activityId}，与当前活动 $id 不一致", 400)
+                }
+                if (payload.ts.isEmpty()) throw PuException("签到码里没有时间戳", 400)
+                codeSignIn(id, payload.ts)
+            }
 
-        val (mid, aid) = parseMid(raw)
-        if (mid.isEmpty()) throw PuException("签到码为空", 400)
-        if (aid.isNotEmpty() && aid != id.toString()) {
-            throw PuException("签到码属于活动 $aid，与当前活动 $id 不一致", 400)
-        }
+            PuScanKind.PERSONAL, PuScanKind.BARE_UID -> {
+                if (payload.uid.isEmpty()) throw PuException("签到码里没有可用 uid", 400)
+                signInFor(id, payload.uid)
+            }
 
-        val body = JSONObject().put("activityId", id)
-        val midNum = mid.toLongOrNull() ?: 0L
-        if (midNum > 0L) body.put("mid", midNum) else body.put("mid", mid)
-        val result = api.api("POST", "/apis/activity/signIn", body)
-        return JSONObject().put("ok", true).put("id", id).put("name", name)
-            .put("mode", "qr").put("mid", mid).put("result", result)
+            PuScanKind.TEXT -> throw PuException("无法识别的签到码", 400)
+        }
     }
 
     /** 活动码（数字时间戳）签到，走 GET + 查询串，地址 / 经纬度 / 地点按上游顺序补齐。 */
@@ -195,18 +250,14 @@ object PuActions {
         val base = detail.optJSONObject("baseInfo") ?: JSONObject()
         val status = detail.optJSONObject("userStatus") ?: JSONObject()
         val name = base.optStringLoose("name")
-        val why = whySignIn(base, status)
-        if (why.isNotEmpty()) {
-            return JSONObject().put("ok", false).put("id", id).put("name", name).put("reason", why)
-        }
+        val why = whySelfSignIn(base, status)
+        if (why.isNotEmpty()) return blocked(id, name, why)
 
-        val ts = tsMs(code)
-        if (ts <= 0L) throw PuException("活动码必须是数字时间戳（10/13 位）", 400)
+        // 活动码本身就是时间戳，按原文发送；不要做秒/毫秒换算，否则与码内值不一致。
+        val ts = code.trim().toLongOrNull()
+        if (ts == null || ts <= 0L) throw PuException("活动码必须是数字时间戳（10/13 位）", 400)
 
-        var addr = address?.trim().orEmpty()
-        if (addr.isEmpty()) addr = base.optStringLoose("signPlace")
-        if (addr.isEmpty()) addr = base.optStringLoose("address")
-        if (addr.isEmpty()) addr = "定位签到"
+        val addr = resolveAddress(base, address)
 
         val qs = StringBuilder("activityId=").append(id)
             .append("&timestamp=").append(ts)
@@ -595,11 +646,44 @@ object PuActions {
         return ""
     }
 
-    private fun whySignIn(base: JSONObject, status: JSONObject): String {
+    /** `signType` → 签到入口。官方取值：1/2 扫码、3 外勤、4 活动码。 */
+    internal fun signEntryOf(signType: Int): PuSignEntry = when (signType) {
+        1, 2 -> PuSignEntry.PERSONAL_QR
+        3 -> PuSignEntry.GPS
+        4 -> PuSignEntry.ACTIVITY_CODE
+        else -> PuSignEntry.UNKNOWN
+    }
+
+    /** 统一构造「本地判定未通过」的返回体，避免各处重复。 */
+    private fun blocked(id: Long, name: String, reason: String): JSONObject =
+        JSONObject().put("ok", false).put("id", id).put("name", name).put("reason", reason)
+
+    /** 签到/签退地址：入参 → `signPlace` → `address` → 兜底文案。 */
+    private fun resolveAddress(base: JSONObject, address: String?): String {
+        address?.trim().orEmpty().let { if (it.isNotEmpty()) return it }
+        base.optStringLoose("signPlace").let { if (it.isNotEmpty()) return it }
+        base.optStringLoose("address").let { if (it.isNotEmpty()) return it }
+        return "定位签到"
+    }
+
+    /**
+     * 学生自助签到的前置判定：必须已报名、未签到。
+     *
+     * 只用于「自己给自己签」；签到员代签走 [whyScanSignIn]。
+     */
+    private fun whySelfSignIn(base: JSONObject, status: JSONObject): String {
         if (status.optIntLoose("hasJoin") != 1) return "未报名"
         if (status.optIntLoose("hasSignIn") == 1) return "已签到，请勿重复"
         return signWindow(base)
     }
+
+    /**
+     * 代签前置判定：**只看活动是否在签到窗口内**。
+     *
+     * 签到员本人通常没有报名，所以这里绝不能检查 `hasJoin` / `hasSignIn`
+     * （旧实现两者都查，导致签到员恒定被「未报名」挡住）。
+     */
+    private fun whyScanSignIn(base: JSONObject): String = signWindow(base)
 
     private fun whySignOut(base: JSONObject, status: JSONObject): String {
         if (status.optIntLoose("hasJoin") != 1) return "未报名"

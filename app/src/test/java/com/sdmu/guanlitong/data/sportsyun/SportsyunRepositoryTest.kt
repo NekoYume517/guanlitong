@@ -6,7 +6,11 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -119,16 +123,107 @@ class SportsyunRepositoryTest {
         assertEquals(0, transport.currentReads.get())
     }
 
+    @Test fun loginRequiringPasswordChangeKeepsSessionForNativeChange() = runBlocking {
+        val transport = FakeTransport(::fixture).apply { requiresChange = true }
+        val repo = repository(transport)
+        repo.login("student", "initial-password", rememberPassword = true)
+        assertTrue(repo.needsInitialPasswordChange.value)
+        assertTrue(repo.hasSession)
+        val error = runCatching { repo.current() }.exceptionOrNull() as SportsyunException
+        assertEquals(SportsyunErrorKind.INITIAL_PASSWORD, error.kind)
+        assertEquals(0, transport.currentReads.get())
+    }
+
+    @Test fun autoLoginAfterPasswordChangeSucceeds() = runBlocking {
+        val transport = FakeTransport(::fixture).apply { requiresChange = true }
+        val repo = repository(transport)
+        repo.login("student", "initial-password", rememberPassword = true)
+        repo.changePassword("initial-password", "new-password")
+        transport.requiresChange = false
+        repo.loginAfterPasswordChange("student", "new-password", rememberPassword = true)
+        assertEquals(2, transport.logins.get())
+        assertTrue(repo.hasSession)
+        assertFalse(repo.needsInitialPasswordChange.value)
+        assertEquals("new-password", repo.savedPassword)
+    }
+
+    @Test fun autoLoginFailureAfterPasswordChangeThrowsAndStaysLoggedOut() = runBlocking {
+        val transport = FakeTransport(::fixture).apply { requiresChange = true }
+        val repo = repository(transport)
+        repo.login("student", "initial-password", rememberPassword = true)
+        repo.changePassword("initial-password", "new-password")
+        transport.failLogin = true
+        val error = runCatching {
+            repo.loginAfterPasswordChange("student", "new-password", rememberPassword = true)
+        }.exceptionOrNull() as SportsyunException
+        assertEquals(SportsyunErrorKind.AUTH, error.kind)
+        assertFalse(repo.hasSession)
+        assertEquals(null, repo.savedPassword)
+    }
+
+    @Test fun changePasswordNetworkFailureKeepsSessionAndSkipsLogin() = runBlocking {
+        val transport = FakeTransport(::fixture).apply { requiresChange = true; failChange = true }
+        val repo = repository(transport)
+        repo.login("student", "initial-password", rememberPassword = true)
+        val loginsBefore = transport.logins.get()
+        val error = runCatching {
+            repo.changePassword("initial-password", "new-password")
+        }.exceptionOrNull() as SportsyunException
+        assertEquals(SportsyunErrorKind.NETWORK, error.kind)
+        assertEquals(loginsBefore, transport.logins.get())
+        assertTrue(repo.hasSession)
+        assertTrue(repo.needsInitialPasswordChange.value)
+    }
+
+    @Test fun autoLoginCancellationPropagates() = runBlocking {
+        val transport = FakeTransport(::fixture).apply { requiresChange = true }
+        val repo = repository(transport)
+        repo.login("student", "initial-password", rememberPassword = true)
+        repo.changePassword("initial-password", "new-password")
+        transport.suspendLogin = true
+        val job = launch {
+            runCatching { repo.loginAfterPasswordChange("student", "new-password", true) }
+        }
+        repeat(10) { yield() }
+        job.cancelAndJoin()
+        assertTrue(job.isCancelled)
+    }
+
+    @Test fun nativeChangePasswordUsesSessionThenClearsIt() = runBlocking {
+        val transport = FakeTransport(::fixture).apply { requiresChange = true }
+        val repo = repository(transport)
+        repo.login("student", "initial-password", rememberPassword = true)
+        repo.changePassword("initial-password", "new-password")
+        assertEquals(listOf("initial-password" to "new-password"), transport.passwordChanges)
+        assertEquals("student", transport.lastStudentId)
+        assertFalse(repo.hasSession)
+        assertFalse(repo.needsInitialPasswordChange.value)
+        assertEquals(null, repo.savedPassword)
+        val error = runCatching { repo.current() }.exceptionOrNull() as SportsyunException
+        assertEquals(SportsyunErrorKind.AUTH, error.kind)
+    }
+
     private class FakeTransport(private val fixtures: (String) -> String) : SportsyunTransport {
         val logins = AtomicInteger()
         val currentReads = AtomicInteger()
+        val passwordChanges = mutableListOf<Pair<String, String>>()
+        var lastStudentId = ""
         var failLogin = false
+        var requiresChange = false
+        var failChange = false
+        var suspendLogin = false
         override suspend fun login(username: String, password: String): SportsyunSession {
             logins.incrementAndGet()
+            if (suspendLogin) awaitCancellation()
             if (failLogin) throw SportsyunException(SportsyunErrorKind.AUTH, "登录失败")
-            return SportsyunSession(mapOf("JSESSIONID" to "new"))
+            return SportsyunSession(mapOf("JSESSIONID" to "new"), requiresPasswordChange = requiresChange)
         }
         override suspend fun restore(session: SportsyunSession) {}
+        override suspend fun changePassword(oldPassword: String, newPassword: String, studentId: String) {
+            if (failChange) throw SportsyunException(SportsyunErrorKind.NETWORK, "网络连接失败")
+            passwordChanges += oldPassword to newPassword
+            lastStudentId = studentId
+        }
         override suspend fun current(): String {
             if (currentReads.incrementAndGet() == 1) {
                 throw SportsyunException(SportsyunErrorKind.AUTH, "过期")

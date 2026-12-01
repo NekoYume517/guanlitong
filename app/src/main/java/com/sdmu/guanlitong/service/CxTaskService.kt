@@ -25,12 +25,16 @@ import com.sdmu.guanlitong.data.cx.CX_CODE_AUTH
 import com.sdmu.guanlitong.data.cx.CX_CODE_RISK
 import com.sdmu.guanlitong.data.cx.cxSignPollIntervalMs
 import com.sdmu.guanlitong.data.cx.CxCourse
+import com.sdmu.guanlitong.data.cx.CxCredStore
 import com.sdmu.guanlitong.data.cx.CxException
+import com.sdmu.guanlitong.data.cx.CxProgressRecord
+import com.sdmu.guanlitong.data.cx.CxProgressStore
 import com.sdmu.guanlitong.data.cx.CxRemoteSignGateway
 import com.sdmu.guanlitong.data.cx.CxRemoteStudyGateway
 import com.sdmu.guanlitong.data.cx.CxRepository
 import com.sdmu.guanlitong.data.cx.CxSignBrief
 import com.sdmu.guanlitong.data.cx.CxSignLoopGuard
+import com.sdmu.guanlitong.data.cx.signAccountKey
 import com.sdmu.guanlitong.data.cx.CxSignNotice
 import com.sdmu.guanlitong.data.cx.CxSignNoticeItem
 import com.sdmu.guanlitong.data.cx.CxSignRunner
@@ -41,6 +45,7 @@ import com.sdmu.guanlitong.data.cx.CxStudyEngine
 import com.sdmu.guanlitong.data.cx.CxStudyEvent
 import com.sdmu.guanlitong.data.cx.CxStudySnapshot
 import com.sdmu.guanlitong.data.cx.CxStudySnapshotStore
+import com.sdmu.guanlitong.data.cx.CxStudySummary
 import com.sdmu.guanlitong.data.cx.cxSignModeLabel
 import com.sdmu.guanlitong.data.cx.displayName
 import com.sdmu.guanlitong.data.cx.signAccountKey
@@ -275,6 +280,8 @@ class CxTaskService : Service() {
         notify("${course.name} · 扫描章节")
 
         val gateway = CxRemoteStudyGateway(CxRepository(applicationContext))
+        // 刷课开始前的可靠进度；结束时只在这个基线上累加，避免刷课途中详情页扫描造成重复计数。
+        val progressBefore = progressForCourse(course)
         val summary = try {
             CxStudyEngine(gateway).run(course, onlyJobid) { handleEvent(it) }
         } catch (e: CancellationException) {
@@ -306,6 +313,7 @@ class CxTaskService : Service() {
         Log.i(TAG, "finish course=${course.name} total=${summary.total} " +
             "passed=${summary.passed} failed=${summary.failed} " +
             "missed=${missed.size} error=$error text=$text")
+        writeProgressFromBrush(course, summary, error, missed.size, progressBefore)
         if (missed.isNotEmpty()) Log.w(TAG, "partial missed=${missed.joinToString("、")}")
         CxTaskStatus.finish(
             message = text,
@@ -400,6 +408,41 @@ private suspend fun runSignLoop() {
         )
         delay(nextMs)
     }
+}
+
+/**
+ * 刷课结束后回写课程进度。
+ *
+ * 刷课队列只含音视频任务点，没有整门课的可靠 total；因此只在课程详情页已经写过
+ * 记录（有可靠 total）时，把本次新通过的任务点累加上去。拿不到 total 或本次有
+ * 失败/未取到章节/取消时不写，避免猜整门课进度。
+ */
+private fun Context.writeProgressFromBrush(
+    course: CxCourse,
+    summary: CxStudySummary,
+    fatalError: String?,
+    missedCount: Int,
+    previous: CxProgressRecord?,
+) {
+    if (fatalError != null || summary.cancelled || missedCount > 0 || summary.passed <= 0) return
+    if (previous == null || previous.total <= 0) return
+    val session = CxCredStore(applicationContext).session ?: return
+    val accountKey = signAccountKey(session)
+    if (accountKey.isBlank()) return
+    val passed = (previous.passed + summary.passed).coerceAtMost(previous.total)
+    CxProgressStore.save(
+        context = applicationContext,
+        accountKey = accountKey,
+        record = previous.copy(passed = passed, savedAt = System.currentTimeMillis()),
+    )
+}
+
+private fun Context.progressForCourse(course: CxCourse): CxProgressRecord? {
+    val session = CxCredStore(applicationContext).session ?: return null
+    val accountKey = signAccountKey(session)
+    if (accountKey.isBlank()) return null
+    return CxProgressStore.load(applicationContext, accountKey)
+        .firstOrNull { it.courseId == course.courseId && it.clazzId == course.clazzId }
 }
 
 /**

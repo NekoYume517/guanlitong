@@ -109,12 +109,86 @@ object JwxtTeachingPlanTools {
         return null
     }
 
+    /** 办学形式代码转显示文本；未知值原样返回，空值返回空串。 */
+    fun trainingFormLabel(raw: String): String = when (raw.trim()) {
+        "1" -> "全日制"
+        "2" -> "非全日制"
+        "3" -> "其他"
+        else -> raw.trim()
+    }
+
+    /** 是否归档：兼容 1/0、是/否；缺失返回空串，界面不显示这一项。 */
+    fun archivedLabel(raw: String): String = when (raw.trim().lowercase()) {
+        "1", "是", "true" -> "是"
+        "0", "否", "false" -> "否"
+        else -> raw.trim()
+    }
+
+    /** 计划概要：只返回有值的字段，界面上不用猜哪些字段缺失。 */
+    fun planSummary(plan: TeachingPlanItem): List<Pair<String, String>> = buildList {
+        plan.major.takeIf { it.isNotBlank() }?.let { add("专业" to it) }
+        plan.majorNo.takeIf { it.isNotBlank() }?.let { add("专业代码" to it) }
+        plan.grade.takeIf { it.isNotBlank() }?.let { add("年级" to it) }
+        plan.planYearName.takeIf { it.isNotBlank() }?.let { add("计划学年" to it) }
+        plan.years.takeIf { it.isNotBlank() }?.let { add("学制" to "$it 年") }
+        plan.courseCount.takeIf { it.isNotBlank() }?.let { add("课程数" to "$it 门") }
+        trainingFormLabel(plan.trainingForm).takeIf { it.isNotBlank() }?.let { add("办学形式" to it) }
+        plan.category.takeIf { it.isNotBlank() }?.let { add("大类标识" to it) }
+        archivedLabel(plan.archived).takeIf { it.isNotBlank() }?.let { add("是否归档" to it) }
+    }
+
+    /** 课程的属性标签，按固定顺序，界面直接按顺序排。 */
+    fun courseTags(course: TeachingPlanCourse): List<String> = buildList {
+        when (course.required) {
+            true -> add("必修")
+            false -> add("非必修")
+            null -> Unit
+        }
+        when (course.elective) {
+            true -> add("选修")
+            false -> Unit
+            null -> Unit
+        }
+        if (course.limited == true) add("限选")
+        if (course.degreeCourse == true) add("学位课程")
+        if (course.majorCore == true) add("专业核心")
+    }
+
+    /** 学时摘要：总学时与分项都只显示有值的部分。 */
+    fun courseHours(course: TeachingPlanCourse): String = listOf(
+        course.totalHours.takeIf { it.isNotBlank() }?.let { "总 $it" },
+        course.theoryHours.takeIf { it.isNotBlank() }?.let { "理论 $it" },
+        course.practiceHours.takeIf { it.isNotBlank() }?.let { "实践 $it" },
+        course.experimentHours.takeIf { it.isNotBlank() }?.let { "实验 $it" },
+        course.computerHours.takeIf { it.isNotBlank() }?.let { "上机 $it" },
+    ).filterNotNull().joinToString(" · ")
+
+    /** 详情页的课程快速筛选。 */
+    enum class CourseFilter(val label: String) {
+        All("全部"),
+        Required("必修"),
+        Elective("选修"),
+        Degree("学位课程"),
+        MajorCore("专业核心"),
+    }
+
+    fun matchesCourseFilter(course: TeachingPlanCourse, filter: CourseFilter): Boolean =
+        when (filter) {
+            CourseFilter.All -> true
+            CourseFilter.Required -> course.required == true || course.nature.contains("必修")
+            CourseFilter.Elective -> course.elective == true || course.nature.contains("选修")
+            CourseFilter.Degree -> course.degreeCourse == true
+            CourseFilter.MajorCore -> course.majorCore == true
+        }
+
     /** 计划列表搜索：专业名、专业代码、年级、课程数、类别任一包含关键词。 */
     fun matchesPlanQuery(plan: TeachingPlanItem, query: String): Boolean {
         val keyword = query.trim()
         if (keyword.isEmpty()) return true
-        return listOf(plan.major, plan.majorNo, plan.grade, plan.courseCount, plan.category)
-            .any { it.contains(keyword, ignoreCase = true) }
+        return listOf(
+            plan.major, plan.majorNo, plan.grade, plan.courseCount, plan.category,
+            plan.planYearName, trainingFormLabel(plan.trainingForm),
+        ).any { it.contains(keyword, ignoreCase = true) }
     }
 
     /** 按「学年|学期」键筛课程；空值表示全部学期。 */
@@ -131,7 +205,8 @@ object JwxtTeachingPlanTools {
         if (keyword.isEmpty()) return true
         return course.name.contains(keyword, ignoreCase = true) ||
             course.code.contains(keyword, ignoreCase = true) ||
-            course.department.contains(keyword, ignoreCase = true)
+            course.department.contains(keyword, ignoreCase = true) ||
+            course.requirementNode.contains(keyword, ignoreCase = true)
     }
 
     /** 去掉括号内容与空白，处理「信息管理与信息系统（本科）」这类写法。 */

@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -100,6 +101,7 @@ fun CxInboxScreen(
     var accountKey by remember { mutableStateOf("") }
     var notices by remember { mutableStateOf<List<CxNoticeEntity>?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    var autoEntryConsumed by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<CxNoticeEntity?>(null) }
     // 详情从置顶签到点进来时记下名称，手划页写「最近记录」要用。
@@ -184,8 +186,14 @@ fun CxInboxScreen(
     LaunchedEffect(Unit) {
         CxNotifySchedule.ensure(context)
         if (repo.loggedIn) {
-            // 自动进入只刷新收件箱；签到扫描必须保留为用户显式动作。
-            refresh(force = false, scan = false)
+            // 自动进入只刷新收件箱；首次实例强制一次，重组/旋转/重进走 30 分钟 TTL。
+            // 签到扫描必须保留为用户显式动作。
+            notices = com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
+                .cached<List<CxNoticeEntity>>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.CX_INBOX)
+                ?.value
+            val firstEntry = com.sdmu.guanlitong.data.refresh.PageEntryPolicy.shouldForce(autoEntryConsumed)
+            autoEntryConsumed = true
+            refresh(force = firstEntry, scan = false)
         } else {
             notices = emptyList()
             openSigns = emptyList()

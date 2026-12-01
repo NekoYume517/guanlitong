@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Card
@@ -21,6 +22,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.pu.PuActions
@@ -59,6 +62,7 @@ fun PuScanScreen(
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenActivity: (Long) -> Unit,
+    initialActivityId: Long? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -72,6 +76,7 @@ fun PuScanScreen(
     var busy by remember { mutableStateOf(false) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
     var authLost by remember { mutableStateOf(false) }
+    var targetId by remember { mutableStateOf(initialActivityId?.toString().orEmpty()) }
 
     if (scanning) {
         QrScannerDialog(
@@ -103,18 +108,51 @@ fun PuScanScreen(
                     ScanIdleCard(onScan = { scanning = true })
                 } else {
                     when (val r = result!!) {
-                        is PuScanResult.User -> UserResultCard(r)
-                        is PuScanResult.Activity -> ActivityResultCard(
+                        is PuScanResult.User -> UserResultCard(
                             result = r,
+                            targetId = targetId,
+                            onTargetChange = { targetId = it.filter(Char::isDigit) },
                             busy = busy,
                             message = actionMessage,
-                            onOpenActivity = { onOpenActivity(r.id) },
+                            onSignIn = {
+                                val aid = targetId.toLongOrNull() ?: 0L
+                                if (aid <= 0L) {
+                                    actionMessage = "请先填写要签到到的活动 ID"
+                                } else {
+                                    scope.launch {
+                                        busy = true
+                                        actionMessage = null
+                                        when (val outcome = puCall(context) {
+                                            PuActions.signInFor(aid, r.uid)
+                                        }) {
+                                            is PuOutcome.Ok -> actionMessage = "已提交签到"
+                                            is PuOutcome.AuthLost -> authLost = true
+                                            is PuOutcome.Fail -> actionMessage = outcome.detail ?: outcome.message
+                                        }
+                                        busy = false
+                                    }
+                                }
+                            },
+                        )
+                        is PuScanResult.Activity -> ActivityResultCard(
+                            result = r,
+                            targetId = targetId,
+                            onTargetChange = { targetId = it.filter(Char::isDigit) },
+                            busy = busy,
+                            message = actionMessage,
+                            onOpenActivity = { if (r.id > 0L) onOpenActivity(r.id) },
                             onSignIn = {
                                 scope.launch {
                                     busy = true
                                     actionMessage = null
+                                    val aid = r.id.takeIf { it > 0L } ?: (targetId.toLongOrNull() ?: 0L)
+                                    if (aid <= 0L) {
+                                        actionMessage = "请先填写活动 ID"
+                                        busy = false
+                                        return@launch
+                                    }
                                     when (val outcome = puCall(context) {
-                                        PuActions.scanSignIn(r.id, raw.orEmpty())
+                                        PuActions.scanSignIn(aid, raw.orEmpty())
                                     }) {
                                         is PuOutcome.Ok -> actionMessage = "签到已提交"
                                         is PuOutcome.AuthLost -> authLost = true
@@ -201,7 +239,14 @@ private fun ResultShell(
 }
 
 @Composable
-private fun UserResultCard(result: PuScanResult.User) {
+private fun UserResultCard(
+    result: PuScanResult.User,
+    targetId: String,
+    onTargetChange: (String) -> Unit,
+    busy: Boolean,
+    message: String?,
+    onSignIn: () -> Unit,
+) {
     ResultShell(
         kind = "个人码",
         accent = MaterialTheme.colorScheme.secondaryContainer,
@@ -215,30 +260,78 @@ private fun UserResultCard(result: PuScanResult.User) {
         SdgyKeyValueRow("账号", mask(result.username))
         SdgyKeyValueRow("UID", result.uid)
         SdgyKeyValueRow("解析结果", result.plain)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "签到员操作：把该用户签到到下面的活动。当前账号不是该活动签到员时，服务端会拒绝。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        TargetActivityField(targetId, onTargetChange)
+        Spacer(Modifier.height(12.dp))
+        FilledTonalButton(
+            onClick = onSignIn,
+            enabled = !busy && targetId.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            } else {
+                Text("给该用户签到")
+            }
+        }
+        if (message != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                message,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
+}
+
+@Composable
+private fun TargetActivityField(value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text("活动 ID") },
+        placeholder = { Text("签到员要签到到的活动") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
 private fun ActivityResultCard(
     result: PuScanResult.Activity,
+    targetId: String,
+    onTargetChange: (String) -> Unit,
     busy: Boolean,
     message: String?,
     onOpenActivity: () -> Unit,
     onSignIn: () -> Unit,
 ) {
     val signedOutOfRange = result.type != 1
+    val needTarget = result.id <= 0L
     ResultShell(
         kind = "活动签到码",
         accent = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Text(
-            result.title.ifBlank { "活动 ${result.id}" },
+            result.title.ifBlank { if (result.id > 0L) "活动 ${result.id}" else "未携带活动 ID" },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(10.dp))
-        SdgyKeyValueRow("活动 ID", result.id.toString())
+        SdgyKeyValueRow("活动 ID", if (result.id > 0L) result.id.toString() else "（码内没有）")
         SdgyKeyValueRow("码类型", result.type.toString())
+        if (needTarget) {
+            Spacer(Modifier.height(8.dp))
+            TargetActivityField(targetId, onTargetChange)
+        }
         if (signedOutOfRange) {
             Spacer(Modifier.height(6.dp))
             Text(
@@ -249,12 +342,16 @@ private fun ActivityResultCard(
         }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = onOpenActivity, modifier = Modifier.weight(1f)) {
+            OutlinedButton(
+                onClick = onOpenActivity,
+                enabled = result.id > 0L,
+                modifier = Modifier.weight(1f),
+            ) {
                 Text("查看活动")
             }
             FilledTonalButton(
                 onClick = onSignIn,
-                enabled = !busy && !signedOutOfRange,
+                enabled = !busy && !signedOutOfRange && (!needTarget || targetId.isNotBlank()),
                 modifier = Modifier.weight(1f),
             ) {
                 if (busy) {

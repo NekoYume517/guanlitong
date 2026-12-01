@@ -1,6 +1,7 @@
 package com.sdmu.guanlitong.ui.page
 
 import androidx.compose.runtime.Composable
+import com.sdmu.guanlitong.BuildConfig
 import com.sdmu.guanlitong.data.CxPage
 import com.sdmu.guanlitong.data.JwxtPage
 import com.sdmu.guanlitong.data.PuPage
@@ -28,8 +29,12 @@ object PageScreens {
             .associate { it.substringBefore('=') to Routes.decodeComponent(it.substringAfter('=')) }
         return when (segments[0]) {
             Routes.ONBOARDING -> { { OnboardingPage(nav) } }
+            Routes.ACCOUNT_MANAGEMENT -> { { AccountManagementPage(nav) } }
+            Routes.SMART_NOW_DEBUG -> if (BuildConfig.DEBUG) {
+                { SmartNowDebugPage(nav) }
+            } else null
             Routes.ACCOUNT -> segments.getOrNull(1)
-                ?.let { { AccountPage(Routes.decodeComponent(it), nav) } }
+                ?.let { { AccountPage(Routes.decodeComponent(it), query["returnAfterLogin"], nav) } }
             Routes.SERVICE_WEB -> segments.getOrNull(1)
                 ?.let {
                     {

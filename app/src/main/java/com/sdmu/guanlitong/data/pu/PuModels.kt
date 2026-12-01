@@ -94,12 +94,57 @@ data class PuSignStatus(
 )
 
 data class PuSignCode(
+    /** 秒级时间戳，写入 payload 的 `code` 字段。 */
     val code: String,
+    /** 与 [code] 同值，保留旧字段名以免破坏调用方；语义是「时间戳」，不是活动 ID。 */
     val mid: String,
     val payload: String,
     val level: String,
     val src: String,
     val refresh: Int,
+    /** payload 里 `id` 的真实值。 */
+    val activityId: Long = 0L,
+)
+
+/**
+ * 签到入口类型，由 `baseInfo.signType` 决定（官方取值域 1..4）。
+ *
+ * 逆向依据：官方 `LutActivityInterface` 里 `signIn`（扫码，带 `mid`）、
+ * `signInGps`（定位）与 `signIn/activity/code`（活动码）是三条独立路径，
+ * 服务端按活动配置只开放其中一条。
+ */
+enum class PuSignEntry {
+    /** 1 / 2：扫码签到。学生出示个人码，签到员扫；非签到员直接调接口会被拒「不是签到员」。 */
+    PERSONAL_QR,
+
+    /** 3：外勤/定位签到，带 `signInAddress`。 */
+    GPS,
+
+    /** 4：活动码签到，学生输入主办方给的码。 */
+    ACTIVITY_CODE,
+
+    /** 0 / 其他：配置缺失，不做本地猜测。 */
+    UNKNOWN,
+}
+
+/** 扫码内容分类（[PuScanKind] 与 [PuScanResult] 一一对应，但前者供动作层使用）。 */
+enum class PuScanKind { PERSONAL, ACTIVITY_CODE, BARE_UID, TEXT }
+
+/**
+ * 扫码内容的解析结果，是动作层的唯一输入。
+ *
+ * - [PERSONAL]：个人码（`xyhui://user/{uid}/{ts}/{username}`），带 [uid]；
+ * - [ACTIVITY_CODE]：主办方签到码 `{"code","id","title","type"}`，带 [activityId] 与 [ts]；
+ * - [BARE_UID]：裸用户 ID 字符串；
+ * - [TEXT]：无法识别。
+ */
+data class PuScanPayload(
+    val kind: PuScanKind,
+    val uid: String = "",
+    val activityId: Long = 0L,
+    val ts: String = "",
+    val title: String = "",
+    val raw: String = "",
 )
 
 sealed interface PuScanResult {

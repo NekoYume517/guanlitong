@@ -282,7 +282,7 @@ private fun CodePanel(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "降级级别",
+                "码内容",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -301,7 +301,7 @@ private fun CodePanel(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "二维码 120 字节上限，标题过长会降级：完整内容 → 精简 → 截断 → 原文。当前占用 $payloadBytes 字节。",
+            "码内 payload 共 $payloadBytes 字节。官方 QrCode 只有 code / id / title / type 四个字段，这里按原样生成，不做截断降级。",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -341,7 +341,7 @@ private fun CodePanel(
 
         Spacer(Modifier.height(6.dp))
         Text(
-            "码内活动 ID ${code.mid} · 来源 ${code.src}",
+            "码内活动 ID ${code.activityId} · 时间戳 ${code.code} · 来源 ${code.src}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -366,18 +366,20 @@ private fun CodePanel(
     }
 }
 
-private fun levelLabel(level: String): String = when (level.lowercase()) {
-    "payload" -> "payload · 完整"
-    "slim" -> "slim · 精简"
-    "fit" -> "fit · 截断"
-    "raw" -> "raw · 原文"
-    else -> level.ifBlank { "未知" }
+private fun levelLabel(level: String): String {
+    return when (level.lowercase()) {
+        "full" -> "完整"
+        "slim" -> "精简"
+        "cut" -> "截断"
+        "raw" -> "原文"
+        else -> if (level.isBlank()) "未知" else level
+    }
 }
 
 @Composable
 private fun levelColor(level: String): androidx.compose.ui.graphics.Color = when (level.lowercase()) {
-    "payload" -> MaterialTheme.colorScheme.secondaryContainer
+    "full" -> MaterialTheme.colorScheme.secondaryContainer
     "slim" -> MaterialTheme.colorScheme.primaryContainer
-    "fit" -> MaterialTheme.colorScheme.tertiaryContainer
-    else -> MaterialTheme.colorScheme.errorContainer
+    "cut" -> MaterialTheme.colorScheme.tertiaryContainer
+    else -> MaterialTheme.colorScheme.surfaceContainerHighest
 }

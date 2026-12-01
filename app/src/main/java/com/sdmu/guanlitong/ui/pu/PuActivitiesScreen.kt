@@ -103,6 +103,8 @@ fun PuActivitiesScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var authLost by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
+    var forceRefresh by remember { mutableStateOf(false) }
+    var entryConsumed by rememberSaveable { mutableStateOf(false) }
 
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -121,7 +123,7 @@ fun PuActivitiesScreen(
         }
     }
 
-    suspend fun fetch(target: Int) {
+    suspend fun fetch(target: Int, force: Boolean = false) {
         if (target == 1 && effectiveQuery.isBlank()) {
             loading = true
             val coordinator = com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
@@ -132,7 +134,7 @@ fun PuActivitiesScreen(
             }
             when (val result = coordinator.refresh<com.sdmu.guanlitong.data.refresh.PuOverview>(
                 com.sdmu.guanlitong.data.refresh.CacheRefreshService.PU,
-                force = refreshKey > 0,
+                force = force,
             )) {
                 is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> {
                     items = result.cached.value.activities
@@ -197,7 +199,11 @@ fun PuActivitiesScreen(
 
     LaunchedEffect(effectiveQuery, refreshKey) {
         if (!store.loggedIn) return@LaunchedEffect
-        fetch(1)
+        val firstEntry = com.sdmu.guanlitong.data.refresh.PageEntryPolicy.shouldForce(entryConsumed)
+        entryConsumed = true
+        val manual = forceRefresh
+        forceRefresh = false
+        fetch(1, force = manual || firstEntry)
     }
 
     val hasMore = items.isNotEmpty() && items.size < count && page < totalPages
@@ -242,7 +248,7 @@ fun PuActivitiesScreen(
                             contentDescription = if (searchOpen) "关闭搜索" else "搜索活动",
                         )
                     }
-                    IconButton(onClick = { refreshKey++ }) {
+                    IconButton(onClick = { forceRefresh = true; refreshKey++ }) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
                     }
                 },
@@ -326,6 +332,7 @@ fun PuActivitiesScreen(
                                             toast(context, "已提交 ${ids.size} 个报名")
                                             selecting = false
                                             selected = emptySet()
+                                            forceRefresh = true
                                             refreshKey++
                                         }
                                         is PuOutcome.AuthLost -> authLost = true
@@ -353,7 +360,7 @@ fun PuActivitiesScreen(
 
                         error != null -> PuErrorState(
                             error.orEmpty(),
-                            onRetry = { refreshKey++ },
+                            onRetry = { forceRefresh = true; refreshKey++ },
                             modifier = Modifier.fillMaxSize(),
                         )
 

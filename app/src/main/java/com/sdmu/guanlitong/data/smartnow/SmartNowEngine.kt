@@ -10,17 +10,32 @@ import com.sdmu.guanlitong.widget.UpcomingClass
 import com.sdmu.guanlitong.widget.formatClock
 import com.sdmu.guanlitong.widget.teachingWeek
 import com.sdmu.guanlitong.widget.upcomingClasses
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 import java.util.Locale
+
+/** 建议的层级；只用于引擎内部分流，不进入界面文案。 */
+enum class SmartNowKind {
+    /** 事项层：考试、上课、签到、刷课、重要通知等「现在必须知道」的内容。 */
+    PRIMARY,
+
+    /** 习惯层：DailyRoutine 的时段概率补充，只在事项层不足 3 条时填剩余位置。 */
+    HABIT,
+
+    /** 事项超过 3 条时的「查看全部待办」入口，[SmartNowSuggestion.overflow] 带全部事项。 */
+    MORE,
+}
 
 /**
  * 「现在可以做」里的一条内容。
  *
  * [title] 是卡片上直接能读到的结论（如「课表 · 今天第一节 16:00」），[reason] 是具体对象
  * （课名/教室、考试地点），点整行进入 [featureId] 对应页面。不展示任何付款码或凭据。
+ * [kind] 区分事项层/习惯层/更多入口；[overflow] 只在 [SmartNowKind.MORE] 时有值。
  */
 data class SmartNowSuggestion(
     val featureId: String,
@@ -28,6 +43,15 @@ data class SmartNowSuggestion(
     val reason: String,
     val score: Int,
     val key: String,
+    val kind: SmartNowKind = SmartNowKind.PRIMARY,
+    val overflow: List<SmartNowSuggestion> = emptyList(),
+)
+
+/** 考试缓存可用性；null 表示调用方未提供，按已同步处理。 */
+data class SmartNowExamState(
+    val loggedIn: Boolean,
+    val configured: Boolean,
+    val cachePresent: Boolean,
 )
 
 /** 进行中的签到快照；账号匹配在读取端完成，时效与过期条目由引擎再校验。 */
@@ -51,11 +75,16 @@ data class SmartNowStudy(
     val percent: Int? = null,
 )
 
-/** 本地收件箱未读；[latestIsCheckin] 用于和进行中签到去重。 */
+/**
+ * 本地收件箱里可可靠判断的重要未读。
+ *
+ * 只统计 NOTICE/EXAM 类型、本地未读的条目；没有结构化截止时间，所以不解析正文、
+ * 不猜截止、不写「适用学生」，只展示真实条数、标题和时间。
+ */
 data class SmartNowUnread(
-    val count: Int,
+    val importantCount: Int,
     val latestTitle: String,
-    val latestIsCheckin: Boolean = false,
+    val latestAtMs: Long = 0,
 )
 
 /** 第二课堂活动；时间已解析成 epoch 毫秒，解析失败的活动不传进来。 */
@@ -78,7 +107,7 @@ data class SmartNowInput(
     val now: LocalDateTime,
     val cached: CachedTimetable?,
     val exams: List<ExamItem>,
-    /** 仅用于同分排序，不单独产出「你常用」条目。 */
+    /** 近 7 天打开事件：用于同分排序，也喂给 DailyRoutine 补充通用入口。 */
     val recentEvents: List<RecentFeatureEvent> = emptyList(),
     val sign: SmartNowSign? = null,
     val study: SmartNowStudy? = null,
@@ -87,21 +116,32 @@ data class SmartNowInput(
     /** 第二课堂首页缓存是否仍处于协调器的默认有效期内；未知/过期时活动不参与推荐。 */
     val activitiesFresh: Boolean = false,
     val network: SmartNowNetwork? = null,
+    val examState: SmartNowExamState? = null,
+    /** 学期进度落后判定结果；null 表示没有课表或数据不足，不产出提醒。 */
+    val termProgress: TermProgressResult? = null,
 )
 
 /** 可用功能目录：空闲教室取运行时真实 ID，找不到就不给行动项。 */
 data class SmartNowCatalog(
     val titles: Map<String, String>,
     val freeClassroomId: String?,
+    /** 功能所属服务名；通用入口用它区分学习通/知到的同名“我的课程”。 */
+    val services: Map<String, String> = emptyMap(),
 )
 
 /**
  * 概览「现在可以做」的纯规则引擎。
  *
- * 按真实紧急度给 1–3 条：进行中签到 > 考试 > 即将上课 > 刷课进行中 > 校园网明确失败 >
- * 临近活动/未读 > 首课摘要/真实空档。每条都只来自本地缓存，不联网、不生成凭据；来源过期、账号不匹配
- * 或已结束的条目直接丢弃。没有值得展示的内容就返回空，不用常用入口或最近使用凑数；
- * 付款码不参与任何规则。
+ * 严格两层，互不混分：
+ * - 事项层：签到、考试、正在/即将上课、刷课、校园网失败、活动/未读、首课/空档等按紧急度
+ *   排序，完全不看打开历史。事项 ≥3 条时占满卡片，不能被习惯挤掉；超过 3 条时显示
+ *   前 2 条 + 「查看全部待办」，由界面弹层展示全部事项。
+ * - 习惯层：[DailyRoutine] 的「弱校园先验 + 24 小时使用概率」只在事项不足 3 条时填剩余
+ *   位置（事项 2 条补 1 条，事项 1 条补 2 条），所有功能共用同一套模型，最多 2 条。
+ *   真实打开达到 2 个不同日期时用「近 7 天 N 天这个时段常用」，否则标注「预设 · 这个时段常见」。
+ *
+ * 每条都只来自本地缓存，不联网、不生成凭据；来源过期、账号不匹配或已结束的条目直接丢弃。
+ * 没有值得展示的内容就返回空，不硬凑。
  */
 object SmartNowEngine {
 
@@ -110,8 +150,10 @@ object SmartNowEngine {
     const val CX_SIGN_ID = "cx.sign"
     const val CX_NOTICES_ID = "cx.notices"
     const val CX_STUDY_ID = "cx.courses"
+    const val ZHS_COURSES_ID = "zhs.courses"
     const val PU_ACTIVITIES_ID = "pu.activities"
     const val SRUN_LOGIN_ID = "srun.login"
+    const val MORE_ID = "smartnow.more"
 
     /** 签到每 5 分钟（有活动时 90 秒）扫一轮，超过三轮没更新就当作陈旧快照。 */
     private const val SIGN_MAX_AGE_MS = 15L * 60 * 1000
@@ -121,6 +163,8 @@ object SmartNowEngine {
     private const val ACTIVITY_WINDOW_MS = 24L * 60 * 60 * 1000
     /** 校园网失败只提示半小时内最近一次，避免很久以前的结果一直挂着。 */
     private const val NETWORK_MAX_AGE_MS = 30L * 60 * 1000
+    /** 考试提前看 48 小时，覆盖「今晚看明早/后早」的场景。 */
+    private const val EXAM_WINDOW_MS = 48L * 60 * 60 * 1000
 
     /** 缓存有效期与统一刷新协调器一致；未知、未来时间戳或已过期都不可信。 */
     fun isActivityCacheFresh(
@@ -138,13 +182,21 @@ object SmartNowEngine {
     private const val SCORE_CLASS_ONGOING = 110
     private const val SCORE_EXAM_SOON = 108
     private const val SCORE_CLASS_SOON = 100
+    private const val SCORE_EXAM_UNSYNCED = 90
     private const val SCORE_STUDY = 85
+    private const val SCORE_TERM_PROGRESS = 86
     private const val SCORE_NETWORK = 80
     /** 普通活动仅作低优先级补充，不挤占签到、考试、课程等更重要事项。 */
     private const val SCORE_ACTIVITY = 45
     private const val SCORE_UNREAD = 72
     private const val SCORE_CLASS_FIRST = 65
     private const val SCORE_FREE_ROOM = 55
+
+    /** 通用习惯入口最多补 2 条；分数映射到 52–68，低于第二课堂/未读，高于空档。 */
+    private const val ROUTINE_MAX = 2
+    private const val ROUTINE_SCAN = 6
+    private const val ROUTINE_SCORE_BASE = 52
+    private const val ROUTINE_SCORE_SPAN = 16
 
     fun suggest(
         input: SmartNowInput,
@@ -160,27 +212,76 @@ object SmartNowEngine {
         val candidates = mutableListOf<SmartNowSuggestion>()
 
         signSummary(input.sign, nowMs, catalog, candidates)
-        examSummary(input.exams, now, catalog, candidates)
+        examStatusSummary(input.examState, catalog, candidates)
+        val examUnsynced = input.examState?.let { it.loggedIn && it.configured && !it.cachePresent } == true
+        if (!examUnsynced) examSummary(input.exams, now, catalog, candidates)
         classSummary(input, upcoming, catalog, candidates)
+        termProgressSummary(input.termProgress, catalog, candidates)
         studySummary(input.study, nowMs, catalog, candidates)
         networkSummary(input.network, nowMs, catalog, candidates)
         activitySummary(input.activities, input.activitiesFresh, nowMs, catalog, candidates)
-        unreadSummary(input.unread, catalog, candidates)
+        unreadSummary(input.unread, now, catalog, candidates)
         freeClassroomAction(upcoming, catalog, candidates)
 
-        return candidates
+        // 事项层：只看紧急度，不读打开历史，也不叠加习惯分数。
+        val primary = candidates
             .filter { it.featureId in catalog.titles }
             // 按来源 key 去重：课表的「即将上课」和「明天第一节」是两条不同内容，
             // 按 featureId 去重会把后一条吞掉，等于白少一条推荐。
             .groupBy { it.key }
             .map { (_, group) -> group.maxByOrNull { it.score }!! }
+            // 事项层完全不看打开历史：只按紧急度/截止时间，同分按功能 id 稳定排序。
             .sortedWith(
                 compareByDescending<SmartNowSuggestion> { it.score }
-                    .thenByDescending { lastOpened(input.recentEvents, it.featureId) }
                     .thenBy { it.featureId },
             )
-            .take(limit)
+
+        val taken = primary.map { it.featureId }.toSet()
+        val habits = DailyRoutine.candidates(input.recentEvents, now, limit = ROUTINE_SCAN)
+            .filter { it.featureId in catalog.titles && it.featureId !in taken }
+            .take(ROUTINE_MAX)
+            .map { candidate ->
+                SmartNowSuggestion(
+                    featureId = candidate.featureId,
+                    title = routineTitle(catalog, candidate.featureId),
+                    reason = if (candidate.featureDays >= DailyRoutine.MIN_DISTINCT_DAYS) {
+                        "近 7 天 ${candidate.featureDays} 天这个时段常用"
+                    } else {
+                        "预设 · 这个时段常见"
+                    },
+                    score = routineScore(candidate.probability),
+                    key = "routine-${candidate.featureId}",
+                    kind = SmartNowKind.HABIT,
+                )
+            }
+
+        return when {
+            primary.size > limit -> {
+                // 事项超过上限时不静默裁掉：前两条 + 查看全部（overflow 带完整事项列表）。
+                primary.take((limit - 1).coerceAtLeast(0)) + moreSuggestion(primary)
+            }
+            else -> primary + habits.take((limit - primary.size).coerceAtLeast(0))
+        }.take(limit)
     }
+
+    private fun moreSuggestion(primary: List<SmartNowSuggestion>): SmartNowSuggestion =
+        SmartNowSuggestion(
+            featureId = MORE_ID,
+            title = "查看全部待办",
+            reason = "还有 ${primary.size - 2} 条重要事项",
+            score = 0,
+            key = "more",
+            kind = SmartNowKind.MORE,
+            overflow = primary,
+        )
+
+    /** 概率 0→52、1→68：只影响习惯层内部排序。 */
+    private fun routineScore(probability: Double): Int =
+        (ROUTINE_SCORE_BASE + probability.coerceIn(0.0, 1.0) * ROUTINE_SCORE_SPAN).roundToInt()
+
+    /** 通用入口带服务来源，避免学习通/知到都叫“我的课程”时分不清。 */
+    internal fun routineTitle(catalog: SmartNowCatalog, featureId: String): String =
+        listOfNotNull(catalog.services[featureId], catalog.titles[featureId]).joinToString(" · ")
 
     // ── 课表摘要 ─────────────────────────────────────────────
 
@@ -201,8 +302,15 @@ object SmartNowEngine {
             null
         }
         when {
-            ongoing != null ->
-                out += classItem(ongoing, "课表 · 正在上课 ${ongoing.timeLabel}", SCORE_CLASS_ONGOING, "class-ongoing")
+            ongoing != null -> {
+                // 课表只按真实时间显示；付款等完成事件不会降权或改写正在上课。
+                out += classItem(
+                    ongoing,
+                    "课表 · 正在上课 ${ongoing.timeLabel}",
+                    SCORE_CLASS_ONGOING,
+                    "class-ongoing",
+                )
+            }
             soon != null -> {
                 val clock = soon.start?.let(::formatClock).orEmpty()
                 out += classItem(soon, "课表 · 即将上课 $clock".trim(), SCORE_CLASS_SOON, "class-soon")
@@ -293,6 +401,27 @@ object SmartNowEngine {
 
     // ── 考试摘要 ─────────────────────────────────────────────
 
+    /**
+     * 已登录且配置了教务地址、但考试缓存不存在时，提示「未同步」而不是当作没考试。
+     * 未登录或未配置地址时什么都不加，避免伪造「没有考试」。
+     */
+    private fun examStatusSummary(
+        state: SmartNowExamState?,
+        catalog: SmartNowCatalog,
+        out: MutableList<SmartNowSuggestion>,
+    ) {
+        if (EXAMS_ID !in catalog.titles) return
+        state ?: return
+        if (!state.loggedIn || !state.configured || state.cachePresent) return
+        out += SmartNowSuggestion(
+            featureId = EXAMS_ID,
+            title = "考试安排未同步",
+            reason = "打开考试页刷新",
+            score = SCORE_EXAM_UNSYNCED,
+            key = "exam-unsynced",
+        )
+    }
+
     private fun examSummary(
         exams: List<ExamItem>,
         now: LocalDateTime,
@@ -313,11 +442,11 @@ object SmartNowEngine {
             .filter { (_, window) -> window.startMs > nowMs }
             .minByOrNull { it.second.startMs }
         val chosen = ongoing ?: upcoming
-        val withinTwelveHours = chosen?.takeIf { (_, window) ->
-            window.startMs <= nowMs || window.startMs - nowMs <= 12L * 60 * 60 * 1000
+        val withinWindow = chosen?.takeIf { (_, window) ->
+            window.startMs <= nowMs || window.startMs - nowMs <= EXAM_WINDOW_MS
         } ?: return
 
-        val (exam, window) = withinTwelveHours
+        val (exam, window) = withinWindow
         val isOngoing = window.startMs <= nowMs
         val detail = buildString {
             append(exam.name)
@@ -329,7 +458,9 @@ object SmartNowEngine {
             val dayWord = when (examDate(exam)) {
                 today -> "今天"
                 today.plusDays(1) -> "明天"
-                else -> ""
+                today.plusDays(2) -> "后天"
+                null -> ""
+                else -> examDate(exam)!!.let { "${it.monthValue}/${it.dayOfMonth}" }
             }
             val period = when {
                 examStartHour(exam) < 6 -> "凌晨"
@@ -338,7 +469,8 @@ object SmartNowEngine {
                 else -> "晚上"
             }
             val clock = exam.start.takeIf { it.isNotBlank() }.orEmpty()
-            "考试 · $dayWord$period $clock".trim()
+            val dayPeriod = if (dayWord.length > 2) "$dayWord $period" else "$dayWord$period"
+            "考试 · $dayPeriod $clock".trim()
         }
         out += SmartNowSuggestion(
             EXAMS_ID,
@@ -347,6 +479,49 @@ object SmartNowEngine {
             if (isOngoing) SCORE_EXAM_ONGOING else SCORE_EXAM_SOON,
             "exam",
         )
+    }
+
+    // ── 学期进度落后 ────────────────────────────────────────
+
+    private fun termProgressSummary(
+        term: TermProgressResult?,
+        catalog: SmartNowCatalog,
+        out: MutableList<SmartNowSuggestion>,
+    ) {
+        term ?: return
+        // 只有临近学期末才提醒；学期中段的落后不进入下一步该做什么。
+        if (!term.termEnding) return
+        term.zhs?.takeIf { it.lagCount > 0 && ZHS_COURSES_ID in catalog.titles }?.let { lag ->
+            out += SmartNowSuggestion(
+                featureId = ZHS_COURSES_ID,
+                title = "知到 · 距学期结束 ${term.remaining} 周，${lag.lagCount} 门课落后",
+                reason = zhsTermReason(lag),
+                score = SCORE_TERM_PROGRESS,
+                key = "term-zhs",
+            )
+        }
+        term.cx?.takeIf { it.lagCount > 0 && CX_STUDY_ID in catalog.titles }?.let { lag ->
+            out += SmartNowSuggestion(
+                featureId = CX_STUDY_ID,
+                title = "学习通 · 距学期结束 ${term.remaining} 周，${lag.lagCount} 门课未完成",
+                reason = cxTermReason(lag),
+                score = SCORE_TERM_PROGRESS,
+                key = "term-cx",
+            )
+        }
+    }
+
+    private fun zhsTermReason(lag: TermSourceLag): String = buildString {
+        append(lag.top.joinToString(" · ") { "《${it.name}》${it.percent}%" })
+        append(" · 最近 10 门")
+        if (lag.mayHaveMore) append(" · 可能还有更多")
+        if (lag.ageDays >= 3) append("（${lag.ageDays} 天前）")
+    }
+
+    private fun cxTermReason(lag: TermSourceLag): String = buildString {
+        append(lag.top.joinToString(" · ") { "《${it.name}》${it.passed}/${it.total}" })
+        if (lag.unknownCount > 0) append(" · 另 ${lag.unknownCount} 门进度未知")
+        if (lag.ageDays >= 3) append("（${lag.ageDays} 天前）")
     }
 
     // ── 学习通签到 / 刷课 / 未读 ─────────────────────────────
@@ -393,20 +568,35 @@ object SmartNowEngine {
 
     private fun unreadSummary(
         unread: SmartNowUnread?,
+        now: LocalDateTime,
         catalog: SmartNowCatalog,
         out: MutableList<SmartNowSuggestion>,
     ) {
         if (CX_NOTICES_ID !in catalog.titles) return
         unread ?: return
-        if (unread.count <= 0) return
-        if (unread.latestIsCheckin && out.any { it.featureId == CX_SIGN_ID }) return
+        if (unread.importantCount <= 0) return
+        val reason = buildString {
+            append(unread.latestTitle.ifBlank { "通知" })
+            unread.latestAtMs.takeIf { it > 0L }?.let { append(" · ${noticeTimeLabel(it, now)}") }
+        }
         out += SmartNowSuggestion(
             featureId = CX_NOTICES_ID,
-            title = "学习通 · ${unread.count} 条未读",
-            reason = unread.latestTitle.ifBlank { "收件箱有新消息" },
+            title = "学习通 · ${unread.importantCount} 条未读",
+            reason = reason,
             score = SCORE_UNREAD,
             key = "cx-unread",
         )
+    }
+
+    /** 通知时间只展示真实收到时间：当天写钟点，跨天带日期。 */
+    private fun noticeTimeLabel(atMs: Long, now: LocalDateTime): String {
+        val at = Instant.ofEpochMilli(atMs).atZone(CampusZone)
+        val clock = at.toLocalTime().format(TIME_FMT)
+        return if (at.toLocalDate() == now.toLocalDate()) {
+            clock
+        } else {
+            "${at.monthValue}/${at.dayOfMonth} $clock"
+        }
     }
 
     // ── 校园网：只报明确失败 ────────────────────────────────
@@ -489,9 +679,6 @@ object SmartNowEngine {
         if (text.isBlank()) return null
         return runCatching { LocalTime.parse(text, TIME_FMT) }.getOrNull()
     }
-
-    private fun lastOpened(events: List<RecentFeatureEvent>, featureId: String): Long =
-        events.filter { it.featureId == featureId }.maxOfOrNull { it.openedAt } ?: 0L
 
     private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.CHINA)
     private val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm", Locale.CHINA)

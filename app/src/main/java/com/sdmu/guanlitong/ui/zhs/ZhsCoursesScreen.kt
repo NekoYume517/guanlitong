@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -129,18 +130,23 @@ fun ZhsCoursesScreen(
 
     val coordinator = remember(context) { com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context) }
     var forceRefresh by remember { mutableStateOf(false) }
+    var entryConsumed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(refreshKey, loggedIn, authGeneration) {
         if (!loggedIn) return@LaunchedEffect
         if (refreshKey == 0) {
             data = coordinator.cached<ZhsCourseList>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.ZHS_COURSES)?.value
         }
+        val firstEntry = com.sdmu.guanlitong.data.refresh.PageEntryPolicy.shouldForce(entryConsumed)
+        entryConsumed = true
         val forceByAuth = ZhsCoursesAuthRefresh.consume(authGeneration)
+        val manual = forceRefresh
+        forceRefresh = false
         loading = true
         error = null
         expired = false
         when (val result = coordinator.refresh<ZhsCourseList>(
             com.sdmu.guanlitong.data.refresh.CacheRefreshService.ZHS_COURSES,
-            force = forceRefresh || forceByAuth,
+            force = manual || firstEntry || forceByAuth,
         )) {
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> data = result.cached.value
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> data = result.cached.value
@@ -152,7 +158,6 @@ fun ZhsCoursesScreen(
             }
             com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> error = "请先登录知到"
         }
-        forceRefresh = false
         loading = false
     }
 
@@ -214,7 +219,7 @@ fun ZhsCoursesScreen(
                 loading && list == null -> CxColdStartLoading(
                     text = "正在读取智慧树课程",
                     resetKey = refreshKey,
-                    onRetry = { refreshKey++ },
+                    onRetry = { forceRefresh = true; refreshKey++ },
                 )
 
                 error != null && list == null -> {
@@ -227,7 +232,7 @@ fun ZhsCoursesScreen(
                         SdgyMessage(
                             text = error.orEmpty(),
                             modifier = Modifier.fillMaxSize(),
-                            onRetry = { refreshKey++ },
+                            onRetry = { forceRefresh = true; refreshKey++ },
                         )
                     }
                 }
@@ -235,7 +240,7 @@ fun ZhsCoursesScreen(
                 list == null || (list.shared.isEmpty() && list.flipped.isEmpty()) -> SdgyMessage(
                     text = "还没有加入任何课程",
                     modifier = Modifier.fillMaxSize(),
-                    onRetry = { refreshKey++ },
+                    onRetry = { forceRefresh = true; refreshKey++ },
                 )
 
                 else -> LazyColumn(

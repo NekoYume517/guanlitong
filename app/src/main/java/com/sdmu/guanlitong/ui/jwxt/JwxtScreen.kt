@@ -148,6 +148,8 @@ fun JwxtScreen(
     val sdgyFallback = remember { SdgyTimetableSource.toJwxtTimetable(context) }
 
     var attempt by remember { mutableIntStateOf(0) }
+    var forceRefresh by remember { mutableStateOf(false) }
+    var entryConsumed by rememberSaveable { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var showLogin by remember { mutableStateOf(false) }
     // 空串表示跟随接口的当前学期；有值时为「学年|学期」代码，来自接口真实下拉。
@@ -192,12 +194,16 @@ fun JwxtScreen(
         val cachedState = state as? TimetableState.Ready
         val useFallback = semester.isBlank()
         val (xnm, xqm) = JwxtSemesters.query(semester)
+        val firstEntry = com.sdmu.guanlitong.data.refresh.PageEntryPolicy.shouldForce(entryConsumed)
+        entryConsumed = true
+        val manual = forceRefresh
+        forceRefresh = false
         if (cachedState == null) state = TimetableState.Loading
         refreshing = true
         if (useFallback && origin.isNotBlank()) {
             when (val result = coordinator.refresh<Timetable>(
                 com.sdmu.guanlitong.data.refresh.CacheRefreshService.TIMETABLE,
-                force = attempt > 0,
+                force = manual || firstEntry,
             )) {
                 is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated,
                 is com.sdmu.guanlitong.data.refresh.RefreshResult.Fresh -> {
@@ -348,7 +354,7 @@ fun JwxtScreen(
                 },
                 actions = {
                     IconButton(
-                        onClick = { attempt++ },
+                        onClick = { forceRefresh = true; attempt++ },
                         enabled = state !is TimetableState.Loading && !refreshing,
                     ) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
@@ -705,10 +711,10 @@ private fun CacheNotice(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = notice ?: if (fromSdgy) {
-                        "教务系统没有课表，下面是山管 App 课表"
-                    } else {
-                        "下面是上次加载的课表"
+                    text = notice ?: when {
+                        fromSdgy -> "教务系统没有课表，下面是山管 App 课表"
+                        refreshing -> "正在更新课表…"
+                        else -> "下面是上次加载的课表"
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )

@@ -141,9 +141,26 @@ class RoutesTest {
     }
 
     @Test
+    fun `account management and smart now debug are standalone full screen routes`() {
+        assertEquals("account_management", Routes.accountManagement())
+        assertEquals(Dest.Simple(Routes.ACCOUNT_MANAGEMENT), Routes.decode(Routes.accountManagement()))
+        assertEquals("smart_now_debug", Routes.smartNowDebug())
+        assertEquals(Dest.Simple(Routes.SMART_NOW_DEBUG), Routes.decode(Routes.smartNowDebug()))
+    }
+
+    @Test
     fun `decode reads account and pu activity`() {
         assertEquals(Dest.Account("jwxt"), Routes.decode("account/jwxt"))
         assertEquals(Dest.PuActivity(123L), Routes.decode("pu_activity/123"))
+    }
+
+    @Test
+    fun `sportsyun account return route is explicit and encoded`() {
+        val target = Routes.sportsyun(SportsyunPage.Prescription)
+        val account = Routes.account("sportsyun", returnAfterLogin = target)
+        assertEquals("account/sportsyun?returnAfterLogin=sportsyun%2FPrescription", account)
+        assertEquals(Dest.Account("sportsyun"), Routes.decode(account))
+        assertEquals("account/sportsyun", Routes.account("sportsyun"))
     }
 
     @Test

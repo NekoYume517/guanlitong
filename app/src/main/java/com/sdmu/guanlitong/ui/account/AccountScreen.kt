@@ -95,6 +95,7 @@ fun AccountScreen(
     grabAccount: Account? = null,
     grabUrl: String = "",
     onOpenSportsyunPassword: () -> Unit = {},
+    onSportsyunLoginSuccess: () -> Unit = {},
     onGrabLoginChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -247,6 +248,7 @@ fun AccountScreen(
                     account = account,
                     store = store,
                     onChangePassword = onOpenSportsyunPassword,
+                    onLoginSuccess = onSportsyunLoginSuccess,
                 )
 
                 service.loginMode == LoginMode.CREDENTIAL -> CredentialSection(

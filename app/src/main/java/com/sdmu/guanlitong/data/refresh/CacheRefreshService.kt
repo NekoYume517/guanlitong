@@ -27,8 +27,11 @@ import com.sdmu.guanlitong.data.pu.PuActivity
 import com.sdmu.guanlitong.data.pu.PuCache
 import com.sdmu.guanlitong.data.pu.PuCredStore
 import com.sdmu.guanlitong.data.zhs.ZhsCourse
+import com.sdmu.guanlitong.data.zhs.ZhsCourseApi
 import com.sdmu.guanlitong.data.zhs.ZhsCourseCache
 import com.sdmu.guanlitong.data.zhs.ZhsCourseList
+import com.sdmu.guanlitong.data.zhs.ZhsProgressCourse
+import com.sdmu.guanlitong.data.zhs.ZhsProgressStore
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import java.util.concurrent.ConcurrentHashMap
 
@@ -212,6 +215,24 @@ private class ZhsCoursesSource(app: Context, private val accounts: AccountStore)
         val data = ZhsRepository(context).courses()
         if (identity() != identity) throw IllegalStateException("账号已切换，已丢弃旧请求")
         ZhsCourseCache.save(identity.account, data.shared + data.flipped)
-        return CachedValue(data, System.currentTimeMillis()).also { entries[identity.account] = it }
+        // 零新增请求：列表刚拉到，顺手把可持久化的最小进度字段落盘（不含 secret）。
+        val savedAt = System.currentTimeMillis()
+        ZhsProgressStore.replace(
+            context = context,
+            account = identity.account,
+            courses = (data.shared + data.flipped).map {
+                ZhsProgressCourse(
+                    courseId = it.courseId,
+                    recruitId = it.recruitId,
+                    name = it.name,
+                    shared = it.shared,
+                    progress = it.progress,
+                )
+            },
+            savedAt = savedAt,
+            mayHaveMore = data.shared.size >= ZhsCourseApi.PAGE_SIZE ||
+                data.flipped.size >= ZhsCourseApi.PAGE_SIZE,
+        )
+        return CachedValue(data, savedAt).also { entries[identity.account] = it }
     }
 }

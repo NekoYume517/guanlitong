@@ -61,10 +61,15 @@ class ZhsRepository(
                 .runItem(course, item, speed, onProgress, onLog)
             session.copy(studyKey = client.studyKey) to outcome
         },
+    private val onLogout: () -> Unit = {},
 ) {
 
     constructor(context: Context, accounts: AccountStore? = null) :
-        this(ZhsSessionStore.instance(context.applicationContext), accounts)
+        this(
+            ZhsSessionStore.instance(context.applicationContext),
+            accounts,
+            onLogout = { ZhsProgressStore.clear(context.applicationContext) },
+        )
 
     val loggedIn: Boolean get() = sessions.loggedIn
 
@@ -196,6 +201,8 @@ class ZhsRepository(
         accounts?.signOut(SERVICE_ID, clearPassword = clearPassword)
         // 课程名片只活在当前账号的内存里，退出即失效。
         ZhsCourseCache.clear()
+        // 课程进度快照也不能留给下一个账号。
+        onLogout()
     }
 
     fun forgetPassword() {

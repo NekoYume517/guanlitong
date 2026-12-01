@@ -93,6 +93,12 @@ data class TeachingPlanItem(
     val years: String,
     val courseCount: String,
     val category: String,
+    /** 办学形式原始代码：1=全日制，2=非全日制，3=其他。 */
+    val trainingForm: String = "",
+    /** 是否归档原始值：1/0 或 是/否。 */
+    val archived: String = "",
+    /** 计划学年名称，例如 2024-2025。 */
+    val planYearName: String = "",
 )
 
 data class TeachingPlanCourse(
@@ -102,10 +108,32 @@ data class TeachingPlanCourse(
     val nature: String,
     val category: String,
     val department: String,
+    /** 建议修读学年；教学计划的学期筛选按它分组。 */
     val year: String,
+    /** 建议修读学期：1/2 或 3/12。 */
     val term: String,
     /** 其余实际返回字段，已换成中文标签。 */
     val extras: List<Pair<String, String>>,
+    /** 是否必修；来源返回 1/0、是/否 或缺失。 */
+    val required: Boolean? = null,
+    /** 是否选修。 */
+    val elective: Boolean? = null,
+    /** 是否限选。 */
+    val limited: Boolean? = null,
+    /** 是否学位课程。 */
+    val degreeCourse: Boolean? = null,
+    /** 是否专业核心课程。 */
+    val majorCore: Boolean? = null,
+    /** 修读要求节点文本。 */
+    val requirementNode: String = "",
+    val totalHours: String = "",
+    val theoryHours: String = "",
+    val practiceHours: String = "",
+    val experimentHours: String = "",
+    val computerHours: String = "",
+    /** 允许修读学年/学期，与建议值分开保存。 */
+    val allowedYear: String = "",
+    val allowedTerm: String = "",
 )
 
 data class TeachingPlanDetail(
@@ -352,6 +380,9 @@ object JwxtAcademicParsing {
                 years = item.text("xz", "XZ"),
                 courseCount = item.text("kcs", "KCS"),
                 category = item.text("dlbs", "DLBS"),
+                trainingForm = item.text("bjgs", "BJGS"),
+                archived = item.text("sfgazy", "SFGAZY"),
+                planYearName = item.text("jhxnmc", "JHXNMC", "jhnxmc", "JHXNMC"),
             )
         }
     }
@@ -363,6 +394,8 @@ object JwxtAcademicParsing {
             val known = setOf(
                 "kch", "kcmc", "xf", "kcsx", "kclb", "kkbm", "kkbmmc",
                 "jyxdxnm", "jyxdxqm", "kclx", "zxs", "zxss",
+                "sfbx", "sfxx", "sxbj", "sfxwkc", "sfzyhxkc", "xdyqjd",
+                "llss", "sjss", "syxs", "sxss", "yxxdxnm", "yxxdxqm",
             )
             val extras = item.keys().asSequence()
                 .map { it to it.lowercase() }
@@ -379,9 +412,23 @@ object JwxtAcademicParsing {
                 nature = item.text("kcsx", "KCSX"),
                 category = item.text("kclb", "KCLB"),
                 department = item.text("kkbmmc", "KKBMMC", "kkbm", "KKBM"),
+                // 教学年度/学期即建议修读学年/学期。
                 year = item.text("jyxdxnm", "JYXDXNM"),
                 term = item.text("jyxdxqm", "JYXDXQM"),
                 extras = extras,
+                required = item.flag("sfbx", "SFBX"),
+                elective = item.flag("sfxx", "SFXX"),
+                limited = item.flag("sxbj", "SXBJ"),
+                degreeCourse = item.flag("sfxwkc", "SFXWKC"),
+                majorCore = item.flag("sfzyhxkc", "SFZYHXKC"),
+                requirementNode = item.text("xdyqjd", "XDYQJD"),
+                totalHours = item.text("zxss", "ZXSS"),
+                theoryHours = item.text("llss", "LLSS"),
+                practiceHours = item.text("sjss", "SJSS"),
+                experimentHours = item.text("syxs", "SYXS"),
+                computerHours = item.text("sxss", "SXSS"),
+                allowedYear = item.text("yxxdxnm", "YXXDXNM"),
+                allowedTerm = item.text("yxxdxqm", "YXXDXQM"),
             )
         }
     }
@@ -506,5 +553,12 @@ object JwxtAcademicParsing {
             if (text.isNotEmpty() && !text.equals("null", ignoreCase = true)) return text
         }
         return ""
+    }
+
+    /** 兼容 1/0、是/否、true/false；空值返回 null，表示来源没有给这个标记。 */
+    private fun JSONObject.flag(vararg keys: String): Boolean? = when (text(*keys).lowercase()) {
+        "1", "是", "true", "y" -> true
+        "0", "否", "false", "n" -> false
+        else -> null
     }
 }

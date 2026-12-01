@@ -52,9 +52,19 @@ class NavPolicyTest {
     }
 
     @Test
-    fun `login success pops login page only when on it`() {
-        assertTrue(NavPolicy.loginReturnTarget("account/jwxt", "account/jwxt"))
-        assertFalse(NavPolicy.loginReturnTarget("jwxt/Timetable", "account/jwxt"))
+    fun `sportsyun login success returns only to explicitly requested data page`() {
+        val target = Routes.sportsyun(com.sdmu.guanlitong.data.SportsyunPage.History)
+        assertEquals(target, NavPolicy.loginReturnTarget("sportsyun", target, loginSucceeded = true))
+        assertNull(NavPolicy.loginReturnTarget("sportsyun", target, loginSucceeded = false))
+        assertNull(NavPolicy.loginReturnTarget("jwxt", target, loginSucceeded = true))
+        assertNull(NavPolicy.loginReturnTarget("sportsyun", null, loginSucceeded = true))
+        assertNull(
+            NavPolicy.loginReturnTarget(
+                "sportsyun",
+                Routes.sportsyun(com.sdmu.guanlitong.data.SportsyunPage.Password),
+                loginSucceeded = true,
+            ),
+        )
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.sdmu.guanlitong.data.SessionKeeper
 import com.sdmu.guanlitong.data.srun.SrunAutoAuthMonitor
 import com.sdmu.guanlitong.data.srun.SrunAutoResult
 import com.sdmu.guanlitong.service.SrunAutoNotifier
+import com.sdmu.guanlitong.ui.AppForeground
 import com.sdmu.guanlitong.ui.AppRoot
 import com.sdmu.guanlitong.ui.CxDeepLink
 import com.sdmu.guanlitong.ui.FeatureDeepLink
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AppForeground.attach(this)
         // 刷课浮球只挂在当前前台的 Activity 上，避免新旧页交接时出现两个球。
         StudyBallPresence.attach(this)
         refreshDesktopWidgets(this)
@@ -55,6 +57,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        AppForeground.detach(this)
         StudyBallPresence.detach(this)
         super.onPause()
     }

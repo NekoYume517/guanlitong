@@ -48,6 +48,9 @@ import com.sdmu.guanlitong.data.cx.CxChildContent
 import com.sdmu.guanlitong.data.cx.CxCourse
 import com.sdmu.guanlitong.data.cx.CxCourseBrowser
 import com.sdmu.guanlitong.data.cx.CxCourseSnapshot
+import com.sdmu.guanlitong.data.cx.CxCredStore
+import com.sdmu.guanlitong.data.cx.CxProgressRecord
+import com.sdmu.guanlitong.data.cx.CxProgressStore
 import com.sdmu.guanlitong.data.cx.CxRepository
 import com.sdmu.guanlitong.data.cx.CxTaskCard
 import com.sdmu.guanlitong.data.cx.cxMessage
@@ -55,6 +58,7 @@ import com.sdmu.guanlitong.data.cx.cxTypeLabel
 import com.sdmu.guanlitong.data.cx.displayName
 import com.sdmu.guanlitong.data.cx.isBrushable
 import com.sdmu.guanlitong.data.cx.pendingBrushableTasks
+import com.sdmu.guanlitong.data.cx.signAccountKey
 import com.sdmu.guanlitong.service.CxTaskService
 import com.sdmu.guanlitong.service.CxTaskState
 import com.sdmu.guanlitong.service.CxTaskStatus
@@ -106,6 +110,33 @@ fun CxCourseDetailScreen(
         } catch (e: Throwable) {
             error = e.cxMessage()
         }
+    }
+
+    // 全量扫描完成且没有失败章节时，把可靠的任务点通过数落盘；部分失败/读取中不写。
+    LaunchedEffect(course, snapshot, error) {
+        val target = course ?: return@LaunchedEffect
+        val snap = snapshot ?: return@LaunchedEffect
+        if (snap.loading || snap.remaining > 0 || error != null) return@LaunchedEffect
+        val children = snap.groups.flatMap { it.children }
+        if (children.isEmpty() || children.any { it.error != null || it.loading }) return@LaunchedEffect
+        val cards = children.flatMap { it.cards }
+        if (cards.isEmpty()) return@LaunchedEffect
+        val session = CxCredStore(context).session ?: return@LaunchedEffect
+        val accountKey = signAccountKey(session)
+        if (accountKey.isBlank()) return@LaunchedEffect
+        CxProgressStore.save(
+            context = context,
+            accountKey = accountKey,
+            record = CxProgressRecord(
+                courseId = target.courseId,
+                clazzId = target.clazzId,
+                name = target.name,
+                passed = cards.count { it.isPassed },
+                total = cards.size,
+                unpassedChapters = children.count { child -> child.cards.any { !it.isPassed } },
+                savedAt = System.currentTimeMillis(),
+            ),
+        )
     }
 
     fun startStudy(jobid: String? = null) {

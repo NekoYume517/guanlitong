@@ -1,5 +1,6 @@
 package com.sdmu.guanlitong.ui.sportsyun
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -368,26 +369,84 @@ fun SportsyunPasswordHelpDialog(onOpenPassword: () -> Unit, onDismiss: () -> Uni
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("先修改初始密码") },
-        text = { Text("请在体测网页修改密码。网页会沿用已有登录状态；如果要求登录，请先登录。完成后选择「我已完成，重新登录」。取消不会查询体测数据。") },
-        confirmButton = { Button(onClick = onOpenPassword) { Text("打开修改密码页") } },
+        text = { Text("初始密码与学号相同，修改后才能查询体测数据。") },
+        confirmButton = { Button(onClick = onOpenPassword) { Text("去修改密码") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 }
 
 @Composable
 fun SportsyunPasswordScreen(repo: SportsyunRepository, onBack: () -> Unit, onRelogin: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
     val webSession = repo.webSession
+    val hasSession = repo.hasSession
+    // 有会话时直接弹出原生改密；没有会话才退回网页登录改密。
+    var dialogOpen by remember(hasSession) { mutableStateOf(hasSession) }
+    var loggingIn by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    // 改密确认成功后，直接用新密码自动登录；失败留在本页提示，不显示假成功。
+    fun loginWithNewPassword(newPlain: String, remember: Boolean) {
+        val user = repo.account.username
+        if (user.isBlank()) {
+            message = "密码已修改，请重新登录"
+            return
+        }
+        scope.launch {
+            loggingIn = true
+            message = null
+            try {
+                repo.loginAfterPasswordChange(user, newPlain, remember)
+                Toast.makeText(context, "密码已修改，已用新密码登录", Toast.LENGTH_LONG).show()
+                onBack()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                message = "密码已修改，请用新密码登录：${e.sportsyunMessage()}"
+            } finally {
+                loggingIn = false
+            }
+        }
+    }
+
+    if (dialogOpen && hasSession) {
+        SportsyunPasswordResetDialog(
+            initialOldPassword = repo.savedPassword.orEmpty(),
+            onSubmit = { old, new -> repo.changePassword(old, new) },
+            onDismiss = { dialogOpen = false },
+            onChanged = { newPlain, remember ->
+                dialogOpen = false
+                loginWithNewPassword(newPlain, remember)
+            },
+        )
+    }
+
     SportsyunScaffold("修改体测密码", onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("在体测网页修改密码，应用不会读取或保存网页中输入的密码。")
-            if (webSession == null) {
-                Text("当前没有可同步的体测会话。如果网页要求登录，请先登录后返回这里，再进入修改密码页。")
+            if (hasSession) {
+                Text("在应用内直接修改体测密码。修改成功后会自动用新密码登录。")
+                Button(onClick = { dialogOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("修改密码")
+                }
+            } else {
+                Text("当前没有可用的体测会话，请在体测网页登录后修改密码。")
+                SportsyunPasswordWebView(session = webSession, modifier = Modifier.fillMaxWidth().weight(1f, fill = false).height(560.dp))
+                Text("完成网页操作后，使用新密码重新登录。", style = MaterialTheme.typography.bodySmall)
+                Button(onClick = onRelogin, modifier = Modifier.fillMaxWidth()) {
+                    Text("我已完成，重新登录")
+                }
             }
-            SportsyunPasswordWebView(session = webSession, modifier = Modifier.fillMaxWidth().weight(1f, fill = false).height(560.dp))
-            Text("完成网页操作后，使用新密码重新登录。此操作会清除旧密码和登录状态。", style = MaterialTheme.typography.bodySmall)
-            Button(onClick = onRelogin, modifier = Modifier.fillMaxWidth()) {
-                Text("我已完成，重新登录")
+            if (loggingIn) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.width(18.dp).height(18.dp), strokeWidth = 2.dp)
+                    Text("正在用新密码登录…", style = MaterialTheme.typography.bodySmall)
+                }
             }
+            message?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
+            Text("此操作会清除旧密码和登录状态。", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("取消") }
         }
     }
