@@ -50,6 +50,9 @@ class RoutesTest {
     @Test
     fun `zhs course route uses long path segments`() {
         assertEquals("zhs_course_detail/42/9001", Routes.zhsCourseDetail(42L, 9001L))
+        assertEquals("zhs_course_chapters/42/9001", Routes.zhsCourseChapters(42L, 9001L))
+        assertEquals("zhs_course_report/42/9001", Routes.zhsCourseReport(42L, 9001L))
+        assertEquals("zhs_course_qa/42/9001", Routes.zhsCourseQa(42L, 9001L))
     }
 
     @Test

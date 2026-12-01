@@ -46,7 +46,7 @@ enum class SdgyPage { Hub, Timetable, Pay, Power, Shot, FreeClassroom, SchoolCal
 enum class PuPage { Activities, Mine, Credit, Friends, PersonalCode, Scan, SignCode }
 
 /** 学习通内置的原生页面。 */
-enum class CxPage { Courses, CourseDetail, Materials, Sign, SignSettings, Inbox }
+enum class CxPage { Courses, CourseDetail, Materials, SelfTest, Sign, SignSettings, Inbox }
 
 /** 知到（智慧树）内置的原生页面。 */
 enum class ZhsPage { Courses }

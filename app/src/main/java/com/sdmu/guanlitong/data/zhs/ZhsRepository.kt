@@ -30,6 +30,8 @@ class ZhsRepository(
         { session, course, questionId, content ->
             ZhsQaApi.submitAnswer(session, course, questionId, content)
         },
+    private val askQuestionCall: suspend (session: ZhsSession, course: ZhsCourse, content: String) -> ZhsSession =
+        { session, course, content -> ZhsQaApi.askQuestion(session, course, content) },
     private val homeworkCall: suspend (ZhsSession) -> List<ZhsHomework> = { ZhsHomeworkApi.fetch(it) },
     private val brushCall: suspend (
         ZhsSession,
@@ -194,6 +196,12 @@ class ZhsRepository(
     suspend fun submitAnswer(course: ZhsCourse, questionId: String, content: String) {
         val session = requireSession()
         persistIfChanged(submitAnswerCall(session, course, questionId, content))
+    }
+
+    /** 发布问题（网页同款 `saveQuestion`），单次调用。 */
+    suspend fun askQuestion(course: ZhsCourse, content: String) {
+        val session = requireSession()
+        persistIfChanged(askQuestionCall(session, course, content))
     }
 
     fun logout(clearPassword: Boolean = true) {

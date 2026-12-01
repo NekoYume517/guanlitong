@@ -504,6 +504,9 @@ fun AppRoot(repository: AppRepository) {
                         onOpenSmartNowDebug = {
                             PageActivity.start(context, Routes.smartNowDebug())
                         },
+                        onOpenLlmSettings = {
+                            PageActivity.start(context, Routes.llmSettings())
+                        },
                     )
                 }
                     else -> Unit

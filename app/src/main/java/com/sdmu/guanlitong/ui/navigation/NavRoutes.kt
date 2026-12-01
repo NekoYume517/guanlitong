@@ -26,6 +26,9 @@ object Routes {
     const val ME = "me"
     const val ACCOUNT_MANAGEMENT = "account_management"
     const val SMART_NOW_DEBUG = "smart_now_debug"
+    const val LLM_SETTINGS = "llm_settings"
+    const val LLM_EDITOR = "llm_editor"
+    const val DEEPSEEK_LOGIN = "deepseek_login"
 
     const val ACCOUNT = "account"          // account/{serviceId}
     const val SERVICE_WEB = "service_web"  // service_web/{serviceId}?key={handle}
@@ -48,8 +51,12 @@ object Routes {
     const val CX_COURSE_HOME = "cx_course_home"
     const val CX_COURSE_DETAIL = "cx_course_detail"
     const val CX_COURSE_MATERIALS = "cx_course_materials"
+    const val CX_COURSE_SELFTEST = "cx_course_selftest"
     const val CX_WORK = "cx_work"
-    const val ZHS_COURSE_DETAIL = "zhs_course_detail"
+    const val ZHS_COURSE_DETAIL = "zhs_course_detail"   // 课程功能页
+    const val ZHS_COURSE_CHAPTERS = "zhs_course_chapters"
+    const val ZHS_COURSE_REPORT = "zhs_course_report"
+    const val ZHS_COURSE_QA = "zhs_course_qa"
     const val WEB = "web"
 
     /** 根 Tab，顺序即底栏顺序。 */
@@ -58,6 +65,16 @@ object Routes {
     fun accountManagement(): String = ACCOUNT_MANAGEMENT
 
     fun smartNowDebug(): String = SMART_NOW_DEBUG
+
+    fun llmSettings(): String = LLM_SETTINGS
+
+    /** 添加页与编辑页都是内部全屏页，不进深链白名单。 */
+    fun llmEditorAdd(): String = "$LLM_EDITOR/add"
+
+    fun llmEditorEdit(id: String): String = "$LLM_EDITOR/${encodeComponent(id)}"
+
+    /** DeepSeek 官方账号登录是内部全屏页，不进 decode 与深链白名单。 */
+    fun deepSeekLogin(): String = DEEPSEEK_LOGIN
 
     fun jwxt(page: JwxtPage): String = "$JWXT/${page.name}"
     fun sdgy(page: SdgyPage): String = "$SDGY/${page.name}"
@@ -95,11 +112,34 @@ object Routes {
     fun cxCourseMaterials(courseId: String, clazzId: String): String =
         "$CX_COURSE_MATERIALS?courseId=${encodeComponent(courseId)}&clazzId=${encodeComponent(clazzId)}"
 
+    fun cxCourseSelfTest(courseId: String, clazzId: String): String =
+        "$CX_COURSE_SELFTEST?courseId=${encodeComponent(courseId)}&clazzId=${encodeComponent(clazzId)}"
+
+    fun cxSelfTestCreate(courseId: String, clazzId: String): String =
+        "$CX_COURSE_SELFTEST/create?courseId=${encodeComponent(courseId)}" +
+            "&clazzId=${encodeComponent(clazzId)}"
+
+    fun cxSelfTestCaptcha(handle: String): String =
+        "$CX_COURSE_SELFTEST/captcha?key=${encodeComponent(handle)}"
+
+    fun cxSelfTestAnswer(handle: String): String =
+        "$CX_COURSE_SELFTEST/answer?key=${encodeComponent(handle)}"
+
     /** 作业答题：entryUrl 带会话参数，只放内存暂存（[WorkRequests]），路由只带句柄。 */
     fun cxWork(handle: String): String = "$CX_WORK/${encodeComponent(handle)}"
 
+    /** 知到课程入口：打开课程功能页（二级页再进各模块）。 */
     fun zhsCourseDetail(courseId: Long, recruitId: Long): String =
         "$ZHS_COURSE_DETAIL/$courseId/$recruitId"
+
+    fun zhsCourseChapters(courseId: Long, recruitId: Long): String =
+        "$ZHS_COURSE_CHAPTERS/$courseId/$recruitId"
+
+    fun zhsCourseReport(courseId: Long, recruitId: Long): String =
+        "$ZHS_COURSE_REPORT/$courseId/$recruitId"
+
+    fun zhsCourseQa(courseId: Long, recruitId: Long): String =
+        "$ZHS_COURSE_QA/$courseId/$recruitId"
 
     /** 手势签到：activeId/courseId/classId 是稳定 ID；课程名、活动名走内存暂存。 */
     fun cxGesture(activeId: String, courseId: String, classId: String, handle: String): String =
@@ -169,6 +209,7 @@ object Routes {
             ONBOARDING -> Dest.Simple(ONBOARDING).takeIf { segments.size == 1 }
             ACCOUNT_MANAGEMENT -> Dest.Simple(ACCOUNT_MANAGEMENT).takeIf { segments.size == 1 }
             SMART_NOW_DEBUG -> Dest.Simple(SMART_NOW_DEBUG).takeIf { segments.size == 1 }
+            LLM_SETTINGS -> Dest.Simple(LLM_SETTINGS).takeIf { segments.size == 1 }
             OVERVIEW -> Dest.Root.OVERVIEW.takeIf { segments.size == 1 }
             FEATURES -> Dest.Root.FEATURES.takeIf { segments.size == 1 }
             ME -> Dest.Root.ME.takeIf { segments.size == 1 }

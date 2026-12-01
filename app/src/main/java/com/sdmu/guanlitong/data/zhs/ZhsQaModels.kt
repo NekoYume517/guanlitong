@@ -7,6 +7,10 @@ data class ZhsQuestion(
     val answerCount: Int,
     val time: String,
     val asker: String = "",
+    /** 网页问题卡上的「热度」，缺失时为 null。 */
+    val hotValue: Int? = null,
+    /** 提问人学校，网页卡上展示。 */
+    val school: String = "",
 )
 
 /** 一条回答。 */

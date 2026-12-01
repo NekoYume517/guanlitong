@@ -258,6 +258,7 @@ class CxApi(
             val status = connection.responseCode
             val body = readAll(
                 if (status >= 400) connection.errorStream else connection.inputStream,
+                connection.contentType,
             )
             Triple(status, body, connection.getHeaderField("Location"))
         } finally {
@@ -296,10 +297,13 @@ class CxApi(
     private fun isLoginPage(body: String): Boolean =
         LOGIN_TITLE_RE.containsMatchIn(body)
 
-    private fun readAll(stream: InputStream?): String =
-        stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+    /** 响应体解码交给 [CxTextDecoder]：GBK / UTF-8 / 声明 charset 都有兜底。 */
+    private fun readAll(stream: InputStream?, contentType: String?): String {
+        val bytes = stream?.use { it.readBytes() } ?: return ""
+        return CxTextDecoder.decode(bytes, contentType)
+    }
 
-    private companion object {
+    companion object {
         const val TAG = "CxApi"
         val TITLE_RE = Regex("""<title>([^<]*)</title>""", RegexOption.IGNORE_CASE)
         const val PAGE_SIZE = 50
@@ -315,6 +319,7 @@ class CxApi(
         const val AUTH_LOST = "登录已失效，请重新登录"
         const val MOOC_REF = "https://mooc1-1.chaoxing.com/"
         const val MOOC2_REF = "https://mooc2-ans.chaoxing.com/"
+        /** 与 WebView 共用：验证码与原生请求必须同一 UA。 */
         const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 12; SM-G991B) " +
                 "AppleWebKit/537.36 (KHTML, like Gecko) " +

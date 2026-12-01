@@ -12,8 +12,11 @@ class CxCourseModuleTest {
 
     @Test
     fun moduleListStartsWithChaptersAndHasExpectedOrder() {
-        assertEquals(listOf("chapters", "materials", "works"), cxCourseModules.map { it.id })
-        assertEquals(listOf("章节刷课", "资料", "作业"), cxCourseModules.map { it.title })
+        assertEquals(
+            listOf("chapters", "materials", "works", "selftest"),
+            cxCourseModules.map { it.id },
+        )
+        assertEquals(listOf("章节刷课", "资料", "作业", "自测"), cxCourseModules.map { it.title })
     }
 
     @Test
@@ -23,7 +26,7 @@ class CxCourseModuleTest {
     }
 
     @Test
-    fun chaptersAndMaterialsAreTheAvailableModules() {
+    fun chaptersMaterialsAndSelfTestAreAvailable() {
         val chapters = cxCourseModules.first { it.id == "chapters" }
         assertTrue(chapters.available)
         assertEquals(CxPage.CourseDetail, chapters.target)
@@ -32,8 +35,15 @@ class CxCourseModuleTest {
         assertTrue(materials.available)
         assertEquals(CxPage.Materials, materials.target)
 
-        assertTrue(cxCourseModules.filter { it.id != "chapters" && it.id != "materials" }
-            .none { it.available })
+        val selfTest = cxCourseModules.first { it.id == "selftest" }
+        assertTrue(selfTest.available)
+        assertEquals(CxPage.SelfTest, selfTest.target)
+
+        assertTrue(
+            cxCourseModules
+                .filter { it.id !in setOf("chapters", "materials", "selftest") }
+                .none { it.available },
+        )
     }
 
     @Test
@@ -47,6 +57,7 @@ class CxCourseModuleTest {
     fun tapsRouteOnlyIntoTargetPagesThatExist() {
         assertEquals(CxPage.CourseDetail, cxCourseModuleTarget("chapters"))
         assertEquals(CxPage.Materials, cxCourseModuleTarget("materials"))
+        assertEquals(CxPage.SelfTest, cxCourseModuleTarget("selftest"))
         assertNull(cxCourseModuleTarget("works"))
         assertNull(cxCourseModuleTarget("not-a-module"))
     }

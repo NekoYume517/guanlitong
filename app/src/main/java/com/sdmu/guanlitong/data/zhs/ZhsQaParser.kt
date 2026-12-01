@@ -60,6 +60,9 @@ internal object ZhsQaParser {
             time = formatTime(text(raw, "createTime") ?: text(raw, "questionTime") ?: text(raw, "time")),
             asker = raw.optJSONObject("userDto")?.let { text(it, "username") }
                 ?: text(raw, "userName") ?: text(raw, "askerName") ?: text(raw, "ownerName") ?: "",
+            hotValue = int(raw, "hotValue") ?: int(raw, "hotNum") ?: int(raw, "hot"),
+            school = raw.optJSONObject("userDto")?.let { text(it, "schoolName") }
+                ?: text(raw, "schoolName") ?: "",
         )
     }
 
@@ -123,12 +126,39 @@ internal object ZhsQaParser {
     internal fun formatTime(value: String?): String {
         val raw = value?.trim().orEmpty()
         if (raw.isEmpty() || raw == "null") return ""
-        val millis = raw.toLongOrNull() ?: return raw
-        val normalized = if (millis < 10_000_000_000L) millis * 1000 else millis
-        return runCatching {
-            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(normalized))
-        }.getOrDefault(raw)
+        // 纯数字时间：14 位是 yyyyMMddHHmmss，8 位是 yyyyMMdd，其余按时间戳处理。
+        if (DIGITS_14.matches(raw)) return formatPattern("yyyyMMddHHmmss", raw)
+        if (DIGITS_8.matches(raw)) return formatPattern("yyyyMMdd", raw, "yyyy-MM-dd")
+        raw.toLongOrNull()?.let { millis ->
+            val normalized = if (millis < 10_000_000_000L) millis * 1000 else millis
+            return runCatching {
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(normalized))
+            }.getOrDefault(raw)
+        }
+        // 已带格式的字符串：ISO 的 T 换成空格，去掉秒与毫秒，保证单行可读。
+        val match = FORMATTED.find(raw)
+        if (match != null) {
+            val date = match.groupValues[1]
+            val time = match.groupValues[2]
+            return if (time.isBlank()) date else "$date $time"
+        }
+        return raw.replace('T', ' ')
     }
+
+    private fun formatPattern(
+        pattern: String,
+        raw: String,
+        output: String = "yyyy-MM-dd HH:mm",
+    ): String = runCatching {
+        SimpleDateFormat(pattern, Locale.CHINA).parse(raw)?.let {
+            SimpleDateFormat(output, Locale.CHINA).format(it)
+        } ?: raw
+    }.getOrDefault(raw)
+
+    private val DIGITS_14 = Regex("""\d{14}""")
+    private val DIGITS_8 = Regex("""\d{8}""")
+    private val FORMATTED =
+        Regex("""^\s*(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?(?::\d{2}(?:\.\d+)?)?.*$""")
 
     /**
      * 按 key 顺序找非空数组；本层没有就递归进 `rt/result/data/body`。

@@ -28,6 +28,9 @@ import com.sdmu.guanlitong.data.SportsyunPage
 import com.sdmu.guanlitong.data.ZhsPage
 import com.sdmu.guanlitong.data.cx.CxCourse
 import com.sdmu.guanlitong.data.cx.CxCourseIndex
+import com.sdmu.guanlitong.data.cx.CxRepository
+import com.sdmu.guanlitong.data.cx.CxSelfTestRepository
+import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.data.cx.CxCredStore
 import com.sdmu.guanlitong.data.cx.CxDocTaskStatus
 import com.sdmu.guanlitong.data.jwxt.JwxtAccess
@@ -36,19 +39,30 @@ import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import com.sdmu.guanlitong.data.jwxt.SessionRelogin
 import com.sdmu.guanlitong.data.sportsyun.SportsyunRepository
 import com.sdmu.guanlitong.data.zhs.ZhsCourseCache
+import com.sdmu.guanlitong.data.zhs.ZhsCoursePage
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.ZhsSessionStore
 import com.sdmu.guanlitong.service.CxSignManualNotify
 import com.sdmu.guanlitong.ui.account.AccountScreen
 import com.sdmu.guanlitong.ui.mine.AccountManagementScreen
 import com.sdmu.guanlitong.ui.mine.SmartNowDebugScreen
+import com.sdmu.guanlitong.ui.settings.DeepSeekLoginScreen
+import com.sdmu.guanlitong.ui.settings.LlmEditorScreen
+import com.sdmu.guanlitong.ui.settings.LlmSettingsScreen
 import com.sdmu.guanlitong.ui.account.GrabLoginCard
+import com.sdmu.guanlitong.ui.cx.CxColdStartLoading
 import com.sdmu.guanlitong.ui.cx.CxCourseDetailScreen
 import com.sdmu.guanlitong.ui.cx.CxCourseHomeScreen
 import com.sdmu.guanlitong.ui.cx.CxCoursesScreen
 import com.sdmu.guanlitong.ui.cx.CxGestureSignScreen
 import com.sdmu.guanlitong.ui.cx.CxInboxScreen
 import com.sdmu.guanlitong.ui.cx.CxMaterialsScreen
+import com.sdmu.guanlitong.ui.cx.CxSelfTestAnswerScreen
+import com.sdmu.guanlitong.ui.cx.CxSelfTestCaptchaDialog
+import com.sdmu.guanlitong.data.cx.CxSelfTestPreviewCache
+import com.sdmu.guanlitong.ui.cx.CxSelfTestCreateScreen
+import com.sdmu.guanlitong.ui.cx.CxSelfTestRequests
+import com.sdmu.guanlitong.ui.cx.CxSelfTestScreen
 import com.sdmu.guanlitong.ui.cx.CxSignScreen
 import com.sdmu.guanlitong.ui.cx.CxSignSettingsScreen
 import com.sdmu.guanlitong.ui.cx.CxStudyDetailScreen
@@ -99,8 +113,11 @@ import com.sdmu.guanlitong.ui.sportsyun.SportsyunStandardsScreen
 import com.sdmu.guanlitong.ui.srun.SrunScreen
 import com.sdmu.guanlitong.ui.web.ServiceWebScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsBrushProgressScreen
-import com.sdmu.guanlitong.ui.zhs.ZhsCourseDetailScreen
+import com.sdmu.guanlitong.ui.zhs.ZhsChaptersScreen
+import com.sdmu.guanlitong.ui.zhs.ZhsCourseHomeScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsCoursesScreen
+import com.sdmu.guanlitong.ui.zhs.ZhsQaScreen
+import com.sdmu.guanlitong.ui.zhs.ZhsReportScreen
 import kotlinx.coroutines.launch
 
 /** 页面共享的运行时上下文：仓库、教务访问、当前账号会话。 */
@@ -212,6 +229,21 @@ fun AccountManagementPage(nav: PageNavigator) {
 @Composable
 fun SmartNowDebugPage(nav: PageNavigator) {
     SmartNowDebugScreen(onBack = { nav.back() })
+}
+
+@Composable
+fun LlmSettingsPage(nav: PageNavigator) {
+    LlmSettingsScreen(onBack = { nav.back() })
+}
+
+@Composable
+fun LlmEditorPage(configId: String?, nav: PageNavigator) {
+    LlmEditorScreen(configId = configId, onBack = { nav.back() })
+}
+
+@Composable
+fun DeepSeekLoginPage(nav: PageNavigator) {
+    DeepSeekLoginScreen(onBack = { nav.back() })
 }
 
 @Composable
@@ -546,7 +578,8 @@ fun CxPageRoute(page: CxPage, nav: PageNavigator) {
     }
     val openWork = { url: String, title: String -> nav.open(Routes.cxWork(WorkRequests.put(url, title))) }
     when (page) {
-        CxPage.Courses, CxPage.CourseDetail, CxPage.Materials -> CxCoursesScreen(
+        CxPage.Courses, CxPage.CourseDetail, CxPage.Materials, CxPage.SelfTest ->
+            CxCoursesScreen(
             onBack = { nav.back() },
             onOpenAccount = { nav.open(Routes.account("cx")) },
             onOpenCourse = openCourse,
@@ -590,6 +623,7 @@ fun CxCourseHomePage(courseId: String, clazzId: String, nav: PageNavigator) {
             when (page) {
                 CxPage.CourseDetail -> nav.open(Routes.cxCourseDetail(courseId, clazzId))
                 CxPage.Materials -> nav.open(Routes.cxCourseMaterials(courseId, clazzId))
+                CxPage.SelfTest -> nav.open(Routes.cxCourseSelfTest(courseId, clazzId))
                 else -> nav.open(Routes.cx(page))
             }
         },
@@ -616,6 +650,173 @@ fun CxCourseMaterialsPage(courseId: String, clazzId: String, nav: PageNavigator)
     CxMaterialsScreen(course = course, onBack = { nav.back() }, onOpenAccount = { nav.open(Routes.account("cx")) })
 }
 
+@Composable
+fun CxCourseSelfTestPage(courseId: String, clazzId: String, nav: PageNavigator) {
+    val course = CxCourseIndex.peek(pageContext(nav).cxSession, courseId, clazzId)
+    if (course == null) {
+        LaunchedEffect(courseId, clazzId) { nav.replace(Routes.cx(CxPage.Courses)) }
+        return
+    }
+    CxSelfTestScreen(
+        course = course,
+        onBack = { nav.back() },
+        onCreate = { nav.open(Routes.cxSelfTestCreate(courseId, clazzId)) },
+        onCaptcha = { url, cpi, examId, answerId ->
+            val key = CxSelfTestRequests.putCaptcha(
+                CxSelfTestRequests.Captcha(url, course, cpi, examId, answerId),
+            )
+            nav.open(Routes.cxSelfTestCaptcha(key))
+        },
+        onAnswer = { page, entryUrl, cpi, examId, answerId ->
+            val key = CxSelfTestRequests.putAnswer(
+                CxSelfTestRequests.Answer(course, page, entryUrl, cpi, examId, answerId),
+            )
+            nav.open(Routes.cxSelfTestAnswer(key))
+        },
+    )
+}
+
+@Composable
+fun CxSelfTestCreatePage(courseId: String, clazzId: String, nav: PageNavigator) {
+    val course = CxCourseIndex.peek(pageContext(nav).cxSession, courseId, clazzId)
+    if (course == null) {
+        LaunchedEffect(courseId, clazzId) { nav.replace(Routes.cx(CxPage.Courses)) }
+        return
+    }
+    val context = LocalContext.current
+    val repository = remember(context) {
+        CxSelfTestRepository(CxRepository(context.applicationContext))
+    }
+    var cpi by remember(courseId, clazzId) { mutableStateOf("") }
+    LaunchedEffect(courseId, clazzId) {
+        runCatching { repository.cpi(course) }
+            .onSuccess { cpi = it }
+            .onFailure { Toast.makeText(context, it.cxMessage(), Toast.LENGTH_SHORT).show() }
+    }
+    if (cpi.isBlank()) {
+        CxColdStartLoading(text = "正在准备自测参数")
+        return
+    }
+    CxSelfTestCreateScreen(
+        course = course,
+        cpi = cpi,
+        onBack = {
+            CxSelfTestRequests.bump()
+            nav.back()
+        },
+        onCreated = {
+            CxSelfTestRequests.bump()
+            nav.back()
+        },
+    )
+}
+
+@Composable
+fun CxSelfTestCaptchaPage(key: String, nav: PageNavigator) {
+    val request = remember(key) { CxSelfTestRequests.captcha(key) }
+    if (request == null) {
+        LaunchedEffect(key) { nav.back() }
+        return
+    }
+    val context = LocalContext.current
+    val repository = remember(context) {
+        CxSelfTestRepository(CxRepository(context.applicationContext))
+    }
+    val scope = rememberCoroutineScope()
+    var session by remember(key) { mutableStateOf<com.sdmu.guanlitong.data.cx.CxSession?>(null) }
+    var starting by remember(key) { mutableStateOf(false) }
+
+    LaunchedEffect(key) {
+        runCatching { repository.sessionSnapshot() }
+            .onSuccess { session = it }
+            .onFailure {
+                Toast.makeText(context, it.cxMessage(), Toast.LENGTH_SHORT).show()
+                nav.back()
+            }
+    }
+
+    val current = session
+    if (current == null) {
+        CxColdStartLoading(text = "正在准备安全验证")
+        return
+    }
+    CxSelfTestCaptchaDialog(
+        url = request.url,
+        session = current,
+        onDismiss = { nav.back() },
+        onValidate = { /* token 只用于让 WebView 继续进入答题页，原生层不再自己拼 enc */ },
+        onPreviewUrl = { previewUrl ->
+            if (!starting) {
+                starting = true
+                scope.launch {
+                    try {
+                        val page = repository.previewFromUrl(previewUrl)
+                        CxSelfTestPreviewCache(context).save(
+                            request.course.courseId,
+                            request.course.clazzId,
+                            request.examId,
+                            previewUrl,
+                        )
+                        val answerKey = CxSelfTestRequests.putAnswer(
+                            CxSelfTestRequests.Answer(
+                                request.course,
+                                page,
+                                request.url,
+                                request.cpi,
+                                request.examId,
+                                request.answerId,
+                            ),
+                        )
+                        nav.replace(Routes.cxSelfTestAnswer(answerKey))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Toast.makeText(context, e.cxMessage(), Toast.LENGTH_LONG).show()
+                        nav.back()
+                    } finally {
+                        starting = false
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+fun CxSelfTestAnswerPage(key: String, nav: PageNavigator) {
+    val request = remember(key) { CxSelfTestRequests.answer(key) }
+    if (request == null) {
+        LaunchedEffect(key) { nav.back() }
+        return
+    }
+    val context = LocalContext.current
+    CxSelfTestAnswerScreen(
+        course = request.course,
+        page = request.page,
+        onBack = { nav.back() },
+        onFinished = {
+            CxSelfTestRequests.bump()
+            nav.back()
+        },
+        onRefresh = {
+            if (request.entryUrl.isBlank()) {
+                Toast.makeText(context, "缺少进入链接，无法刷新", Toast.LENGTH_SHORT).show()
+            } else {
+                val captchaKey = CxSelfTestRequests.putCaptcha(
+                    CxSelfTestRequests.Captcha(
+                        request.entryUrl,
+                        request.course,
+                        request.cpi,
+                        request.examId,
+                        request.answerId,
+                    ),
+                )
+                nav.replace(Routes.cxSelfTestCaptcha(captchaKey))
+            }
+        },
+    )
+}
+
 // ── 知到 ─────────────────────────────────────────────────────
 
 @Composable
@@ -631,18 +832,71 @@ fun ZhsPageRoute(page: ZhsPage, nav: PageNavigator) {
     )
 }
 
+/**
+ * 知到课程入口：先落到课程功能页，再按模块进入独立原生页。
+ *
+ * 课程直接从「我的课程」写入的缓存取，不重新请求；取不到就回课程列表。
+ */
 @Composable
-fun ZhsCourseDetailPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
+fun ZhsCourseHomePage(courseId: Long, recruitId: Long, nav: PageNavigator) {
     val course = ZhsCourseCache.peek(pageContext(nav).zhsAccount, courseId, recruitId)
     if (course == null) {
         LaunchedEffect(courseId, recruitId) { nav.replace(Routes.zhs(ZhsPage.Courses)) }
         return
     }
-    ZhsCourseDetailScreen(
+    ZhsCourseHomeScreen(
+        course = course,
+        onBack = { nav.back() },
+        onOpenModule = { page ->
+            when (page) {
+                ZhsCoursePage.Chapters -> nav.open(Routes.zhsCourseChapters(courseId, recruitId))
+                ZhsCoursePage.Report -> nav.open(Routes.zhsCourseReport(courseId, recruitId))
+                ZhsCoursePage.Qa -> nav.open(Routes.zhsCourseQa(courseId, recruitId))
+            }
+        },
+    )
+}
+
+@Composable
+fun ZhsCourseChaptersPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
+    val course = ZhsCourseCache.peek(pageContext(nav).zhsAccount, courseId, recruitId)
+    if (course == null) {
+        LaunchedEffect(courseId, recruitId) { nav.replace(Routes.zhs(ZhsPage.Courses)) }
+        return
+    }
+    ZhsChaptersScreen(
         course = course,
         onBack = { nav.back() },
         onOpenAccount = { nav.open(Routes.account(ZhsRepository.SERVICE_ID)) },
         onOpenProgress = { nav.open(Routes.ZHS_STUDY) },
+    )
+}
+
+@Composable
+fun ZhsCourseReportPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
+    val course = ZhsCourseCache.peek(pageContext(nav).zhsAccount, courseId, recruitId)
+    if (course == null) {
+        LaunchedEffect(courseId, recruitId) { nav.replace(Routes.zhs(ZhsPage.Courses)) }
+        return
+    }
+    ZhsReportScreen(
+        course = course,
+        onBack = { nav.back() },
+        onOpenAccount = { nav.open(Routes.account(ZhsRepository.SERVICE_ID)) },
+    )
+}
+
+@Composable
+fun ZhsCourseQaPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
+    val course = ZhsCourseCache.peek(pageContext(nav).zhsAccount, courseId, recruitId)
+    if (course == null) {
+        LaunchedEffect(courseId, recruitId) { nav.replace(Routes.zhs(ZhsPage.Courses)) }
+        return
+    }
+    ZhsQaScreen(
+        course = course,
+        onBack = { nav.back() },
+        onOpenAccount = { nav.open(Routes.account(ZhsRepository.SERVICE_ID)) },
     )
 }
 

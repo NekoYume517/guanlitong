@@ -68,7 +68,7 @@ import kotlinx.coroutines.CancellationException
  * 知到（智慧树）「我的课程」。
  *
  * 展示共享课 / 翻转课的课程名、教师、学校与学习进度；点开进入课程详情
- * （章节树与学习进度，见 [ZhsCourseDetailScreen]）。
+ * （先进入课程功能页 [ZhsCourseHomeScreen]，再按模块进章节/成绩/问答）。
  */
 /** 进程内记住已消费的重登代次，离开页面再进入不会重复强制。 */
 private val ZhsCoursesAuthRefresh = com.sdmu.guanlitong.data.refresh.AuthGenerationTracker()

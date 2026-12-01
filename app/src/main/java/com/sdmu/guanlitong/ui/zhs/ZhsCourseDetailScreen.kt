@@ -2,6 +2,9 @@ package com.sdmu.guanlitong.ui.zhs
 
 import android.Manifest
 import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -26,8 +31,10 @@ import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -39,8 +46,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -56,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +81,7 @@ import com.sdmu.guanlitong.data.zhs.ZhsFlatItem
 import com.sdmu.guanlitong.data.zhs.ZhsException
 import com.sdmu.guanlitong.data.zhs.ZhsHabit
 import com.sdmu.guanlitong.data.zhs.ZhsLesson
+import com.sdmu.guanlitong.data.zhs.ZhsQaAi
 import com.sdmu.guanlitong.data.zhs.ZhsQaStat
 import com.sdmu.guanlitong.data.zhs.ZhsQuestion
 import com.sdmu.guanlitong.data.zhs.ZhsReport
@@ -93,120 +100,22 @@ import com.sdmu.guanlitong.ui.components.BrushBackgroundCard
 import com.sdmu.guanlitong.ui.sdgy.hasPermission
 import com.sdmu.guanlitong.ui.sdgy.rememberPermissionRequester
 import com.sdmu.guanlitong.data.zhs.zhsMessage
+import com.sdmu.guanlitong.data.llm.LlmAssistant
+import com.sdmu.guanlitong.data.llm.LlmStreamEvent
 import com.sdmu.guanlitong.ui.cx.CxColdStartLoading
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val ZHS_DETAIL_TABS = listOf("章节", "成绩", "问答")
-
-/**
- * 知到课程详情：章节树与进度 / 成绩分析 / 课程问答。
- *
- * 三个 tab 的数据各自懒加载：切到哪个 tab 才请求哪个接口，失败只在当前 tab
- * 显示，互不影响；各 tab 的内部状态挂在页面级，来回切换不会重复请求。
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ZhsCourseDetailScreen(
-    course: ZhsCourse,
-    onBack: () -> Unit,
-    onOpenAccount: () -> Unit,
-    /** 打开独立刷课进度页；开始任务后由页面自己跳转。 */
-    onOpenProgress: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val repo = remember(context) { ZhsRepository(context.applicationContext) }
-
-    var tab by remember { mutableIntStateOf(0) }
-    val chapters = remember(course) { Loader<ZhsCourseDetail>() }
-    val report = remember(course) { Loader<ZhsReport>() }
-    val qa = remember(course) { QaState() }
-    val brush = remember(course) { BrushState() }
-
-    AutoLoad(tab == 0, chapters) { repo.courseDetail(course) }
-    AutoLoad(tab == 1, report) { repo.report(course) }
-
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            MediumFlexibleTopAppBar(
-                title = {
-                    Text(course.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                },
-                subtitle = {
-                    Text(
-                        buildString {
-                            append(course.teacher)
-                            if (course.school.isNotBlank()) append(" · ").append(course.school)
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            when (tab) {
-                                0 -> chapters.retry()
-                                1 -> report.retry()
-                                else -> qa.retry()
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(top = padding.calculateTopPadding())
-                .imePadding(),
-        ) {
-            TabRow(selectedTabIndex = tab) {
-                ZHS_DETAIL_TABS.forEachIndexed { index, title ->
-                    Tab(
-                        selected = tab == index,
-                        onClick = { if (tab != index) tab = index },
-                        text = { Text(title, style = MaterialTheme.typography.labelLarge) },
-                    )
-                }
-            }
-            val bottomPadding = padding.calculateBottomPadding()
-            when (tab) {
-                0 -> ChaptersContent(
-                    course = course,
-                    loader = chapters,
-                    brush = brush,
-                    onOpenProgress = onOpenProgress,
-                    onOpenAccount = onOpenAccount,
-                    bottomPadding = bottomPadding,
-                )
-                1 -> ReportContent(course, report, onOpenAccount, bottomPadding)
-                else -> QaContent(course, repo, qa, onOpenAccount, bottomPadding)
-            }
-        }
-    }
-}
+/** AI 自动操作每一步之间的间隔，避免连续写请求触发风控。 */
+private const val AI_PUBLISH_INTERVAL_MS = 1_500L
 
 // ---------------------------------------------------------------- 通用状态
 
 /** 一个懒加载结果：数据、加载中、错误、是否过期、待加载与重试计数。 */
-private class Loader<T> {
+internal class Loader<T> {
     var data by mutableStateOf<T?>(null)
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
@@ -221,7 +130,7 @@ private class Loader<T> {
     }
 }
 
-private class QaState {
+internal class QaState {
     var newest by mutableStateOf(false)
     var questions by mutableStateOf<List<ZhsQuestion>?>(null)
     var loading by mutableStateOf(false)
@@ -241,6 +150,59 @@ private class QaState {
     var submitError by mutableStateOf<String?>(null)
     var submitNotice by mutableStateOf<String?>(null)
 
+    // 网页同款：顶部「提问 / AI」入口与折叠表单。
+    var askFormOpen by mutableStateOf(false)
+    var askDraft by mutableStateOf("")
+    var askPublishing by mutableStateOf(false)
+    var askError by mutableStateOf<String?>(null)
+    var askNotice by mutableStateOf<String?>(null)
+
+    var aiDialogOpen by mutableStateOf(false)
+    // 输入中间态保留原始文本（可为空/越界），开始执行时再校验。
+    var aiAskCountText by mutableStateOf(AI_ASK_DEFAULT.toString())
+    var aiAnswerCountText by mutableStateOf(AI_ANSWER_DEFAULT.toString())
+    var aiConfigError by mutableStateOf<String?>(null)
+    var aiOrderNewest by mutableStateOf(false)
+    var aiPanelRunning by mutableStateOf(false)
+    var aiPanelJob: Job? = null
+    var aiLogs by mutableStateOf<List<String>>(emptyList())
+
+    // 弹窗「当前任务」：输入上下文与流式输出（照旧项目 输入/输出 两段）。
+    var aiCurrentLabel by mutableStateOf("")
+    var aiCurrentInput by mutableStateOf("")
+    var aiCurrentOutput by mutableStateOf("")
+    var aiCurrentStatus by mutableStateOf("")
+
+    companion object {
+        const val AI_ASK_DEFAULT = 3
+        const val AI_ASK_MAX = 20
+        const val AI_ANSWER_DEFAULT = 5
+        const val AI_ANSWER_MAX = 50
+    }
+
+    // AI 生成：产出文本后按网页逻辑直接发布。
+    var aiQuestion by mutableStateOf("")
+    var aiQuestionLoading by mutableStateOf(false)
+    var aiQuestionError by mutableStateOf<String?>(null)
+    var aiQuestionNotice by mutableStateOf<String?>(null)
+    var aiQuestionJob: Job? = null
+
+    var aiAnswerLoading by mutableStateOf(false)
+    var aiAnswerError by mutableStateOf<String?>(null)
+    var aiAnswerJob: Job? = null
+
+    fun cancelAiQuestion() {
+        aiQuestionJob?.cancel()
+        aiQuestionJob = null
+        aiQuestionLoading = false
+    }
+
+    fun cancelAiAnswer() {
+        aiAnswerJob?.cancel()
+        aiAnswerJob = null
+        aiAnswerLoading = false
+    }
+
     fun switchMode(newestMode: Boolean) {
         if (newest == newestMode) return
         newest = newestMode
@@ -258,16 +220,20 @@ private class QaState {
         draft = ""
         submitError = null
         submitNotice = null
+        cancelAiAnswer()
+        aiAnswerError = null
         answersKey++
     }
 
     fun closeQuestion() {
+        cancelAiAnswer()
         open = null
         answers = null
         answersError = null
         draft = ""
         submitError = null
         submitNotice = null
+        aiAnswerError = null
     }
 
     fun retry() {
@@ -279,7 +245,7 @@ private class QaState {
 
 /** 首次进入或重试时加载；同一结果不会被重复请求。 */
 @Composable
-private fun <T> AutoLoad(active: Boolean, loader: Loader<T>, call: suspend () -> T) {
+internal fun <T> AutoLoad(active: Boolean, loader: Loader<T>, call: suspend () -> T) {
     val authGeneration by ZhsAuthCenter.generation.collectAsState()
     var seenGeneration by remember { mutableIntStateOf(authGeneration) }
     LaunchedEffect(active, loader.retryKey, authGeneration) {
@@ -312,7 +278,7 @@ private fun <T> AutoLoad(active: Boolean, loader: Loader<T>, call: suspend () ->
 
 /** 问答列表加载（问题列表与 [QaState] 的其他字段共用 pending/retry）。 */
 @Composable
-private fun AutoLoadQuestions(qa: QaState, call: suspend () -> List<ZhsQuestion>) {
+internal fun AutoLoadQuestions(qa: QaState, call: suspend () -> List<ZhsQuestion>) {
     val authGeneration by ZhsAuthCenter.generation.collectAsState()
     var seenGeneration by remember { mutableIntStateOf(authGeneration) }
     LaunchedEffect(qa.retryKey, authGeneration) {
@@ -347,16 +313,19 @@ private fun AutoLoadQuestions(qa: QaState, call: suspend () -> List<ZhsQuestion>
  * 章节页的刷课选择（分钟数、倍速）。任务本身由 [ZhsTaskController] 进程内单例持有：
  * 切 tab、离开页面、点通知回来都不影响后台任务；运行中的实时进度从它的 StateFlow 读。
  */
-private class BrushState {
-    /** 定时刷课的本次目标分钟数。 */
-    var minutes by mutableStateOf(25)
+internal class BrushState {
+    /** 定时刷课的本次目标分钟数：中间态直接存文本，开始时再校验 1–600。 */
+    var minutesText by mutableStateOf("25")
+
+    /** 分钟数校验失败时的提示。 */
+    var minutesError by mutableStateOf<String?>(null)
 
     /** 开始前选的倍速；运行中以控制器里的档位为准。 */
     var speed by mutableStateOf(ZhsTaskController.speedChoice)
 }
 
 @Composable
-private fun ChaptersContent(
+internal fun ChaptersContent(
     course: ZhsCourse,
     loader: Loader<ZhsCourseDetail>,
     brush: BrushState,
@@ -428,15 +397,21 @@ private fun ChaptersContent(
                     task = task,
                     courseId = course.courseId,
                     onStart = {
-                        ensureNotificationPermission()
-                        ZhsTaskController.startBatch(
-                            context = context,
-                            course = course,
-                            chapters = chapters,
-                            minutes = brush.minutes.coerceIn(1, 600),
-                            choice = brush.speed,
-                        )
-                        onOpenProgress()
+                        val minutes = brush.minutesText.trim().toIntOrNull()
+                        if (minutes == null || minutes !in 1..600) {
+                            brush.minutesError = "请输入 1–600 分钟"
+                        } else {
+                            brush.minutesError = null
+                            ensureNotificationPermission()
+                            ZhsTaskController.startBatch(
+                                context = context,
+                                course = course,
+                                chapters = chapters,
+                                minutes = minutes,
+                                choice = brush.speed,
+                            )
+                            onOpenProgress()
+                        }
                     },
                     onOpenProgress = onOpenProgress,
                     onOpenAccount = onOpenAccount,
@@ -482,7 +457,7 @@ private fun ChaptersContent(
 }
 
 @Composable
-private fun ErrorOrExpired(
+internal fun ErrorOrExpired(
     message: String,
     expired: Boolean,
     onOpenAccount: () -> Unit,
@@ -651,23 +626,29 @@ private fun BrushCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedTextField(
-                        value = state.minutes.toString(),
+                        value = state.minutesText,
                         onValueChange = { value ->
-                            val digits = value.filter(Char::isDigit).take(3)
-                            if (digits.isNotEmpty()) {
-                                state.minutes = digits.toInt().coerceIn(1, 600)
-                            }
+                            state.minutesText = value.filter(Char::isDigit).take(3)
+                            state.minutesError = null
                         },
                         modifier = Modifier.width(104.dp),
                         singleLine = true,
                         label = { Text("本次") },
                         suffix = { Text("分钟") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = state.minutesError != null,
                     )
                     Text(
                         "刷到达标或全部刷完",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                state.minutesError?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
                 SpeedPicker(
@@ -953,7 +934,7 @@ internal fun formatSeconds(total: Int): String {
 // ---------------------------------------------------------------- 成绩
 
 @Composable
-private fun ReportContent(
+internal fun ReportContent(
     course: ZhsCourse,
     loader: Loader<ZhsReport>,
     onOpenAccount: () -> Unit,
@@ -1283,7 +1264,7 @@ internal fun formatScore(value: Double?): String {
 // ---------------------------------------------------------------- 问答
 
 @Composable
-private fun QaContent(
+internal fun QaContent(
     course: ZhsCourse,
     repo: ZhsRepository,
     qa: QaState,
@@ -1295,38 +1276,51 @@ private fun QaContent(
     if (open != null) {
         AnswerContent(course, repo, qa, open, bottomPadding)
     } else {
-        QuestionList(course, qa, onOpenAccount, bottomPadding)
+        QuestionList(course, repo, qa, onOpenAccount, bottomPadding)
     }
 }
 
 @Composable
 private fun QuestionList(
     course: ZhsCourse,
+    repo: ZhsRepository,
     qa: QaState,
     onOpenAccount: () -> Unit,
     bottomPadding: Dp,
 ) {
     val questions = qa.questions
     Column(Modifier.fillMaxSize()) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            item(key = "hot") {
-                FilterChip(
-                    selected = !qa.newest,
-                    onClick = { qa.switchMode(false) },
-                    label = { Text("最热") },
-                )
-            }
-            item(key = "new") {
-                FilterChip(
-                    selected = qa.newest,
-                    onClick = { qa.switchMode(true) },
-                    label = { Text("最新") },
-                )
-            }
+            FilterChip(
+                selected = !qa.newest,
+                onClick = { qa.switchMode(false) },
+                label = { Text("最热") },
+            )
+            FilterChip(
+                selected = qa.newest,
+                onClick = { qa.switchMode(true) },
+                label = { Text("最新") },
+            )
+            TextButton(onClick = { qa.askFormOpen = !qa.askFormOpen }) { Text("提问") }
+            TextButton(onClick = {
+                qa.aiDialogOpen = true
+                qa.askFormOpen = false
+            }) { Text("AI") }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "共 ${questions?.size ?: 0} 条",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        if (qa.askFormOpen) AskQuestionForm(course = course, repo = repo, qa = qa)
+        if (qa.aiDialogOpen) AiDialog(course = course, repo = repo, qa = qa)
         when {
             qa.loading && questions == null -> CxColdStartLoading(
                 text = "正在读取问答",
@@ -1366,19 +1360,22 @@ private fun QuestionList(
                         )
                     }
                 }
-                items(questions, key = { it.id }) { question ->
-                    QuestionCard(question) { qa.openQuestion(question) }
+                itemsIndexed(questions, key = { _, q -> q.id }) { index, question ->
+                    QuestionCard(index + 1, question) { qa.openQuestion(question) }
                 }
             }
         }
     }
 }
 
+/** 手动提问：照网页「提问」表单，发布成功后刷新列表。 */
 @Composable
-private fun QuestionCard(question: ZhsQuestion, onClick: () -> Unit) {
+private fun AskQuestionForm(course: ZhsCourse, repo: ZhsRepository, qa: QaState) {
+    val scope = rememberCoroutineScope()
     Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -1386,33 +1383,540 @@ private fun QuestionCard(question: ZhsQuestion, onClick: () -> Unit) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                question.content,
-                style = MaterialTheme.typography.bodyMedium,
+            OutlinedTextField(
+                value = qa.askDraft,
+                onValueChange = { qa.askDraft = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("写下你的问题…") },
+                minLines = 2,
                 maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
+                enabled = !qa.askPublishing,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (question.asker.isNotBlank()) {
-                    Text(
-                        question.asker,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            qa.askError?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            qa.askNotice?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (qa.askPublishing) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(8.dp))
+                }
+                Button(
+                    onClick = {
+                        val text = qa.askDraft.trim()
+                        if (text.isBlank()) {
+                            qa.askError = "请输入内容"
+                            return@Button
+                        }
+                        if (qa.askPublishing) return@Button
+                        qa.askPublishing = true
+                        qa.askError = null
+                        qa.askNotice = null
+                        val generationAtStart = ZhsAuthCenter.generation.value
+                        scope.launch {
+                            try {
+                                repo.askQuestion(course, text)
+                                qa.askDraft = ""
+                                qa.askNotice = "发布成功"
+                                qa.retry()
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Throwable) {
+                                qa.askError = "发布失败：" + error.zhsMessage()
+                                if ((error as? ZhsException)?.kind == ZhsErrorKind.EXPIRED &&
+                                    ZhsAuthCenter.generation.value == generationAtStart
+                                ) {
+                                    ZhsAuthCenter.requestRelogin()
+                                }
+                            } finally {
+                                qa.askPublishing = false
+                            }
+                        }
+                    },
+                    enabled = !qa.askPublishing,
+                ) { Text("发布问题") }
+            }
+        }
+    }
+}
+
+/**
+ * 网页同款「AI 自动操作」弹窗：配置提问/回答次数与回答排序，串行执行并显示日志。
+ *
+ * 次数范围对齐网页：提问 0–20（默认 3），回答 0–50（默认 5），0 表示只做另一项；每两步之间留间隔，
+ * 单次失败只记录日志继续，不循环重试，降低知到风控风险。
+ */
+@Composable
+private fun AiDialog(course: ZhsCourse, repo: ZhsRepository, qa: QaState) {
+    if (!qa.aiDialogOpen) return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    fun start() {
+        if (qa.aiPanelRunning) return
+        if (!LlmAssistant.hasConfiguredModel(context)) {
+            qa.aiLogs = listOf(LlmAssistant.NO_CONFIG_MESSAGE)
+            return
+        }
+        val askCount = qa.aiAskCountText.trim().toIntOrNull()
+        val answerCount = qa.aiAnswerCountText.trim().toIntOrNull()
+        if (askCount == null || askCount !in 0..QaState.AI_ASK_MAX ||
+            answerCount == null || answerCount !in 0..QaState.AI_ANSWER_MAX
+        ) {
+            qa.aiConfigError =
+                "提问次数需为 0–${QaState.AI_ASK_MAX}，回答次数需为 0–${QaState.AI_ANSWER_MAX}"
+            return
+        }
+        if (askCount == 0 && answerCount == 0) {
+            qa.aiConfigError = "提问和回答至少选一项"
+            return
+        }
+        qa.aiConfigError = null
+        qa.aiLogs = emptyList()
+        qa.aiPanelRunning = true
+        val orderNewest = qa.aiOrderNewest
+        val generationAtStart = ZhsAuthCenter.generation.value
+        qa.aiPanelJob = scope.launch {
+            var needRefresh = false
+            try {
+                val targets = if (answerCount == 0) {
+                    emptyList()
+                } else {
+                    try {
+                        repo.questions(course, orderNewest).questions.take(answerCount)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Throwable) {
+                        qa.aiLogs = qa.aiLogs + "读取待回答的问题失败：${error.zhsMessage()}"
+                        emptyList()
+                    }
+                }
+                targets.forEachIndexed { index, question ->
+                    if (!qa.aiPanelRunning) return@launch
+                    qa.aiCurrentLabel = "回答 ${index + 1}/${targets.size}"
+                    qa.aiCurrentInput = buildString {
+                        append("问题：").append(question.content)
+                        if (question.answerCount > 0) {
+                            append("\n已有回答 ").append(question.answerCount).append(" 条")
+                        }
+                    }
+                    qa.aiCurrentOutput = ""
+                    qa.aiCurrentStatus = "生成中…"
+                    val result = aiGenerateAnswer(context, course, question.content) {
+                        qa.aiCurrentOutput += it
+                    }
+                    val answer = result.text
+                    when {
+                        result.error != null -> {
+                            qa.aiCurrentStatus = result.error
+                            qa.aiLogs = qa.aiLogs + "回答 ${index + 1}/${targets.size}：${result.error}"
+                        }
+
+                        result.incomplete || answer == null -> {
+                            if (answer != null) qa.aiCurrentOutput = answer
+                            qa.aiCurrentStatus = "生成内容不完整，未发布"
+                            qa.aiLogs = qa.aiLogs + "回答 ${index + 1}/${targets.size}：生成内容不完整，已跳过"
+                        }
+
+                        else -> {
+                            qa.aiCurrentOutput = answer
+                            try {
+                                repo.submitAnswer(course, question.id, answer)
+                                qa.aiCurrentStatus = "已发布"
+                                qa.aiLogs = qa.aiLogs + "回答 ${index + 1}/${targets.size}：已发布"
+                                needRefresh = true
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Throwable) {
+                                qa.aiCurrentStatus = "发布失败：" + error.zhsMessage()
+                                qa.aiLogs = qa.aiLogs + "回答 ${index + 1}/${targets.size}：发布失败（${error.zhsMessage()}）"
+                                if ((error as? ZhsException)?.kind == ZhsErrorKind.EXPIRED) {
+                                    if (ZhsAuthCenter.generation.value == generationAtStart) {
+                                        ZhsAuthCenter.requestRelogin()
+                                    }
+                                    return@launch
+                                }
+                            }
+                        }
+                    }
+                    delay(AI_PUBLISH_INTERVAL_MS)
+                }
+                for (index in 1..askCount) {
+                    if (!qa.aiPanelRunning) return@launch
+                    qa.aiCurrentLabel = "提问 $index/$askCount"
+                    qa.aiCurrentInput = buildString {
+                        append("课程：").append(course.name)
+                        if (course.teacher.isNotBlank()) append("；教师：").append(course.teacher)
+                        if (course.school.isNotBlank()) append("；学校：").append(course.school)
+                    }
+                    qa.aiCurrentOutput = ""
+                    qa.aiCurrentStatus = "生成中…"
+                    val result = aiGenerateQuestion(context, course) {
+                        qa.aiCurrentOutput += it
+                    }
+                    val question = result.text
+                    when {
+                        result.error != null -> {
+                            qa.aiCurrentStatus = result.error
+                            qa.aiLogs = qa.aiLogs + "提问 $index/$askCount：${result.error}"
+                        }
+
+                        result.incomplete || question == null -> {
+                            if (question != null) qa.aiCurrentOutput = question
+                            qa.aiCurrentStatus = "生成内容不完整，未发布"
+                            qa.aiLogs = qa.aiLogs + "提问 $index/$askCount：生成内容不完整，已跳过"
+                        }
+
+                        else -> {
+                            qa.aiCurrentOutput = question
+                            qa.aiQuestion = question
+                            try {
+                                repo.askQuestion(course, question)
+                                // 日志里保留完整问题，方便核对真正发布出去的内容。
+                                qa.aiCurrentStatus = "已发布"
+                                qa.aiLogs = qa.aiLogs + "提问 $index/$askCount：已发布「$question」"
+                                qa.aiQuestion = ""
+                                needRefresh = true
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Throwable) {
+                                qa.aiCurrentStatus = "发布失败：" + error.zhsMessage()
+                                qa.aiLogs = qa.aiLogs + "提问 $index/$askCount：发布失败（${error.zhsMessage()}）"
+                                if ((error as? ZhsException)?.kind == ZhsErrorKind.EXPIRED) {
+                                    if (ZhsAuthCenter.generation.value == generationAtStart) {
+                                        ZhsAuthCenter.requestRelogin()
+                                    }
+                                    return@launch
+                                }
+                            }
+                        }
+                    }
+                    delay(AI_PUBLISH_INTERVAL_MS)
+                }
+            } finally {
+                qa.aiPanelRunning = false
+                qa.aiPanelJob = null
+                if (needRefresh) qa.retry()
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (!qa.aiPanelRunning) qa.aiDialogOpen = false
+        },
+        title = { Text("AI 自动操作") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = qa.aiAskCountText,
+                        onValueChange = { input ->
+                            qa.aiAskCountText = input.filter(Char::isDigit)
+                            qa.aiConfigError = null
+                        },
+                        label = { Text("提问次数") },
+                        singleLine = true,
+                        enabled = !qa.aiPanelRunning,
+                        modifier = Modifier.width(120.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("0–${QaState.AI_ASK_MAX}", style = MaterialTheme.typography.labelSmall)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = qa.aiAnswerCountText,
+                        onValueChange = { input ->
+                            qa.aiAnswerCountText = input.filter(Char::isDigit)
+                            qa.aiConfigError = null
+                        },
+                        label = { Text("回答次数") },
+                        singleLine = true,
+                        enabled = !qa.aiPanelRunning,
+                        modifier = Modifier.width(120.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("0–${QaState.AI_ANSWER_MAX}", style = MaterialTheme.typography.labelSmall)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("回答对象", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(
+                        selected = !qa.aiOrderNewest,
+                        onClick = { if (!qa.aiPanelRunning) qa.aiOrderNewest = false },
+                        label = { Text("最热") },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    FilterChip(
+                        selected = qa.aiOrderNewest,
+                        onClick = { if (!qa.aiPanelRunning) qa.aiOrderNewest = true },
+                        label = { Text("最新") },
                     )
                 }
+                qa.aiConfigError?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (qa.aiPanelRunning) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("正在执行…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (qa.aiCurrentLabel.isNotBlank()) {
+                    Text(
+                        "当前任务 · ${qa.aiCurrentLabel}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        "输入：${qa.aiCurrentInput}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text("输出：", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        qa.aiCurrentOutput.ifBlank { "生成中…" },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (qa.aiCurrentStatus.isNotBlank()) {
+                        val failed = qa.aiCurrentStatus.contains("失败") ||
+                            qa.aiCurrentStatus.contains("不完整")
+                        Text(
+                            qa.aiCurrentStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (failed) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                        )
+                    }
+                }
+                if (qa.aiLogs.isNotEmpty()) {
+                    Text("进度", style = MaterialTheme.typography.labelMedium)
+                    qa.aiLogs.takeLast(8).forEach { line ->
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (qa.aiPanelRunning) {
+                        qa.aiPanelJob?.cancel()
+                        qa.aiPanelJob = null
+                        qa.aiPanelRunning = false
+                    } else {
+                        start()
+                    }
+                },
+            ) {
                 Text(
-                    "${question.answerCount} 个回答",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    when {
+                        qa.aiPanelRunning -> "停止"
+                        // 本轮已经跑完时不再叫「开始」，避免和结束态混淆。
+                        qa.aiLogs.isNotEmpty() -> "再执行一次"
+                        else -> "开始"
+                    },
                 )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { if (!qa.aiPanelRunning) qa.aiDialogOpen = false },
+                enabled = !qa.aiPanelRunning,
+            ) { Text("关闭") }
+        },
+    )
+}
+
+/** AI 生成结果：成功、疑似截断（不能发布）或失败。 */
+private data class AiGenResult(
+    val text: String? = null,
+    val incomplete: Boolean = false,
+    val error: String? = null,
+)
+
+private suspend fun aiGenerateQuestion(
+    context: android.content.Context,
+    course: ZhsCourse,
+    onDelta: ((String) -> Unit)? = null,
+): AiGenResult {
+    val builder = StringBuilder()
+    var failure: String? = null
+    var stopReason: String? = null
+    // 推理模型会把 reasoning 计入 completion tokens，200 会半句就 finish。
+    LlmAssistant.streamPrompt(
+        context = context,
+        prompt = ZhsQaAi.questionPrompt(
+            courseName = course.name,
+            teacher = course.teacher,
+            school = course.school,
+        ),
+        system = ZhsQaAi.QUESTION_SYSTEM,
+        temperature = 0.7,
+        maxTokens = 1_024,
+    ).collect { event ->
+        when (event) {
+            is LlmStreamEvent.TextDelta -> ZhsQaAi.appendableDelta(event.text)?.let {
+                builder.append(it)
+                onDelta?.invoke(it)
+            }
+
+            is LlmStreamEvent.ReasoningDelta -> Unit
+            is LlmStreamEvent.Completed -> stopReason = event.stopReason
+            is LlmStreamEvent.Failed -> failure = event.message
+        }
+    }
+    if (failure != null) return AiGenResult(error = failure)
+    val text = ZhsQaAi.sanitizeQuestion(ZhsQaAi.clean(builder.toString()))
+    if (text.isBlank()) return AiGenResult(error = "AI 没有生成可发布的问题")
+    if (ZhsQaAi.looksIncomplete(text, stopReason)) return AiGenResult(text = text, incomplete = true)
+    return AiGenResult(text = text)
+}
+
+private suspend fun aiGenerateAnswer(
+    context: android.content.Context,
+    course: ZhsCourse,
+    question: String,
+    onDelta: ((String) -> Unit)? = null,
+): AiGenResult {
+    val builder = StringBuilder()
+    var failure: String? = null
+    var stopReason: String? = null
+    LlmAssistant.streamPrompt(
+        context = context,
+        prompt = ZhsQaAi.answerPrompt(courseName = course.name, question = question),
+        system = ZhsQaAi.ANSWER_SYSTEM,
+        temperature = 0.5,
+        maxTokens = 2_048,
+    ).collect { event ->
+        when (event) {
+            is LlmStreamEvent.TextDelta -> ZhsQaAi.appendableDelta(event.text)?.let {
+                builder.append(it)
+                onDelta?.invoke(it)
+            }
+
+            is LlmStreamEvent.ReasoningDelta -> Unit
+            is LlmStreamEvent.Completed -> stopReason = event.stopReason
+            is LlmStreamEvent.Failed -> failure = event.message
+        }
+    }
+    if (failure != null) return AiGenResult(error = failure)
+    val text = ZhsQaAi.clean(builder.toString())
+    if (text.isBlank()) return AiGenResult(error = "AI 没有生成可发布的内容")
+    if (ZhsQaAi.looksIncomplete(text, stopReason)) return AiGenResult(text = text, incomplete = true)
+    return AiGenResult(text = text)
+}
+
+@Composable
+private fun QuestionCard(index: Int, question: ZhsQuestion, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    index.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    question.content,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "回答 ${question.answerCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    question.hotValue?.let {
+                        Text(
+                            "热度 $it",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (question.asker.isNotBlank()) {
+                        Text(
+                            question.asker,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    if (question.school.isNotBlank()) {
+                        Text(
+                            question.school,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
+                // 时间单独一行、不换行，宽度不够时按尾省略，绝不竖排。
                 if (question.time.isNotBlank()) {
                     Text(
                         question.time,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -1429,7 +1933,85 @@ private fun AnswerContent(
     bottomPadding: Dp,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val authGeneration by ZhsAuthCenter.generation.collectAsState()
+
+    fun generateAiAnswer() {
+        if (qa.aiAnswerLoading) return
+        if (!LlmAssistant.hasConfiguredModel(context)) {
+            qa.aiAnswerError = LlmAssistant.NO_CONFIG_MESSAGE
+            return
+        }
+        qa.cancelAiAnswer()
+        qa.aiAnswerError = null
+        qa.submitNotice = null
+        qa.aiAnswerLoading = true
+        qa.aiAnswerJob = scope.launch {
+            var failure: String? = null
+            var stopReason: String? = null
+            try {
+                val contextAnswers = qa.answers?.answers?.map { it.content }.orEmpty()
+                LlmAssistant.streamPrompt(
+                    context = context,
+                    prompt = ZhsQaAi.answerPrompt(
+                        courseName = course.name,
+                        question = qa.answers?.questionContent?.takeIf { it.isNotBlank() }
+                            ?: question.content,
+                        existingAnswers = contextAnswers,
+                    ),
+                    system = ZhsQaAi.ANSWER_SYSTEM,
+                    temperature = 0.5,
+                    maxTokens = 2_048,
+                ).collect { event ->
+                    when (event) {
+                        is LlmStreamEvent.TextDelta -> ZhsQaAi.appendableDelta(event.text)?.let { qa.draft += it }
+                        is LlmStreamEvent.ReasoningDelta -> Unit
+                        is LlmStreamEvent.Completed -> stopReason = event.stopReason
+                        is LlmStreamEvent.Failed -> failure = event.message
+                    }
+                }
+                if (failure != null) {
+                    qa.aiAnswerError = failure
+                    return@launch
+                }
+                val text = ZhsQaAi.clean(qa.draft)
+                if (text.isBlank()) {
+                    qa.aiAnswerError = "AI 没有生成可发布的内容"
+                    return@launch
+                }
+                if (ZhsQaAi.looksIncomplete(text, stopReason)) {
+                    qa.aiAnswerError = "生成内容不完整，草稿已保留未发布，请重试"
+                    return@launch
+                }
+                qa.draft = text
+                // 生成完直接按网页逻辑发布一次；失败保留草稿供重试，不自动循环。
+                val generationAtStart = ZhsAuthCenter.generation.value
+                qa.submitting = true
+                qa.submitError = null
+                try {
+                    repo.submitAnswer(course, question.id, text)
+                    qa.draft = ""
+                    qa.submitNotice = "AI 回答已发布"
+                    qa.answersKey++
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    qa.aiAnswerError = "已生成但发布失败：" + error.zhsMessage() + "（草稿已保留，可重试）"
+                    if ((error as? ZhsException)?.kind == ZhsErrorKind.EXPIRED &&
+                        ZhsAuthCenter.generation.value == generationAtStart
+                    ) {
+                        ZhsAuthCenter.requestRelogin()
+                    }
+                } finally {
+                    qa.submitting = false
+                }
+            } finally {
+                qa.aiAnswerLoading = false
+                qa.aiAnswerJob = null
+            }
+        }
+    }
+
     LaunchedEffect(question.id, qa.answersKey, authGeneration) {
         qa.answersLoading = true
         qa.answersError = null
@@ -1543,6 +2125,7 @@ private fun AnswerContent(
                 AnswerComposer(
                     qa = qa,
                     enabled = !qa.submitting,
+                    onAiAnswer = ::generateAiAnswer,
                     onSubmit = {
                         val text = qa.draft.trim()
                         if (text.isEmpty() || qa.submitting) return@AnswerComposer
@@ -1617,7 +2200,12 @@ private fun AnswerCard(answer: ZhsAnswer) {
 }
 
 @Composable
-private fun AnswerComposer(qa: QaState, enabled: Boolean, onSubmit: () -> Unit) {
+private fun AnswerComposer(
+    qa: QaState,
+    enabled: Boolean,
+    onAiAnswer: () -> Unit,
+    onSubmit: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -1640,6 +2228,13 @@ private fun AnswerComposer(qa: QaState, enabled: Boolean, onSubmit: () -> Unit) 
                 color = MaterialTheme.colorScheme.error,
             )
         }
+        qa.aiAnswerError?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         qa.submitNotice?.let {
             Text(
                 it,
@@ -1649,14 +2244,25 @@ private fun AnswerComposer(qa: QaState, enabled: Boolean, onSubmit: () -> Unit) 
         }
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            TextButton(onClick = onAiAnswer, enabled = enabled && !qa.aiAnswerLoading) {
+                Text("AI 回答")
+            }
+            if (qa.aiAnswerLoading) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(8.dp))
+                TextButton(onClick = qa::cancelAiAnswer) { Text("取消") }
+            }
+            Spacer(Modifier.weight(1f))
             if (qa.submitting) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(10.dp))
             }
-            Button(onClick = onSubmit, enabled = enabled && qa.draft.isNotBlank()) {
+            Button(
+                onClick = onSubmit,
+                enabled = enabled && !qa.aiAnswerLoading && qa.draft.isNotBlank(),
+            ) {
                 Text("提交回答")
             }
         }

@@ -201,6 +201,7 @@ class ZhsRepositoryTest {
     fun answersAndSubmitReachInjectedCalls() = runBlocking {
         var seenQuestion: String? = null
         var seenContent: String? = null
+        var seenAsked: String? = null
         val repository = ZhsRepository(
             sessions = MemoryStorage(session()),
             answersCall = { s, _, qid ->
@@ -211,14 +212,20 @@ class ZhsRepositoryTest {
                 seenContent = content
                 s
             },
+            askQuestionCall = { s, _, content ->
+                seenAsked = content
+                s
+            },
         )
 
         val page = repository.answers(course(3, shared = true), "q-9")
         repository.submitAnswer(course(3, shared = true), "q-9", "我的回答")
+        repository.askQuestion(course(3, shared = true), "我的问题")
 
         assertEquals("q-9", seenQuestion)
         assertEquals("正文", page.questionContent)
         assertEquals("我的回答", seenContent)
+        assertEquals("我的问题", seenAsked)
         Unit
     }
 

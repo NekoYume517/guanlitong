@@ -40,6 +40,15 @@ class ZhsQaApiTest {
     }
 
     @Test
+    fun askPayloadMatchesReferenceJson() {
+        assertEquals(
+            "{\"annexs\":\"[]\",\"content\":\"问\\\"题\",\"courseId\":\"1101\",\"recruitId\":\"2201\"," +
+                "\"chapterId\":\"\",\"sourceType\":\"2\",\"saveSource\":1}",
+            ZhsQaApi.askPayload("问\"题", 1101, 2201),
+        )
+    }
+
+    @Test
     fun ensureKeyReusesCachedKey() {
         val cached = session(qaKey = "KEY")
         assertEquals(cached, ZhsQaApi.ensureKey(cached))

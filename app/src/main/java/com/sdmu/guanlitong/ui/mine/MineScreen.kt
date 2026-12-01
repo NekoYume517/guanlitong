@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -93,6 +94,7 @@ fun MineScreen(
     onShowOnboarding: () -> Unit = {},
     onOpenAccountManagement: () -> Unit = {},
     onOpenSmartNowDebug: () -> Unit = {},
+    onOpenLlmSettings: () -> Unit = {},
 ) {
     val accountServices = ServiceCatalog.accountServices
     // 账号入口只有一个，登录状态跟随当前教务数据来源显示。
@@ -119,6 +121,14 @@ fun MineScreen(
             SectionTitle(
                 text = "应用设置",
                 modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Outlined.Psychology,
+                title = "大模型 API",
+                subtitle = "管理模型配置，密钥只保存在本机",
+                onClick = onOpenLlmSettings,
             )
         }
         item {

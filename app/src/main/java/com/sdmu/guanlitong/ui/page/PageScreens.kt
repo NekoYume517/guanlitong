@@ -33,6 +33,16 @@ object PageScreens {
             Routes.SMART_NOW_DEBUG -> if (BuildConfig.DEBUG) {
                 { SmartNowDebugPage(nav) }
             } else null
+            // 正式版始终可用的本地配置页，不依赖登录与网络。
+            Routes.LLM_SETTINGS -> { { LlmSettingsPage(nav) } }
+            Routes.DEEPSEEK_LOGIN -> { { DeepSeekLoginPage(nav) } }
+            Routes.LLM_EDITOR -> segments.getOrNull(1)?.let { segment ->
+                if (segment == "add") {
+                    { LlmEditorPage(null, nav) }
+                } else {
+                    { LlmEditorPage(Routes.decodeComponent(segment), nav) }
+                }
+            }
             Routes.ACCOUNT -> segments.getOrNull(1)
                 ?.let { { AccountPage(Routes.decodeComponent(it), query["returnAfterLogin"], nav) } }
             Routes.SERVICE_WEB -> segments.getOrNull(1)
@@ -85,6 +95,25 @@ object PageScreens {
             Routes.CX_COURSE_MATERIALS -> { {
                 CxCourseMaterialsPage(query["courseId"].orEmpty(), query["clazzId"].orEmpty(), nav)
             } }
+            Routes.CX_COURSE_SELFTEST -> when (segments.getOrNull(1)) {
+                "create" -> { {
+                    CxSelfTestCreatePage(
+                        query["courseId"].orEmpty(),
+                        query["clazzId"].orEmpty(),
+                        nav,
+                    )
+                } }
+
+                "captcha" -> query["key"]?.let { { CxSelfTestCaptchaPage(it, nav) } }
+                "answer" -> query["key"]?.let { { CxSelfTestAnswerPage(it, nav) } }
+                else -> { {
+                    CxCourseSelfTestPage(
+                        query["courseId"].orEmpty(),
+                        query["clazzId"].orEmpty(),
+                        nav,
+                    )
+                } }
+            }
             Routes.CX_WORK -> segments.getOrNull(1)
                 ?.let { { CxWorkPage(Routes.decodeComponent(it), nav) } }
             Routes.ZHS -> segments.getOrNull(1)
@@ -94,7 +123,28 @@ object PageScreens {
                 val courseId = segments.getOrNull(1)?.toLongOrNull()
                 val recruitId = segments.getOrNull(2)?.toLongOrNull()
                 if (courseId != null && recruitId != null) {
-                    { ZhsCourseDetailPage(courseId, recruitId, nav) }
+                    { ZhsCourseHomePage(courseId, recruitId, nav) }
+                } else null
+            }
+            Routes.ZHS_COURSE_CHAPTERS -> {
+                val courseId = segments.getOrNull(1)?.toLongOrNull()
+                val recruitId = segments.getOrNull(2)?.toLongOrNull()
+                if (courseId != null && recruitId != null) {
+                    { ZhsCourseChaptersPage(courseId, recruitId, nav) }
+                } else null
+            }
+            Routes.ZHS_COURSE_REPORT -> {
+                val courseId = segments.getOrNull(1)?.toLongOrNull()
+                val recruitId = segments.getOrNull(2)?.toLongOrNull()
+                if (courseId != null && recruitId != null) {
+                    { ZhsCourseReportPage(courseId, recruitId, nav) }
+                } else null
+            }
+            Routes.ZHS_COURSE_QA -> {
+                val courseId = segments.getOrNull(1)?.toLongOrNull()
+                val recruitId = segments.getOrNull(2)?.toLongOrNull()
+                if (courseId != null && recruitId != null) {
+                    { ZhsCourseQaPage(courseId, recruitId, nav) }
                 } else null
             }
             Routes.SPORTSYUN -> segments.getOrNull(1)

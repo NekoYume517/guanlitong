@@ -22,6 +22,7 @@ object ZhsQaApi {
     internal const val RECOMMEND_LIST_URL = "$QA_BASE/getRecommendList"
     internal const val ANSWER_LIST_URL = "$QA_BASE/getAnswerInInfoOrderByTime"
     internal const val SAVE_ANSWER_URL = "$QA_BASE/saveAnswer"
+    internal const val SAVE_QUESTION_URL = "$QA_BASE/saveQuestion"
 
     suspend fun questions(
         session: ZhsSession,
@@ -59,7 +60,24 @@ object ZhsQaApi {
         val used = ensureKey(session)
         val payload = savePayload(questionId, course.courseId, course.recruitId, content)
         val body = post(used, payload, SAVE_ANSWER_URL)
-        checkSaveResult(body)
+        checkSaveResult(body, "回答提交失败，请稍后重试")
+        used
+    }
+
+    /**
+     * 发布问题（对照网页 `saveQuestion`：同一 creditqa 网关与 AES 报文）。
+     * 单次调用，不做循环重试；错误以 [ZhsException] 抛出。
+     */
+    suspend fun askQuestion(
+        session: ZhsSession,
+        course: ZhsCourse,
+        content: String,
+        chapterId: String = "",
+    ): ZhsSession = withContext(Dispatchers.IO) {
+        val used = ensureKey(session)
+        val payload = askPayload(content, course.courseId, course.recruitId, chapterId)
+        val body = post(used, payload, SAVE_QUESTION_URL)
+        checkSaveResult(body, "问题发布失败，请稍后重试")
         used
     }
 
@@ -133,6 +151,22 @@ object ZhsQaApi {
         append("\"pageSize\":").append(pageSize).append('}')
     }
 
+    /** 发布问题的报文，字段顺序照抄网页 `saveQuestion`。 */
+    internal fun askPayload(
+        content: String,
+        courseId: Long,
+        recruitId: Long,
+        chapterId: String = "",
+    ): String = buildString {
+        append("{\"annexs\":\"[]\",")
+        append("\"content\":").append(ZhsCrypto.jsonString(content)).append(',')
+        append("\"courseId\":\"").append(courseId).append("\",")
+        append("\"recruitId\":\"").append(recruitId).append("\",")
+        append("\"chapterId\":").append(ZhsCrypto.jsonString(chapterId)).append(',')
+        append("\"sourceType\":\"2\",")
+        append("\"saveSource\":1}")
+    }
+
     internal fun savePayload(
         questionId: String,
         courseId: Long,
@@ -179,9 +213,9 @@ object ZhsQaApi {
     )
 
     /** 上游没有统一成功字段；只在响应里明确写了失败时抛错。 */
-    private fun checkSaveResult(body: String) {
+    private fun checkSaveResult(body: String, failMessage: String) {
         val json = runCatching { JSONObject(body) }.getOrNull()
-            ?: throw ZhsException("回答提交失败，请稍后重试", ZhsErrorKind.PARSE)
+            ?: throw ZhsException(failMessage, ZhsErrorKind.PARSE)
         val message = json.optString("msg").ifBlank { json.optString("message") }
         if (message.isNotEmpty() &&
             (message.contains("失败") || message.contains("错误") || message.contains("频繁"))

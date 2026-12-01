@@ -42,6 +42,15 @@ class ZhsQaParserTest {
     }
 
     @Test
+    fun parsesHotValueAndSchool() {
+        val body = """{"rt":{"questionInfoList":[{"questionId":"q1","content":"问题","hotValue":88,"userDto":{"username":"小明","schoolName":"山东大学"}}]}}"""
+        val question = ZhsQaParser.questions(body).single()
+        assertEquals(88, question.hotValue)
+        assertEquals("山东大学", question.school)
+        assertEquals("小明", question.asker)
+    }
+
+    @Test
     fun emptyListIsNotAnError() {
         assertTrue(ZhsQaParser.questions("{\"rt\":{\"questionInfoList\":[]}}").isEmpty())
     }
@@ -112,6 +121,14 @@ class ZhsQaParserTest {
                 .matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}")),
         )
         assertEquals("2026-01-02", ZhsQaParser.formatTime("2026-01-02"))
+    }
+
+    @Test
+    fun formatsCompactAndIsoTimeToSingleLine() {
+        assertEquals("2026-08-11 15:36", ZhsQaParser.formatTime("20260811153600"))
+        assertEquals("2026-08-11", ZhsQaParser.formatTime("20260811"))
+        assertEquals("2026-08-11 15:36", ZhsQaParser.formatTime("2026-08-11T15:36:00"))
+        assertEquals("2026-08-11 15:36", ZhsQaParser.formatTime("2026-08-11 15:36:59"))
     }
 
     @Test

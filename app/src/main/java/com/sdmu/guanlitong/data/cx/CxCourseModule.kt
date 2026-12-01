@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PlayLesson
+import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.sdmu.guanlitong.data.CxPage
 
@@ -51,6 +52,13 @@ val cxCourseModules: List<CxCourseModule> = listOf(
         description = "课程作业与提交",
         icon = Icons.Outlined.Assignment,
         target = null,
+    ),
+    CxCourseModule(
+        id = "selftest",
+        title = "自测",
+        description = "模拟测验 · 题库抽题",
+        icon = Icons.Outlined.Quiz,
+        target = CxPage.SelfTest,
     ),
 )
 
