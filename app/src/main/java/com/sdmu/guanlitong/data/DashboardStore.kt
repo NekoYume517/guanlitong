@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.sdmu.guanlitong.data.jwxt.GradeWidgetConfig
 import com.sdmu.guanlitong.data.jwxt.parseGradeWidgetConfig
 import com.sdmu.guanlitong.data.jwxt.toJson
+import com.sdmu.guanlitong.data.registry.WidgetCatalog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -158,7 +159,7 @@ class DashboardStore private constructor(context: Context) {
         // 旧版本：只存了逗号分隔的 key，按默认尺寸迁移。
         prefs.getString(KEY_LEGACY, null)?.let { raw ->
             val migrated = raw.split(',')
-                .mapNotNull { key -> WidgetType.entries.firstOrNull { it.key == key.trim() } }
+                .mapNotNull { key -> WidgetCatalog.builtinByKey(key.trim()) }
                 .distinct()
                 .map { type -> DashboardItem(type.key, type, sizeOf(type)) }
             prefs.edit()
@@ -178,7 +179,7 @@ class DashboardStore private constructor(context: Context) {
         val result = mutableListOf<DashboardItem>()
         for (index in 0 until array.length()) {
             val objectValue = array.optJSONObject(index) ?: continue
-            val type = WidgetType.entries.firstOrNull { it.key == objectValue.optString("type") } ?: continue
+            val type = WidgetCatalog.builtinByKey(objectValue.optString("type")) ?: continue
             val size = WidgetSize.entries.firstOrNull { it.key == objectValue.optString("size") } ?: sizeOf(type)
             val id = objectValue.optString("id").ifBlank { "${type.key}-$index" }
             if (result.any { it.id == id }) continue

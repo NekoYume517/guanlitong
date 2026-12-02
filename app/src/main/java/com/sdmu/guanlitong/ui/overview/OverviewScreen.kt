@@ -117,6 +117,7 @@ import com.sdmu.guanlitong.data.WidgetSize
 import com.sdmu.guanlitong.data.WidgetTitleGap
 import com.sdmu.guanlitong.data.WidgetTitleGapCompact
 import com.sdmu.guanlitong.data.WidgetType
+import com.sdmu.guanlitong.data.registry.WidgetCatalog
 import com.sdmu.guanlitong.data.targetServiceId
 import com.sdmu.guanlitong.data.jwxt.CachedTimetable
 import com.sdmu.guanlitong.data.jwxt.Course
@@ -2322,9 +2323,10 @@ private fun WidgetGallery(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                WidgetType.entries.forEach { type ->
+                                WidgetCatalog.all().forEach { descriptor ->
+                                    val type = descriptor.builtin ?: return@forEach
                                     // 有的功能只支持部分尺寸（比如「下一节课」只做小号和中号）。
-                                    if (size in type.sizes) {
+                                    if (size in descriptor.sizes) {
                                         WidgetPreview(
                                             type = type,
                                             size = size,

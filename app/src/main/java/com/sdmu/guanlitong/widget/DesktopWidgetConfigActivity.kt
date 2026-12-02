@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.WidgetType
+import com.sdmu.guanlitong.data.registry.WidgetCatalog
 import com.sdmu.guanlitong.data.jwxt.GradeWidgetConfig
 import com.sdmu.guanlitong.data.jwxt.GradeWidgetStyle
 import com.sdmu.guanlitong.ui.theme.GuanLiTongTheme
@@ -136,7 +137,8 @@ class DesktopWidgetConfigActivity : ComponentActivity() {
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            WidgetType.entries.filter { it.desktopEnabled }.forEach { type ->
+                            WidgetCatalog.desktopSpecs().forEach { descriptor ->
+                                val type = descriptor.builtin ?: return@forEach
                                 val selected = type == selectedType
                                 Column(
                                     modifier = Modifier

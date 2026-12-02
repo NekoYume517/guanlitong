@@ -101,6 +101,7 @@ import com.sdmu.guanlitong.data.FEATURE_LAYOUT_PREF_KEY
 import com.sdmu.guanlitong.data.FEATURE_LIST_STYLE_PREF_KEY
 import com.sdmu.guanlitong.data.FeatureCatalog
 import com.sdmu.guanlitong.data.FeatureGridMetrics
+import com.sdmu.guanlitong.data.isVisible
 import com.sdmu.guanlitong.data.FeatureLayoutMode
 import com.sdmu.guanlitong.data.FeatureListStyle
 import com.sdmu.guanlitong.data.LoginMode
@@ -318,7 +319,7 @@ fun FeaturesScreen(
             // 山管的一卡通、用电等已由上面的条目覆盖，目录里不再重复列一遍。
             val featureMatches = FeatureCatalog.features.filter { feature ->
                 feature.serviceId != "sdgy" &&
-                    (grabSource || !feature.grabSourceOnly) &&
+                    feature.isVisible(accounts, grabSource) &&
                     (
                         featureMatchesQuery(feature, ServiceCatalog.byId(feature.serviceId)?.name.orEmpty(), keyword)
                         )

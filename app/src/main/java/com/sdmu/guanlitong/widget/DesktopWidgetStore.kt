@@ -3,6 +3,7 @@ package com.sdmu.guanlitong.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import com.sdmu.guanlitong.data.WidgetType
+import com.sdmu.guanlitong.data.registry.WidgetCatalog
 import com.sdmu.guanlitong.data.jwxt.GradeWidgetConfig
 import com.sdmu.guanlitong.data.jwxt.parseGradeWidgetConfig
 import com.sdmu.guanlitong.data.jwxt.toJson
@@ -31,9 +32,9 @@ class DesktopWidgetStore(context: Context) {
 
     fun load(id: Int): DesktopWidgetConfig = DesktopWidgetConfig(
         size = DesktopSize.fromKey(prefs.getString("size_$id", null)),
-        type = WidgetType.entries.firstOrNull {
-            it.desktopEnabled && it.key == prefs.getString("type_$id", null)
-        } ?: WidgetType.NextClass,
+        type = WidgetCatalog.byKey(prefs.getString("type_$id", null))
+            ?.takeIf { it.desktopEnabled }
+            ?.builtin ?: WidgetType.NextClass,
         gradeConfig = loadGradeConfig(id),
     )
 

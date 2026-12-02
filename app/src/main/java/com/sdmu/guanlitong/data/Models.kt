@@ -31,6 +31,10 @@ data class SchoolService(
     val configurable: Boolean = false,
     val requiresAccount: Boolean = true,
     val externalPackage: String? = null,
+    /** 是否出现在「功能」页的服务分类里。 */
+    val showInFeatures: Boolean = true,
+    /** 是否出现在「我的 → 账号管理」里。 */
+    val showInAccounts: Boolean = true,
 )
 
 /** 某个服务在本机保存的账号状态。 */

@@ -220,37 +220,25 @@ fun AccountScreen(
                 }
             }
 
-            when {
-                service.id == "sdgy" -> SdgyLoginSection(
-                    account = account,
-                    store = store,
+            val accountSection = AccountSections.providerFor(service.id)
+            if (accountSection != null) {
+                accountSection(
+                    AccountSectionScope(
+                        service = service,
+                        account = account,
+                        store = store,
+                        serviceUrl = serviceUrl,
+                        jwxtSource = jwxtSource,
+                        grabAccount = grabAccount,
+                        grabUrl = grabUrl,
+                        onOpenWeb = onOpenWeb,
+                        onOpenTimetable = onOpenTimetable,
+                        onOpenSportsyunPassword = onOpenSportsyunPassword,
+                        onSportsyunLoginSuccess = onSportsyunLoginSuccess,
+                        onGrabLoginChanged = onGrabLoginChanged,
+                    )
                 )
-
-                service.id == "pu" -> PuLoginSection(
-                    service = service,
-                    account = account,
-                    store = store,
-                )
-
-                service.id == "cx" -> CxLoginSection(
-                    service = service,
-                    account = account,
-                    store = store,
-                )
-
-                service.id == "zhs" -> ZhsAccountSection(
-                    service = service,
-                    account = account,
-                    store = store,
-                )
-
-                service.id == "sportsyun" -> SportsyunAccountSection(
-                    account = account,
-                    store = store,
-                    onChangePassword = onOpenSportsyunPassword,
-                    onLoginSuccess = onSportsyunLoginSuccess,
-                )
-
+            } else when {
                 service.loginMode == LoginMode.CREDENTIAL -> CredentialSection(
                     serviceName = service.name,
                     username = username,

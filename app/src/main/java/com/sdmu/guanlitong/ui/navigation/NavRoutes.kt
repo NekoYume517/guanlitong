@@ -175,6 +175,7 @@ object Routes {
         is FeatureAction.Sportsyun -> sportsyun(action.page)
         is FeatureAction.Account -> account(action.serviceId)
         FeatureAction.Srun -> SRUN
+        is FeatureAction.Route -> action.route
         is FeatureAction.Web, is FeatureAction.SdgyApp, is FeatureAction.External -> null
     }
 
