@@ -42,6 +42,11 @@ object AccountSections {
     }
 
     @Synchronized
+    fun unregister(serviceId: String) {
+        providers.remove(serviceId)
+    }
+
+    @Synchronized
     fun providerFor(serviceId: String): AccountSectionContent? = providers[serviceId]
 
     init {

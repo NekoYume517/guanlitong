@@ -82,6 +82,9 @@ android {
 }
 
 dependencies {
+    // 插件契约常驻；示例插件保留在仓库供开发，但不再打进任何构建。
+    implementation(project(":plugin-api"))
+
     implementation("androidx.core:core-ktx:1.19.0")
     implementation("androidx.activity:activity-compose:1.12.3")
 

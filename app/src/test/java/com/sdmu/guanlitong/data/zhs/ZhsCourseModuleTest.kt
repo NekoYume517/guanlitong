@@ -10,8 +10,11 @@ class ZhsCourseModuleTest {
 
     @Test
     fun moduleListHasExpectedOrderAndTitles() {
-        assertEquals(listOf("chapters", "report", "qa"), zhsCourseModules.map { it.id })
-        assertEquals(listOf("章节刷课", "成绩分析", "课程问答"), zhsCourseModules.map { it.title })
+        assertEquals(listOf("chapters", "homework", "report", "qa"), zhsCourseModules.map { it.id })
+        assertEquals(
+            listOf("章节刷课", "作业考试", "成绩分析", "课程问答"),
+            zhsCourseModules.map { it.title },
+        )
     }
 
     @Test
@@ -24,6 +27,7 @@ class ZhsCourseModuleTest {
     fun everyModuleIsAvailableAndMapsToItsPage() {
         assertTrue(zhsCourseModules.all { it.available })
         assertEquals(ZhsCoursePage.Chapters, zhsCourseModuleTarget("chapters"))
+        assertEquals(ZhsCoursePage.Homework, zhsCourseModuleTarget("homework"))
         assertEquals(ZhsCoursePage.Report, zhsCourseModuleTarget("report"))
         assertEquals(ZhsCoursePage.Qa, zhsCourseModuleTarget("qa"))
     }

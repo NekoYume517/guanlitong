@@ -20,6 +20,7 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -433,11 +434,41 @@ private fun GenericDesktop(state: DesktopState) {
         WidgetType.Grades -> GradesDesktop(state)
         WidgetType.Pu -> PuDesktop(state)
         WidgetType.CxStudy -> CxStudyDesktop(state)
+        WidgetType.Plugin -> PluginDesktop(state)
 
         WidgetType.SmartNow -> Unit // 概览专属情境卡，桌面不提供
         WidgetType.NextClass -> Unit
     }
     Spacer(GlanceModifier.fillMaxWidth())
+}
+
+/**
+ * 插件桌面小组件的通用渲染。
+ * AppWidgetProvider 必须由宿主预声明，插件只提供标题/副标题等元数据，
+ * 这里不执行插件代码、也不注册新的 Provider。
+ */
+@Composable
+private fun PluginDesktop(state: DesktopState) {
+    // 标题已由 DesktopContent 统一渲染；这里使用插件声明的正文与强调色。
+    val plugin = state.plugin
+    val text = plugin?.desktopText?.takeIf { it.isNotBlank() }
+        ?: plugin?.desktopSubtitle?.takeIf { it.isNotBlank() }
+        ?: plugin?.subtitle?.takeIf { it.isNotBlank() }
+        ?: "由宿主通用卡片渲染"
+    val accent = plugin?.desktopAccent?.let { hex ->
+        runCatching {
+            val argb = android.graphics.Color.parseColor(hex)
+            ColorProvider(Color(argb), Color(argb))
+        }.getOrNull()
+    }
+    Text(
+        text = text,
+        style = TextStyle(
+            color = accent ?: GlanceTheme.colors.onSurfaceVariant,
+            fontSize = 12.sp,
+        ),
+        maxLines = 3,
+    )
 }
 
 @Composable

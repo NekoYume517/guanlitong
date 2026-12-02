@@ -94,7 +94,7 @@ fun BrushTaskBall(
 }
 
 @Composable
-private fun TaskRow(task: BrushTaskSnapshot, onClick: () -> Unit) {
+internal fun TaskRow(task: BrushTaskSnapshot, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()

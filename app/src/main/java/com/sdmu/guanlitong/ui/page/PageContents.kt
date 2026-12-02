@@ -43,12 +43,12 @@ import com.sdmu.guanlitong.data.jwxt.SessionRelogin
 import com.sdmu.guanlitong.data.sportsyun.SportsyunRepository
 import com.sdmu.guanlitong.data.zhs.ZhsCourseCache
 import com.sdmu.guanlitong.data.zhs.ZhsCoursePage
+import com.sdmu.guanlitong.data.zhs.ZhsExamItem
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.ZhsSessionStore
 import com.sdmu.guanlitong.service.CxSignManualNotify
 import com.sdmu.guanlitong.ui.account.AccountScreen
 import com.sdmu.guanlitong.ui.mine.AccountManagementScreen
-import com.sdmu.guanlitong.ui.mine.SmartNowDebugScreen
 import com.sdmu.guanlitong.ui.settings.DeepSeekLoginScreen
 import com.sdmu.guanlitong.ui.settings.LlmEditorScreen
 import com.sdmu.guanlitong.ui.settings.LlmSettingsScreen
@@ -91,6 +91,7 @@ import com.sdmu.guanlitong.ui.navigation.ReleasePayloadOnDestroy
 import com.sdmu.guanlitong.ui.navigation.Routes
 import com.sdmu.guanlitong.ui.navigation.WebRequests
 import com.sdmu.guanlitong.ui.navigation.WorkRequests
+import com.sdmu.guanlitong.ui.navigation.ZhsQaAnswerRequests
 import com.sdmu.guanlitong.ui.onboarding.OnboardingScreen
 import com.sdmu.guanlitong.ui.pu.PuActivitiesScreen
 import com.sdmu.guanlitong.ui.pu.PuActivityDetailScreen
@@ -120,7 +121,10 @@ import com.sdmu.guanlitong.ui.web.ServiceWebScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsBrushProgressScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsChaptersScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsCourseHomeScreen
+import com.sdmu.guanlitong.ui.zhs.ZhsCourseHomeworkScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsCoursesScreen
+import com.sdmu.guanlitong.ui.zhs.ZhsExamAnswerScreen
+import com.sdmu.guanlitong.ui.zhs.ZhsExamProgressScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsQaAnswerScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsQaScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsReportScreen
@@ -233,11 +237,6 @@ fun AccountManagementPage(nav: PageNavigator) {
 }
 
 @Composable
-fun SmartNowDebugPage(nav: PageNavigator) {
-    SmartNowDebugScreen(onBack = { nav.back() })
-}
-
-@Composable
 fun LlmSettingsPage(nav: PageNavigator) {
     LlmSettingsScreen(onBack = { nav.back() })
 }
@@ -317,6 +316,14 @@ fun SrunPage(nav: PageNavigator) {
 @Composable
 fun ZhsStudyPage(nav: PageNavigator) {
     ZhsBrushProgressScreen(
+        onBack = { nav.back() },
+        onOpenAccount = { nav.open(Routes.account(ZhsRepository.SERVICE_ID)) },
+    )
+}
+
+@Composable
+fun ZhsExamProgressPage(nav: PageNavigator) {
+    ZhsExamProgressScreen(
         onBack = { nav.back() },
         onOpenAccount = { nav.open(Routes.account(ZhsRepository.SERVICE_ID)) },
     )
@@ -901,6 +908,7 @@ fun ZhsCourseHomePage(courseId: Long, recruitId: Long, nav: PageNavigator) {
         onOpenModule = { page ->
             when (page) {
                 ZhsCoursePage.Chapters -> nav.open(Routes.zhsCourseChapters(courseId, recruitId))
+                ZhsCoursePage.Homework -> nav.open(Routes.zhsCourseHomework(courseId, recruitId))
                 ZhsCoursePage.Report -> nav.open(Routes.zhsCourseReport(courseId, recruitId))
                 ZhsCoursePage.Qa -> nav.open(Routes.zhsCourseQa(courseId, recruitId))
             }
@@ -920,6 +928,69 @@ fun ZhsCourseChaptersPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
         onBack = { nav.back() },
         onOpenAccount = { nav.open(Routes.account(ZhsRepository.SERVICE_ID)) },
         onOpenProgress = { nav.open(Routes.ZHS_STUDY) },
+    )
+}
+
+/**
+ * 知到「作业考试」：单元测试列表 → 手动作答 / 一键刷分。
+ *
+ * 课程对象仍从「我的课程」缓存取，取不到回课程列表；作答页只带卷子的两个稳定 ID。
+ */
+@Composable
+fun ZhsCourseHomeworkPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
+    val course = ZhsCourseCache.peek(pageContext(nav).zhsAccount, courseId, recruitId)
+    if (course == null) {
+        LaunchedEffect(courseId, recruitId) { nav.replace(Routes.zhs(ZhsPage.Courses)) }
+        return
+    }
+    ZhsCourseHomeworkScreen(
+        course = course,
+        onBack = { nav.back() },
+        onOpenAnswer = { item ->
+            nav.open(
+                Routes.zhsCourseHomeworkAnswer(
+                    courseId = courseId,
+                    recruitId = recruitId,
+                    stuExamId = item.id,
+                    examId = item.examId,
+                    title = item.title,
+                    chapter = item.chapter,
+                ),
+            )
+        },
+        onOpenAccount = { nav.open(Routes.account(ZhsRepository.SERVICE_ID)) },
+        onOpenProgress = { nav.open(Routes.zhsExamProgress()) },
+    )
+}
+
+@Composable
+fun ZhsExamAnswerPage(
+    courseId: Long,
+    recruitId: Long,
+    stuExamId: String,
+    examId: String,
+    title: String,
+    chapter: String,
+    nav: PageNavigator,
+) {
+    val course = ZhsCourseCache.peek(pageContext(nav).zhsAccount, courseId, recruitId)
+    if (course == null) {
+        LaunchedEffect(courseId, recruitId) { nav.replace(Routes.zhs(ZhsPage.Courses)) }
+        return
+    }
+    ZhsExamAnswerScreen(
+        course = course,
+        item = ZhsExamItem(
+            id = stuExamId,
+            examId = examId,
+            title = title.ifBlank { "单元测试" },
+            chapter = chapter,
+            score = null,
+            state = ZhsExamItem.STATE_IN_PROGRESS,
+            backNum = 0,
+            totalScore = null,
+        ),
+        onBack = { nav.back() },
     )
 }
 
@@ -949,6 +1020,8 @@ fun ZhsCourseQaPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
         onBack = { nav.back() },
         onOpenAccount = { nav.open(Routes.account(ZhsRepository.SERVICE_ID)) },
         onOpenQuestion = { question ->
+            // 问题正文走内存句柄，路由只带稳定 ID。
+            ZhsQaAnswerRequests.put(question)
             nav.open(Routes.zhsCourseQaAnswer(courseId, recruitId, question.id))
         },
     )
@@ -972,9 +1045,11 @@ fun ZhsCourseQaAnswerPage(
         LaunchedEffect(courseId, recruitId) { nav.replace(Routes.zhsCourseQa(courseId, recruitId)) }
         return
     }
+    val questionHint = ZhsQaAnswerRequests.peek(questionId)
     ZhsQaAnswerScreen(
         course = course,
         questionId = questionId,
+        questionHint = questionHint,
         onBack = { nav.back() },
     )
 }

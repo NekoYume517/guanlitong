@@ -1899,6 +1899,7 @@ internal fun AnswerContent(
     repo: ZhsRepository,
     questionId: String,
     qa: QaAnswerState,
+    questionHint: ZhsQuestion? = null,
     bottomPadding: Dp,
     topPadding: Dp = 0.dp,
 ) {
@@ -1912,7 +1913,9 @@ internal fun AnswerContent(
             qa.aiAnswerError = LlmAssistant.NO_CONFIG_MESSAGE
             return
         }
+        // 回答接口没带回正文时用列表页暂存的问题兜底，AI 回答不因缺正文而不可用。
         val questionText = qa.answers?.questionContent?.takeIf { it.isNotBlank() }
+            ?: questionHint?.content?.takeIf { it.isNotBlank() }
         if (questionText == null) {
             qa.aiAnswerError = "问题内容还没加载好，请稍后重试"
             return
@@ -2033,6 +2036,7 @@ internal fun AnswerContent(
                     ) {
                         Text(
                             qa.answers?.questionContent?.takeIf { it.isNotBlank() }
+                                ?: questionHint?.content?.takeIf { it.isNotBlank() }
                                 ?: "正在读取问题…",
                             style = MaterialTheme.typography.bodyMedium,
                         )

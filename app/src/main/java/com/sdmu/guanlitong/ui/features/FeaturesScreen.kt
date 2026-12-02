@@ -101,6 +101,7 @@ import com.sdmu.guanlitong.data.FEATURE_LAYOUT_PREF_KEY
 import com.sdmu.guanlitong.data.FEATURE_LIST_STYLE_PREF_KEY
 import com.sdmu.guanlitong.data.FeatureCatalog
 import com.sdmu.guanlitong.data.FeatureGridMetrics
+import com.sdmu.guanlitong.data.registry.EntryRegistry
 import com.sdmu.guanlitong.data.isVisible
 import com.sdmu.guanlitong.data.FeatureLayoutMode
 import com.sdmu.guanlitong.data.FeatureListStyle
@@ -151,10 +152,16 @@ fun FeaturesScreen(
     /** 功能页的收藏；由 AppRoot 持有，切换页面后收藏不丢。 */
     favorites: FavoriteStore,
     recentFeatures: RecentFeatureStore,
+    /** 根底栏高度：内容区在底栏上方结束，不滚到底栏下面。 */
+    bottomBarHeight: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     // 「最近使用」插在收藏和教务系统之间；两个特殊分类都不需要登录服务。
-    val services = remember { listOf(FAVORITES_TAB, RECENT_TAB) + ServiceCatalog.featureServices }
+    // 插件安装/卸载会 bump revision，功能页随之重组出新分类。
+    val registryRevision by EntryRegistry.revision.collectAsState()
+    val services = remember(registryRevision) {
+        listOf(FAVORITES_TAB, RECENT_TAB) + ServiceCatalog.featureServices
+    }
     val selected = services.firstOrNull { it.id == selectedServiceId } ?: ServiceCatalog.featureServices.first()
     val account = accounts[selected.id]
 
@@ -350,6 +357,7 @@ fun FeaturesScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(bottom = bottomBarHeight)
                 .then(if (blurMenu) Modifier.blur(12.dp) else Modifier),
         ) {
             Column(
@@ -693,7 +701,7 @@ private fun StackedFeaturesPane(
     Column(
         modifier = modifier
             .verticalScroll(scrollState)
-            .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 120.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp),
     ) {
         if (favoriteFeatures.isNotEmpty()) {
             StackedSectionTitle("收藏")
@@ -945,7 +953,7 @@ private fun ServicePane(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(scrollState)
-                    .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 120.dp),
+                    .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 16.dp),
             ) {
                 if (features.isEmpty()) {
                     Text(
@@ -979,7 +987,7 @@ private fun FavoritesPane(
         modifier = modifier
             .fillMaxHeight()
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 120.dp),
+            .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 16.dp),
     ) {
         if (features.isEmpty()) {
             Column(
@@ -1026,7 +1034,7 @@ private fun RecentFeaturesPane(
         modifier = modifier
             .fillMaxHeight()
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 120.dp),
+            .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 16.dp),
     ) {
         if (features.isEmpty()) {
             Column(
@@ -1138,7 +1146,7 @@ private fun SearchResultsPane(
         modifier = modifier
             .fillMaxHeight()
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, end = 16.dp, bottom = 120.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
     ) {
         Text(
             text = "搜索结果",

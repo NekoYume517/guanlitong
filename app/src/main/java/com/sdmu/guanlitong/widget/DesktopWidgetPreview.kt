@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -32,6 +33,7 @@ import com.sdmu.guanlitong.data.WidgetCardPaddingSmall
 import com.sdmu.guanlitong.data.WidgetRowGap
 import com.sdmu.guanlitong.data.WidgetTitleGap
 import com.sdmu.guanlitong.data.WidgetType
+import com.sdmu.guanlitong.data.registry.WidgetCatalog
 import com.sdmu.guanlitong.data.cx.cxSignRemainingLabel
 import com.sdmu.guanlitong.data.jwxt.Course
 import com.sdmu.guanlitong.data.jwxt.GradeWidgetConfig
@@ -48,12 +50,13 @@ fun DesktopWidgetPreview(
     context: Context,
     appWidgetId: Int,
     size: DesktopSize,
-    type: WidgetType,
+    typeKey: String,
     modifier: Modifier = Modifier,
     gradeConfig: GradeWidgetConfig? = null,
 ) {
-    val state = remember(appWidgetId, size, type, gradeConfig) {
-        DesktopData.load(context, size, appWidgetId, type)
+    val type = WidgetCatalog.byKey(typeKey)?.builtin ?: WidgetType.NextClass
+    val state = remember(appWidgetId, size, typeKey, gradeConfig) {
+        DesktopData.load(context, size, appWidgetId, typeKey)
             .let { if (gradeConfig != null) it.copy(gradeConfig = gradeConfig) else it }
     }
     val ratio = when (size) {
@@ -76,7 +79,7 @@ fun DesktopWidgetPreview(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = type.title,
+                text = state.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Start,
@@ -495,6 +498,24 @@ private fun GenericPreview(state: DesktopState) {
                 PreviewTitle(if (snapshot.running) "${snapshot.overallPercent}%" else "已停止")
                 PreviewMessage(snapshot.courseName.ifBlank { snapshot.message.ifBlank { "暂无进度" } })
             }
+        }
+        WidgetType.Plugin -> {
+            val plugin = state.plugin
+            val text = plugin?.desktopText?.takeIf { it.isNotBlank() }
+                ?: plugin?.desktopSubtitle?.takeIf { it.isNotBlank() }
+                ?: plugin?.subtitle?.takeIf { it.isNotBlank() }
+                ?: "由宿主通用卡片渲染"
+            val accent = plugin?.desktopAccent?.let { hex ->
+                runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = accent ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Start,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         WidgetType.SmartNow -> PreviewMessage("概览专属卡片，桌面不提供")
         WidgetType.NextClass -> Unit

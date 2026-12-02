@@ -166,7 +166,7 @@ internal fun PuLoginPrompt(
     onLogin: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LoginRequired(onLogin = onLogin, modifier = modifier)
+    LoginRequired(onLogin = onLogin, modifier = modifier, serviceId = "pu")
 }
 
 /** 错误态：文案来自 `puMessage()`，带重试。 */

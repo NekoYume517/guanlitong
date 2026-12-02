@@ -120,7 +120,11 @@ private fun PageBody(route: String) {
 class PageNavigator(val activity: ComponentActivity) {
     val context: Context get() = activity
 
-    fun open(route: String) = PageActivity.start(activity, route)
+    /** 插件路由交给宿主预声明的插件 Activity；其它路由仍走 PageActivity。 */
+    fun open(route: String) {
+        if (com.sdmu.guanlitong.plugin.PluginNavigator.open(activity, route)) return
+        PageActivity.start(activity, route)
+    }
 
     fun back() = activity.finish()
 
@@ -133,6 +137,10 @@ object PageRepositoryHolder {
     private var instance: AppRepository? = null
 
     fun get(context: Context): AppRepository = instance ?: synchronized(this) {
-        instance ?: AppRepository(context.applicationContext).also { instance = it }
+        instance ?: run {
+            // 插件入口必须先注册进 EntryRegistry，再创建依赖功能目录的仓库。
+            com.sdmu.guanlitong.plugin.PluginBootstrap.install(context.applicationContext)
+            AppRepository(context.applicationContext).also { instance = it }
+        }
     }
 }

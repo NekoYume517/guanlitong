@@ -1,0 +1,5 @@
+{
+  "ok": true,
+  "plugin": "full-test",
+  "message": "本地资源 fetch 成功，CORS 已放行"
+}

@@ -1,0 +1,87 @@
+{
+  "id": "full-test",
+  "name": "全量测试插件",
+  "version": 1,
+  "apiVersion": 1,
+  "composeVersion": "2026.11.01",
+  "entryClass": "com.sdmu.plugintest.FullTestPlugin",
+  "hostVersion": ["1-2", "regex:^1\\.[0-9.]+$"],
+  "sha256": "REPLACED_BY_BUILD_SCRIPT",
+  "pages": [
+    { "id": "home", "title": "全量测试", "type": "native" },
+    { "id": "detail", "title": "测试详情", "type": "native" },
+    { "id": "account", "title": "测试账号", "type": "native" },
+    { "id": "web", "title": "网页测试", "type": "web", "webEntry": "index.html" }
+  ],
+  "entries": [
+    {
+      "id": "fulltest.home",
+      "page": "home",
+      "title": "全量测试插件",
+      "subtitle": "原生 Compose · 多页面",
+      "service": "full-test",
+      "icon": "extension",
+      "quick": false
+    },
+    {
+      "id": "fulltest.web",
+      "page": "web",
+      "title": "网页测试页",
+      "subtitle": "JS Bridge · CORS",
+      "service": "full-test",
+      "icon": "web",
+      "quick": false
+    },
+    {
+      "id": "fulltest.detail",
+      "page": "detail",
+      "title": "测试详情",
+      "subtitle": "独立 Activity · 系统返回",
+      "service": "full-test",
+      "icon": "book",
+      "quick": false
+    }
+  ],
+  "widgets": [
+    {
+      "key": "main",
+      "title": "全量小组件",
+      "subtitle": "双列双行 · 自定义位置",
+      "desktopEnabled": true,
+      "defaultSize": "large",
+      "preferredSize": "large",
+      "spanX": 2,
+      "spanY": 2,
+      "slot": 0,
+      "order": 0,
+      "autoAdd": true,
+      "pageId": "home",
+      "desktopTitle": "全量桌面卡",
+      "desktopSubtitle": "插件桌面副标题",
+      "desktopText": "插件桌面正文",
+      "desktopAccent": "#E0457B"
+    },
+    {
+      "key": "compact",
+      "title": "紧凑小组件",
+      "subtitle": "半宽单列",
+      "desktopEnabled": false,
+      "defaultSize": "small",
+      "preferredSize": "small",
+      "spanX": 1,
+      "spanY": 1,
+      "order": 1,
+      "autoAdd": true,
+      "pageId": "detail"
+    }
+  ],
+  "accounts": [
+    {
+      "id": "fulltest.account",
+      "title": "全量测试账号",
+      "subtitle": "插件账号页 · 独立 Activity",
+      "service": "full-test",
+      "page": "account"
+    }
+  ]
+}

@@ -15,6 +15,9 @@ enum class BrushTaskSource(val label: String) {
 
     /** 知到/智慧树定时刷课。 */
     ZHS_STUDY("知到"),
+
+    /** 知到单元测试刷分。 */
+    ZHS_EXAM("知到"),
 }
 
 /**
@@ -25,6 +28,7 @@ object BrushTaskRoutes {
     const val CX_STUDY = "cx.study"
     const val CX_MATERIAL = "cx.material"
     const val ZHS_STUDY = "zhs.study"
+    const val ZHS_EXAM = "zhs.exam"
 }
 
 /**
@@ -42,6 +46,8 @@ data class BrushTaskSnapshot(
     val subtitle: String = "",
     val progress: Float = 0f,
     val statusText: String = "",
+    /** 当前进度的可读标签（如知到刷分的「19 / 21 分」）；为空时回退百分比。 */
+    val progressLabel: String = "",
     val running: Boolean = true,
     val startedAt: Long = 0L,
     val route: String = "",

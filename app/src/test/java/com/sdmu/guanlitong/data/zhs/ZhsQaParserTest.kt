@@ -93,6 +93,24 @@ class ZhsQaParserTest {
     }
 
     @Test
+    fun answersReadsQuestionContentFromQuestionInfo() {
+        val body = """
+            {"rt":{"questionInfo":{"content":"<p>子对象里的正文</p>"},"answerInfoList":[
+              {"answerContent":"回答一"}
+            ]}}
+        """.trimIndent()
+
+        assertEquals("子对象里的正文", ZhsQaParser.answers(body).questionContent)
+    }
+
+    @Test
+    fun answersFallsBackToRtContent() {
+        val body = """{"rt":{"content":"rt 上的备用正文","answerInfoList":[{"answerContent":"回答一"}]}}"""
+
+        assertEquals("rt 上的备用正文", ZhsQaParser.answers(body).questionContent)
+    }
+
+    @Test
     fun answersMissingListIsEmpty() {
         assertTrue(ZhsQaParser.answers("{\"rt\":{}}").answers.isEmpty())
         assertTrue(ZhsQaParser.answers("{\"rt\":{\"answerInfoList\":[]}}").answers.isEmpty())

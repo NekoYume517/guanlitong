@@ -1,7 +1,6 @@
 package com.sdmu.guanlitong.ui.page
 
 import androidx.compose.runtime.Composable
-import com.sdmu.guanlitong.BuildConfig
 import com.sdmu.guanlitong.data.CxPage
 import com.sdmu.guanlitong.data.JwxtPage
 import com.sdmu.guanlitong.data.PuPage
@@ -30,11 +29,12 @@ object PageScreens {
         return when (segments[0]) {
             Routes.ONBOARDING -> { { OnboardingPage(nav) } }
             Routes.ACCOUNT_MANAGEMENT -> { { AccountManagementPage(nav) } }
-            Routes.SMART_NOW_DEBUG -> if (BuildConfig.DEBUG) {
-                { SmartNowDebugPage(nav) }
-            } else null
             // 正式版始终可用的本地配置页，不依赖登录与网络。
             Routes.LLM_SETTINGS -> { { LlmSettingsPage(nav) } }
+            // 插件管理是内部页：只在 PageScreens 映射，不进 Routes.decode 深链白名单。
+            Routes.PLUGIN_MANAGER -> { {
+                com.sdmu.guanlitong.ui.plugin.PluginManagerScreen(onBack = { nav.back() })
+            } }
             Routes.DEEPSEEK_LOGIN -> { { DeepSeekLoginPage(nav) } }
             Routes.LLM_EDITOR -> segments.getOrNull(1)?.let { segment ->
                 if (segment == "add") {
@@ -58,6 +58,8 @@ object PageScreens {
                 }
             Routes.SRUN -> { { SrunPage(nav) } }
             Routes.ZHS_STUDY -> { { ZhsStudyPage(nav) } }
+            // 知到单元测试刷分进度页：任务状态在进程内，路由无参数。
+            Routes.ZHS_EXAM_PROGRESS -> { { ZhsExamProgressPage(nav) } }
             Routes.CX_STUDY -> { { CxStudyPage(nav) } }
             Routes.CX_GESTURE -> { {
                 CxGesturePage(
@@ -132,6 +134,32 @@ object PageScreens {
                 val recruitId = segments.getOrNull(2)?.toLongOrNull()
                 if (courseId != null && recruitId != null) {
                     { ZhsCourseChaptersPage(courseId, recruitId, nav) }
+                } else null
+            }
+            Routes.ZHS_COURSE_HOMEWORK -> {
+                val courseId = segments.getOrNull(1)?.toLongOrNull()
+                val recruitId = segments.getOrNull(2)?.toLongOrNull()
+                if (courseId != null && recruitId != null) {
+                    { ZhsCourseHomeworkPage(courseId, recruitId, nav) }
+                } else null
+            }
+            Routes.ZHS_COURSE_HOMEWORK_ANSWER -> {
+                val courseId = segments.getOrNull(1)?.toLongOrNull()
+                val recruitId = segments.getOrNull(2)?.toLongOrNull()
+                val stuExamId = query["stuExamId"]?.takeIf { it.isNotBlank() }
+                val examId = query["examId"]?.takeIf { it.isNotBlank() }
+                if (courseId != null && recruitId != null && stuExamId != null && examId != null) {
+                    {
+                        ZhsExamAnswerPage(
+                            courseId = courseId,
+                            recruitId = recruitId,
+                            stuExamId = stuExamId,
+                            examId = examId,
+                            title = query["title"].orEmpty(),
+                            chapter = query["chapter"].orEmpty(),
+                            nav = nav,
+                        )
+                    }
                 } else null
             }
             Routes.ZHS_COURSE_REPORT -> {

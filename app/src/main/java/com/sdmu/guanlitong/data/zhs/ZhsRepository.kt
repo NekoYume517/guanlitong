@@ -90,6 +90,8 @@ class ZhsRepository(
             if (result.loggedAt > 0) result else result.copy(loggedAt = clock())
         }
         sessions.save(session)
+        // 重登后旧 Cookie 失效，作业考试客户端也要重来一份。
+        ZhsExamClientPool.invalidate(session.account)
         accounts?.let { store ->
             store.markLoggedIn(
                 serviceId = SERVICE_ID,
@@ -108,6 +110,73 @@ class ZhsRepository(
      */
     /** 「我的作业」提醒列表。 */
     suspend fun homework(): List<ZhsHomework> = homeworkCall(requireSession())
+
+    // ── 作业考试（单元测试）────────────────────────────────────
+
+    /**
+     * 同一账号 + 课程的 [ZhsExamClient] 复用一份：里面缓存着 CAS 预登录态、
+     * 作业考试密钥与 schoolId，每点一次选项都重建会重新走三四个请求。
+     */
+    private fun examClient(course: ZhsCourse): ZhsExamClient =
+        ZhsExamClientPool.of(requireSession(), course)
+
+    /** 作业考试列表：未提交在前，已提交在后；同一份卷子只出现一次。 */
+    suspend fun exams(course: ZhsCourse): List<ZhsExamItem> {
+        val client = examClient(course)
+        val pending = client.list(flag = 1)
+        val submitted = client.list(flag = 2)
+        val merged = LinkedHashMap<String, ZhsExamItem>()
+        pending.forEach { merged[it.id] = it }
+        submitted.forEach { merged.putIfAbsent(it.id, it) }
+        return merged.values.sortedWith(compareBy({ if (it.submitted) 1 else 0 }, { it.chapter }))
+    }
+
+    suspend fun examPaper(course: ZhsCourse, item: ZhsExamItem): ZhsExamPaper =
+        examClient(course).paper(item.id, item.examId)
+
+    /** 剩余重做机会；仅用于界面提示，0 不代表不能重做。 */
+    suspend fun examRedoNum(course: ZhsCourse, item: ZhsExamItem): Int =
+        examClient(course).redoNum(item.examId)
+
+    /** 已存答案（作答页恢复现场用）。 */
+    suspend fun examStoredAnswers(
+        course: ZhsCourse,
+        item: ZhsExamItem,
+        questions: List<ZhsExamQuestion>,
+    ): Map<String, List<String>> = examClient(course).storedAnswers(item.id, item.examId, questions)
+
+    /** 逐题保存（手动作答时每次点选就存一次，调用方负责串行）。 */
+    suspend fun examSaveAnswers(
+        course: ZhsCourse,
+        item: ZhsExamItem,
+        answers: List<Pair<ZhsExamQuestion, List<String>>>,
+    ) {
+        examClient(course).saveAnswers(item.id, item.examId, answers)
+    }
+
+    /** 交卷；返回上游给的分数。 */
+    suspend fun examSubmit(course: ZhsCourse, item: ZhsExamItem): Int? =
+        examClient(course).submit(item.id, item.examId)
+
+    /** 重新申请重做，进入可作答状态。 */
+    suspend fun examRedo(course: ZhsCourse, item: ZhsExamItem): Boolean =
+        examClient(course).redo(item.examId)
+
+    /** 刷到满分：AI 为 null 时走随机作答。 */
+    suspend fun brushExam(
+        course: ZhsCourse,
+        item: ZhsExamItem,
+        store: ZhsExamMemoryStore,
+        scope: String,
+        answerer: ZhsExamAnswerer?,
+        onProgress: (ZhsExamBrushProgress) -> Unit = {},
+    ): ZhsExamBrushResult = ZhsExamBrush(
+        gateway = examClient(course),
+        store = store,
+        scope = scope,
+        answerer = answerer,
+    ).run(item, onProgress)
+
 
     suspend fun courses(): ZhsCourseList {
         val session = sessions.session
@@ -209,6 +278,8 @@ class ZhsRepository(
         accounts?.signOut(SERVICE_ID, clearPassword = clearPassword)
         // 课程名片只活在当前账号的内存里，退出即失效。
         ZhsCourseCache.clear()
+        // 作业考试客户端缓存着上一个账号的预登录态与密钥，一并丢掉。
+        ZhsExamClientPool.clear()
         // 课程进度快照也不能留给下一个账号。
         onLogout()
     }

@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -118,6 +119,9 @@ import com.sdmu.guanlitong.data.WidgetTitleGap
 import com.sdmu.guanlitong.data.WidgetTitleGapCompact
 import com.sdmu.guanlitong.data.WidgetType
 import com.sdmu.guanlitong.data.registry.WidgetCatalog
+import com.sdmu.guanlitong.data.registry.WidgetDescriptor
+import com.sdmu.guanlitong.plugin.PluginNavigator
+import com.sdmu.guanlitong.plugin.PluginWidgetContext
 import com.sdmu.guanlitong.data.targetServiceId
 import com.sdmu.guanlitong.data.jwxt.CachedTimetable
 import com.sdmu.guanlitong.data.jwxt.Course
@@ -226,8 +230,8 @@ fun OverviewScreen(
     }
 
     // 点一下预览：关掉面板，把新组件追加到底部并高亮。
-    val addWidget: (WidgetType, WidgetSize) -> Unit = { type, size ->
-        val added = dashboard.add(type, size)
+    val addWidget: (WidgetDescriptor, WidgetSize) -> Unit = { descriptor, size ->
+        val added = dashboard.add(descriptor, size)
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         galleryOpen = false
         highlightId = added.id
@@ -1012,7 +1016,7 @@ private fun WidgetBoard(
         val halfWidth = ((fullWidth - gapPx) / 2).coerceAtLeast(0)
 
         val widths = items.map { item ->
-            if (item.size == WidgetSize.Small) halfWidth else fullWidth
+            if (item.columns <= 1) halfWidth else fullWidth
         }
         val placeables = measurables.mapIndexed { index, measurable ->
             measurable.measure(
@@ -1025,13 +1029,13 @@ private fun WidgetBoard(
             )
         }
 
-        // 相邻两个小号并排，单独的小号只占左半边。
+        // 相邻两个单列项并排，单独的单列项只占左半边；双列项独占整行。
         val rows = mutableListOf<MutableList<Int>>()
         var index = 0
         while (index < items.size) {
-            if (items[index].size == WidgetSize.Small &&
+            if (items[index].columns <= 1 &&
                 index + 1 < items.size &&
-                items[index + 1].size == WidgetSize.Small
+                items[index + 1].columns <= 1
             ) {
                 rows += mutableListOf(index, index + 1)
                 index += 2
@@ -1255,6 +1259,46 @@ private fun WidgetContent(
     onOpenAccount: (SchoolService) -> Unit,
     onOpenMine: () -> Unit,
 ) {
+    if (item.type == WidgetType.Plugin) {
+        val context = LocalContext.current
+        val widgetRevision by WidgetCatalog.revision.collectAsState()
+        val descriptor = remember(widgetRevision, item.pluginKey) {
+            WidgetCatalog.byKey(item.pluginKey)
+        }
+        val pluginId = descriptor?.pluginId
+        val content = descriptor?.overviewContent
+        if (descriptor != null && pluginId != null && content != null) {
+            val widgetContext = remember(item.id, item.size, pluginId) {
+                PluginWidgetContext(
+                    widgetId = item.id,
+                    size = item.size.key,
+                    open = { pageId, argsJson ->
+                        PluginNavigator.open(context, pluginId, pageId, argsJson)
+                    },
+                )
+            }
+            // 宿主只提供圆角容器、背景与“点击进插件页”；内部布局完全由插件决定。
+            val pageId = descriptor.pageId
+            PluginWidgetFrame(
+                size = item.size,
+                spanY = item.rows,
+                onClick = pageId?.let { target ->
+                    { PluginNavigator.open(context, pluginId, target) }
+                },
+            ) {
+                content(widgetContext)
+            }
+        } else {
+            WidgetCard(title = descriptor?.title ?: "插件小组件", size = item.size) {
+                Text(
+                    "插件已卸载或未提供内容",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
     when (item.type) {
         WidgetType.TodayCourses -> TodayCoursesWidget(
             cached = cached,
@@ -1326,6 +1370,38 @@ private fun WidgetContent(
 
         WidgetType.CxStudy -> CxStudyWidget(item.size) {
             FeatureCatalog.byId("cx.courses")?.let(onOpenFeature)
+        }
+
+        WidgetType.Plugin -> Unit
+    }
+}
+
+/**
+ * 插件小组件容器：只负责圆角、背景、尺寸和“点击进插件页”，
+ * 不渲染标题、不规定内部布局；标题/按钮/内容位置全部由插件 Compose 决定。
+ */
+@Composable
+private fun PluginWidgetFrame(
+    size: WidgetSize,
+    spanY: Int,
+    onClick: (() -> Unit)?,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            // 只给最小高度（按 spanY），内容可以继续变高；不再固定小号高度。
+            .heightIn(min = 128.dp * spanY.coerceIn(1, 4))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(if (size == WidgetSize.Small) WidgetCardPaddingSmall else WidgetCardPadding),
+        ) {
+            content()
         }
     }
 }
@@ -2266,9 +2342,11 @@ private fun WidgetGallery(
     today: LocalDate,
     accounts: Map<String, Account>,
     jwxtSource: JwxtSource,
-    onAdd: (WidgetType, WidgetSize) -> Unit,
+    onAdd: (WidgetDescriptor, WidgetSize) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val widgetRevision by WidgetCatalog.revision.collectAsState()
+    val descriptors = remember(widgetRevision) { WidgetCatalog.all() }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -2323,19 +2401,21 @@ private fun WidgetGallery(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                WidgetCatalog.all().forEach { descriptor ->
-                                    val type = descriptor.builtin ?: return@forEach
+                                descriptors.forEach { descriptor ->
+                                    // 内置组件走 when 渲染，插件组件要求提供 overviewContent。
+                                    val supported = descriptor.builtin != null ||
+                                        descriptor.overviewContent != null
                                     // 有的功能只支持部分尺寸（比如「下一节课」只做小号和中号）。
-                                    if (size in descriptor.sizes) {
+                                    if (supported && size in descriptor.sizes) {
                                         WidgetPreview(
-                                            type = type,
+                                            descriptor = descriptor,
                                             size = size,
                                             width = previewWidth,
                                             cached = cached,
                                             today = today,
                                             accounts = accounts,
                                             jwxtSource = jwxtSource,
-                                            onAdd = { onAdd(type, size) },
+                                            onAdd = { onAdd(descriptor, size) },
                                         )
                                     }
                                 }
@@ -2362,7 +2442,7 @@ private fun sizeHint(size: WidgetSize): String = when (size) {
  */
 @Composable
 private fun WidgetPreview(
-    type: WidgetType,
+    descriptor: WidgetDescriptor,
     size: WidgetSize,
     width: Dp,
     cached: CachedTimetable?,
@@ -2371,11 +2451,24 @@ private fun WidgetPreview(
     jwxtSource: JwxtSource,
     onAdd: () -> Unit,
 ) {
+    val type = descriptor.builtin ?: WidgetType.Plugin
+    val previewItem = if (type == WidgetType.Plugin) {
+        DashboardItem(
+            id = "preview-${descriptor.key}-${size.key}",
+            type = WidgetType.Plugin,
+            size = size,
+            pluginKey = descriptor.key,
+            spanX = descriptor.spanX,
+            spanY = descriptor.spanY ?: 1,
+        )
+    } else {
+        DashboardItem("preview-${descriptor.key}-${size.key}", type, size)
+    }
     val shape = MaterialTheme.shapes.large
     Column(modifier = Modifier.width(width)) {
         Box {
             WidgetContent(
-                item = DashboardItem("preview-${type.key}-${size.key}", type, size),
+                item = previewItem,
                 cached = cached,
                 today = today,
                 accounts = accounts,
@@ -2392,7 +2485,7 @@ private fun WidgetPreview(
                     .matchParentSize()
                     .clip(shape)
                     .clickable(role = Role.Button, onClick = onAdd)
-                    .semantics { contentDescription = "添加${type.title}" },
+                    .semantics { contentDescription = "添加${descriptor.title}" },
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -2403,7 +2496,7 @@ private fun WidgetPreview(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = type.title,
+                text = descriptor.title,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

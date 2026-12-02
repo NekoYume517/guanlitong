@@ -254,7 +254,7 @@ fun SdgyPayScreen(
                     Modifier.fillMaxWidth().height(360.dp), Alignment.Center,
                 ) {
                     if (studentId.isBlank()) {
-                        LoginRequired(onLogin = onOpenAccount)
+                        LoginRequired(onLogin = onOpenAccount, serviceId = "sdgy")
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(

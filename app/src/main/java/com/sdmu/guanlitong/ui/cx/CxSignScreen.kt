@@ -295,6 +295,7 @@ fun CxSignScreen(
             LoginRequired(
                 onLogin = onOpenAccount,
                 modifier = Modifier.padding(top = padding.calculateTopPadding()),
+                serviceId = "cx",
             )
             return@Scaffold
         }

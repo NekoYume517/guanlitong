@@ -6,6 +6,8 @@ import com.sdmu.guanlitong.data.AccountStore
 import com.sdmu.guanlitong.data.ServiceCatalog
 import com.sdmu.guanlitong.data.SettingsStore
 import com.sdmu.guanlitong.data.WidgetType
+import com.sdmu.guanlitong.data.registry.WidgetCatalog
+import com.sdmu.guanlitong.data.registry.WidgetDescriptor
 import com.sdmu.guanlitong.data.cx.CxCredStore
 import com.sdmu.guanlitong.data.cx.CxInboxSummary
 import com.sdmu.guanlitong.data.cx.CxNoticeStore
@@ -33,6 +35,8 @@ import java.time.temporal.ChronoUnit
 data class DesktopState(
     val size: DesktopSize,
     val type: WidgetType,
+    /** type=Plugin 时的插件组件描述；桌面只使用标题/副标题。 */
+    val plugin: WidgetDescriptor? = null,
     val cached: CachedTimetable?,
     val nextClass: NextClassSnapshot,
     val todayCourses: List<Course>,
@@ -58,12 +62,16 @@ data class DesktopState(
     /** 这张成绩卡片的学期/课程/样式配置；null 表示默认。 */
     val gradeConfig: GradeWidgetConfig? = null,
 ) {
-    val title: String get() = type.title
+    val title: String get() = plugin?.desktopTitle ?: plugin?.title ?: type.title
 }
 
 object DesktopData {
-    fun load(context: Context, size: DesktopSize, id: Int, typeOverride: WidgetType? = null): DesktopState {
+    fun load(context: Context, size: DesktopSize, id: Int, typeKeyOverride: String? = null): DesktopState {
         val config = DesktopWidgetStore(context).load(id)
+        val typeKey = typeKeyOverride ?: config.typeKey
+        val descriptor = WidgetCatalog.byKey(typeKey)
+        val type = descriptor?.builtin ?: config.type
+        val plugin = descriptor?.takeIf { it.builtin == WidgetType.Plugin }
         val settings = SettingsStore(context)
         val accounts = AccountStore(context).accounts.value
         val source = settings.jwxtSource.value
@@ -89,7 +97,8 @@ object DesktopData {
         val inboxStore = CxNoticeStore(context)
         return DesktopState(
             size = size,
-            type = typeOverride ?: config.type,
+            type = type,
+            plugin = plugin,
             cached = cached,
             nextClass = nextClassSnapshot(cached, loggedIn, now),
             todayCourses = cached?.timetable?.coursesInWeek(currentWeek)

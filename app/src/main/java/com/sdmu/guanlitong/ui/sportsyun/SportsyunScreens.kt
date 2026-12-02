@@ -126,7 +126,11 @@ private fun <T> SportsyunDataScreen(
     SportsyunScaffold(title, onBack, onRefresh = { tick++ }) { padding ->
         when {
             passwordRequired -> SportsyunGate(padding, "请先修改初始密码，再查询体测数据。", "修改密码", onChangePassword)
-            !loggedIn -> LoginRequired(onLogin = onLogin, modifier = Modifier.padding(padding))
+            !loggedIn -> LoginRequired(
+                onLogin = onLogin,
+                modifier = Modifier.padding(padding),
+                serviceId = "sportsyun",
+            )
             state.loading && state.data == null -> Column(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator()
                 Spacer(Modifier.height(12.dp))

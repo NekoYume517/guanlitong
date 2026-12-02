@@ -242,7 +242,7 @@ fun CxInboxScreen(
             val list = notices
             val signs = openSigns.orEmpty()
             when {
-                !loggedIn -> LoginRequired(onLogin = onOpenAccount)
+                !loggedIn -> LoginRequired(onLogin = onOpenAccount, serviceId = "cx")
 
                 list == null && signs.isEmpty() && signScanError == null &&
                     signRestriction == null -> CxColdStartLoading(

@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import com.sdmu.guanlitong.data.zhs.ZhsAnswerPage
 import com.sdmu.guanlitong.data.zhs.ZhsCourse
+import com.sdmu.guanlitong.data.zhs.ZhsQuestion
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import kotlinx.coroutines.Job
 
@@ -64,6 +65,7 @@ internal class QaAnswerState {
 fun ZhsQaAnswerScreen(
     course: ZhsCourse,
     questionId: String,
+    questionHint: ZhsQuestion? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -111,6 +113,7 @@ fun ZhsQaAnswerScreen(
             repo = repo,
             questionId = questionId,
             qa = qa,
+            questionHint = questionHint,
             bottomPadding = padding.calculateBottomPadding(),
             topPadding = padding.calculateTopPadding(),
         )

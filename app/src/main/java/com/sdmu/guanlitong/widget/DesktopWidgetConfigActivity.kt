@@ -71,7 +71,8 @@ class DesktopWidgetConfigActivity : ComponentActivity() {
         val initialSize = DesktopSize.fromKey(intent.getStringExtra(EXTRA_DESKTOP_SIZE) ?: original.size.key)
         setContent {
             GuanLiTongTheme {
-                var selectedType by remember { mutableStateOf(original.type) }
+                var selectedKey by remember { mutableStateOf(original.typeKey) }
+                val selectedType = WidgetCatalog.byKey(selectedKey)?.builtin
                 var gradeConfig by remember {
                     mutableStateOf(original.gradeConfig ?: GradeWidgetConfig())
                 }
@@ -102,7 +103,7 @@ class DesktopWidgetConfigActivity : ComponentActivity() {
                         Surface(tonalElevation = 3.dp) {
                             Button(
                                 onClick = {
-                                    store.save(appWidgetId, initialSize, selectedType)
+                                    store.save(appWidgetId, initialSize, selectedKey)
                                     store.saveGradeConfig(
                                         appWidgetId,
                                         gradeConfig.takeIf { selectedType == WidgetType.Grades },
@@ -138,12 +139,11 @@ class DesktopWidgetConfigActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             WidgetCatalog.desktopSpecs().forEach { descriptor ->
-                                val type = descriptor.builtin ?: return@forEach
-                                val selected = type == selectedType
+                                val selected = descriptor.key == selectedKey
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth(if (initialSize == DesktopSize.Small) 0.47f else 1f)
-                                        .clickable { selectedType = type },
+                                        .clickable { selectedKey = descriptor.key },
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(3.dp).border(
@@ -157,9 +157,9 @@ class DesktopWidgetConfigActivity : ComponentActivity() {
                                             context = this@DesktopWidgetConfigActivity,
                                             appWidgetId = appWidgetId,
                                             size = initialSize,
-                                            type = type,
+                                            typeKey = descriptor.key,
                                             gradeConfig = gradeConfig.takeIf {
-                                                type == WidgetType.Grades && selected
+                                                descriptor.builtin == WidgetType.Grades && selected
                                             },
                                         )
                                     }
@@ -169,7 +169,7 @@ class DesktopWidgetConfigActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = type.title,
+                                            text = descriptor.title,
                                             style = MaterialTheme.typography.titleSmall,
                                             color = if (selected) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurface,

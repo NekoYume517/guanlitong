@@ -420,6 +420,10 @@ internal object BuiltinEntries {
         ),
     )
 
-    /** 内置小组件描述，从现有 [WidgetType] 枚举生成，保证顺序与行为完全不变。 */
-    val widgets: List<WidgetDescriptor> = WidgetType.entries.map { WidgetDescriptor.of(it) }
+    /**
+     * 内置小组件描述，从现有 [WidgetType] 枚举生成，保证顺序与行为完全不变。
+     * [WidgetType.Plugin] 是插件卡片的承载类型，由插件注册表动态注册，不算内置项。
+     */
+    val widgets: List<WidgetDescriptor> =
+        WidgetType.entries.filter { it != WidgetType.Plugin }.map { WidgetDescriptor.of(it) }
 }

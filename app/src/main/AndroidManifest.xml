@@ -90,6 +90,33 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.GuanLiTong" />
 
+        <!-- 系统悬浮窗多任务选择器：透明背景，仅弹一个底部 sheet。 -->
+        <activity
+            android:name=".ui.brush.BrushTaskPickerActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.GuanLiTong.Transparent" />
+
+        <!--
+            插件页面宿主：必须由宿主清单预声明，插件 zip 内的 dex 不能新增四大组件。
+            两者都是 standard，每个页面一个新实例，系统返回栈逐层退。
+        -->
+        <activity
+            android:name=".plugin.PluginPageActivity"
+            android:exported="false"
+            android:launchMode="standard"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.GuanLiTong" />
+        <activity
+            android:name=".plugin.PluginWebActivity"
+            android:exported="false"
+            android:launchMode="standard"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:hardwareAccelerated="true"
+            android:theme="@style/Theme.GuanLiTong" />
+
         <activity
             android:name=".widget.DesktopWidgetConfigActivity"
             android:exported="true"
@@ -176,6 +203,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="知到课程刷课后台任务与进度通知" />
+        </service>
+
+        <!-- 知到单元测试刷分的前台服务：进程内跑刷分，离开页面/锁屏继续。 -->
+        <service
+            android:name=".service.ZhsExamTaskService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="知到单元测试刷分后台任务与进度通知" />
         </service>
     </application>
 

@@ -215,7 +215,7 @@ fun CxCoursesScreen(
                 .padding(top = padding.calculateTopPadding()),
         ) {
             when {
-                !loggedIn -> LoginRequired(onLogin = onOpenAccount)
+                !loggedIn -> LoginRequired(onLogin = onOpenAccount, serviceId = "cx")
 
                 loading && courses == null -> CxColdStartLoading(
                     text = "正在读取课程列表",

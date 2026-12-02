@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
@@ -18,6 +19,7 @@ import com.sdmu.guanlitong.data.jwxt.GradeWidgetConfig
 import com.sdmu.guanlitong.data.jwxt.parseGradeWidgetConfig
 import com.sdmu.guanlitong.data.jwxt.toJson
 import com.sdmu.guanlitong.data.registry.WidgetCatalog
+import com.sdmu.guanlitong.data.registry.WidgetDescriptor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,6 +76,15 @@ enum class WidgetType(
     /** 刷课进度：概览读进程内状态，桌面读刷课快照。 */
     CxStudy("cx_study", "刷课进度", "任务点完成情况与最近结果", Icons.Outlined.Bolt),
 
+    /** 插件小组件：内容由注册表里的 WidgetDescriptor.overviewContent 提供。 */
+    Plugin(
+        key = "plugin",
+        title = "插件小组件",
+        subtitle = "插件提供的卡片",
+        icon = Icons.Outlined.Extension,
+        desktopEnabled = false,
+    ),
+
     /** 情境推荐：纯本地规则，只读课表、考试、签到、刷课、未读与第二课堂缓存。 */
     SmartNow(
         key = "smart_now",
@@ -92,7 +103,16 @@ data class DashboardItem(
     val size: WidgetSize,
     /** 成绩卡片按实例保存的学期/课程/样式；其它类型为 null。 */
     val gradeConfig: GradeWidgetConfig? = null,
-)
+    /** type=Plugin 时指向 WidgetCatalog 的插件组件 key。 */
+    val pluginKey: String? = null,
+    /** 插件声明的列跨度：1=半宽，2=整行；内置项为空，按 size 推导。 */
+    val spanX: Int? = null,
+    /** 插件声明的行跨度：作为最小高度倍数，不限制内容继续变高。 */
+    val spanY: Int = 1,
+) {
+    val columns: Int get() = spanX?.coerceIn(1, 2) ?: if (size == WidgetSize.Small) 1 else 2
+    val rows: Int get() = spanY.coerceIn(1, 4)
+}
 
 /**
  * 概览页小组件的本地存储。
@@ -108,6 +128,17 @@ class DashboardStore private constructor(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("guanlitong_dashboard", Context.MODE_PRIVATE)
 
+    /**
+     * 已经自动放置过（或用户主动删除过）的插件组件 key。
+     * 插件声明 autoAdd 时只自动加一次；用户拖动/删除后的结果优先并持久化。
+     */
+    private val autoPlaced: MutableSet<String> =
+        prefs.getStringSet(KEY_AUTO_PLACED, emptySet()).orEmpty().toMutableSet()
+
+    /** 用户主动删除过的插件组件；插件停用/启用时不自动加回。 */
+    private val userRemoved: MutableSet<String> =
+        prefs.getStringSet(KEY_USER_REMOVED, emptySet()).orEmpty().toMutableSet()
+
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<DashboardItem>> = _items.asStateFlow()
 
@@ -122,8 +153,114 @@ class DashboardStore private constructor(context: Context) {
         return item
     }
 
+    /** 按注册表描述添加，内置与插件组件共用。 */
+    fun add(
+        descriptor: WidgetDescriptor,
+        size: WidgetSize,
+    ): DashboardItem {
+        val type = descriptor.builtin ?: WidgetType.Plugin
+        val pluginKey = descriptor.key.takeIf { type == WidgetType.Plugin }
+        val item = DashboardItem(
+            id = "${descriptor.key}-${UUID.randomUUID().toString().take(8)}",
+            type = type,
+            size = size,
+            pluginKey = pluginKey,
+            spanX = descriptor.spanX,
+            spanY = descriptor.spanY ?: 1,
+        )
+        if (pluginKey != null) {
+            autoPlaced.add(pluginKey)
+            userRemoved.remove(pluginKey)
+            persistAutoPlaced()
+        }
+        commit(_items.value + item)
+        return item
+    }
+
+    /**
+     * 插件安装/启动时按声明自动放置概览组件。
+     *
+     * - 只处理 pluginId != null 且 autoAdd=true 的组件；
+     * - 已自动放置过、用户已添加或已删除的 key 不再加回；
+     * - order 越小越靠前，未声明时排在内置组件之后；
+     * - 用户拖动后的顺序保存在 items 中，后续 ensure 不会重排已有项。
+     */
+    fun ensurePluginWidgets(descriptors: List<WidgetDescriptor>) {
+        val current = _items.value.toMutableList()
+        var itemsChanged = false
+        var autoChanged = false
+
+        descriptors
+            .filter { it.pluginId != null && it.autoAdd }
+            .sortedBy { it.order }
+            .forEach { descriptor ->
+                if (userRemoved.contains(descriptor.key)) {
+                    if (autoPlaced.add(descriptor.key)) autoChanged = true
+                    return@forEach
+                }
+                if (current.any { it.pluginKey == descriptor.key }) {
+                    if (autoPlaced.add(descriptor.key)) autoChanged = true
+                    return@forEach
+                }
+                // 注意：不能因 autoPlaced 已存在就跳过。停用会摘掉卡片但保留记录，
+                // 重新启用时必须能加回；用户主动删除由 userRemoved 挡住。
+                val size = descriptor.defaultSize?.takeIf { it in descriptor.sizes }
+                    ?: WidgetSize.entries.firstOrNull { it in descriptor.sizes }
+                    ?: WidgetSize.Medium
+                val item = DashboardItem(
+                    id = "${descriptor.key}-${UUID.randomUUID().toString().take(8)}",
+                    type = WidgetType.Plugin,
+                    size = size,
+                    pluginKey = descriptor.key,
+                    spanX = descriptor.spanX,
+                    spanY = descriptor.spanY ?: 1,
+                )
+                // 首选 slot 直接给绝对位置；否则只和已有插件组件比较 order，
+                // 内置组件保持原位置，新插件默认追加在末尾。
+                val insertAt = descriptor.slot?.coerceIn(0, current.size)
+                    ?: current.indexOfFirst { existing ->
+                        val existingOrder = existing.pluginKey
+                            ?.let { WidgetCatalog.byKey(it)?.order }
+                            ?: return@indexOfFirst false
+                        existingOrder > descriptor.order
+                    }.let { if (it < 0) current.size else it }
+                current.add(insertAt, item)
+                autoPlaced += descriptor.key
+                itemsChanged = true
+                autoChanged = true
+            }
+
+        if (autoChanged) persistAutoPlaced()
+        if (itemsChanged) commit(current)
+    }
+
+    /** 卸载插件时清掉自动放置记录，便于重新安装后再次按声明放置。 */
+    fun forgetPluginAutoPlace(pluginId: String) {
+        val removedAuto = autoPlaced.removeAll { it.startsWith("$pluginId.") }
+        val removedUser = userRemoved.removeAll { it.startsWith("$pluginId.") }
+        if (removedAuto || removedUser) persistAutoPlaced()
+    }
+
     fun remove(id: String) {
+        val removed = _items.value.firstOrNull { it.id == id }
+        removed?.pluginKey?.let { key ->
+            autoPlaced.add(key)
+            userRemoved.add(key)
+            persistAutoPlaced()
+        }
         commit(_items.value.filterNot { it.id == id })
+    }
+
+    /** 停用插件：摘掉卡片但不记成“用户删除”，重新启用时会自动加回。 */
+    fun detachPluginWidgets(pluginId: String) {
+        commit(_items.value.filterNot { it.pluginKey?.startsWith("$pluginId.") == true })
+    }
+
+    private fun persistAutoPlaced() {
+        prefs.edit()
+            .putStringSet(KEY_AUTO_PLACED, autoPlaced)
+            .putStringSet(KEY_USER_REMOVED, userRemoved)
+            .apply()
     }
 
     /** 保存某张成绩卡片的配置；同类型的其它卡片互不影响。 */
@@ -179,13 +316,27 @@ class DashboardStore private constructor(context: Context) {
         val result = mutableListOf<DashboardItem>()
         for (index in 0 until array.length()) {
             val objectValue = array.optJSONObject(index) ?: continue
-            val type = WidgetCatalog.builtinByKey(objectValue.optString("type")) ?: continue
+            val typeKey = objectValue.optString("type")
+            val pluginKey = if (typeKey == WidgetType.Plugin.key) {
+                objectValue.optString("pluginKey")
+                    .takeIf { it.isNotBlank() && WidgetCatalog.byKey(it) != null }
+                    ?: continue
+            } else {
+                null
+            }
+            val type = if (pluginKey != null) {
+                WidgetType.Plugin
+            } else {
+                WidgetCatalog.builtinByKey(typeKey) ?: continue
+            }
             val size = WidgetSize.entries.firstOrNull { it.key == objectValue.optString("size") } ?: sizeOf(type)
             val id = objectValue.optString("id").ifBlank { "${type.key}-$index" }
             if (result.any { it.id == id }) continue
             // 旧数据没有 gradeConfig 字段：optJSONObject 返回 null，照常读取。
             val gradeConfig = parseGradeWidgetConfig(objectValue.optJSONObject("gradeConfig"))
-            result += DashboardItem(id, type, size, gradeConfig)
+            val spanX = objectValue.optInt("spanX", 0).takeIf { it > 0 }?.coerceIn(1, 2)
+            val spanY = objectValue.optInt("spanY", 0).takeIf { it > 0 }?.coerceIn(1, 4) ?: 1
+            result += DashboardItem(id, type, size, gradeConfig, pluginKey, spanX, spanY)
         }
         return result
     }
@@ -198,7 +349,12 @@ class DashboardStore private constructor(context: Context) {
                     .put("id", item.id)
                     .put("type", item.type.key)
                     .put("size", item.size.key)
-                    .apply { item.gradeConfig?.let { put("gradeConfig", it.toJson()) } }
+                    .apply {
+                        item.pluginKey?.let { put("pluginKey", it) }
+                        item.spanX?.let { put("spanX", it) }
+                        if (item.spanY > 1) put("spanY", item.spanY)
+                        item.gradeConfig?.let { put("gradeConfig", it.toJson()) }
+                    }
             )
         }
         return array.toString()
@@ -227,5 +383,7 @@ class DashboardStore private constructor(context: Context) {
 
         private const val KEY_ITEMS = "items"
         private const val KEY_LEGACY = "widgets"
+        private const val KEY_AUTO_PLACED = "auto_placed"
+        private const val KEY_USER_REMOVED = "user_removed"
     }
 }

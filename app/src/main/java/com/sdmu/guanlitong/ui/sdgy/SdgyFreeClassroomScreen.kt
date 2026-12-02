@@ -254,7 +254,11 @@ fun SdgyFreeClassroomScreen(
             },
         ) { padding ->
             if (needLogin) {
-                LoginRequired(onLogin = onOpenAccount, modifier = Modifier.padding(padding))
+                LoginRequired(
+                    onLogin = onOpenAccount,
+                    modifier = Modifier.padding(padding),
+                    serviceId = "sdgy",
+                )
             } else {
                 LazyColumn(
                     state = listState, modifier = Modifier.padding(padding).fillMaxSize(),
@@ -418,7 +422,7 @@ internal fun ClassroomScheduleScreen(
             if (current == null) {
                 when {
                     refreshing -> SdgyLoading("正在加载课表…")
-                    isSdgyLoginProblem(error) -> LoginRequired(onLogin = onOpenAccount)
+                    isSdgyLoginProblem(error) -> LoginRequired(onLogin = onOpenAccount, serviceId = "sdgy")
                     else -> Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         ErrorState(error.orEmpty(), onRetry = { tick++ })
                     }

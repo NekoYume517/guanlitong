@@ -149,11 +149,9 @@ class RoutesTest {
     }
 
     @Test
-    fun `account management and smart now debug are standalone full screen routes`() {
+    fun `account management is a standalone full screen route`() {
         assertEquals("account_management", Routes.accountManagement())
         assertEquals(Dest.Simple(Routes.ACCOUNT_MANAGEMENT), Routes.decode(Routes.accountManagement()))
-        assertEquals("smart_now_debug", Routes.smartNowDebug())
-        assertEquals(Dest.Simple(Routes.SMART_NOW_DEBUG), Routes.decode(Routes.smartNowDebug()))
     }
 
     @Test

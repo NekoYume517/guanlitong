@@ -1,6 +1,7 @@
 package com.sdmu.guanlitong.service
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,6 +15,7 @@ class BrushOverlaySummaryTest {
         subtitle: String = "第3节 极限",
         statusText: String = "3/10",
         progress: Float = 0.3f,
+        progressLabel: String = "",
     ) = BrushTaskSnapshot(
         id = id,
         source = source,
@@ -21,6 +23,7 @@ class BrushOverlaySummaryTest {
         subtitle = subtitle,
         progress = progress,
         statusText = statusText,
+        progressLabel = progressLabel,
         running = true,
         startedAt = 0L,
         route = BrushTaskRoutes.CX_STUDY,
@@ -67,6 +70,74 @@ class BrushOverlaySummaryTest {
         val state = BrushOverlaySummary.from(emptyList())
         assertEquals(0, state.percent)
         assertEquals("刷课", state.title)
+    }
+
+    @Test
+    fun zhsExamShowsScoreLabelInsteadOfPercent() {
+        val state = BrushOverlaySummary.from(
+            listOf(
+                task(
+                    "zhs.exam",
+                    source = BrushTaskSource.ZHS_EXAM,
+                    title = "单元测试",
+                    subtitle = "第3章",
+                    statusText = "第 3 轮 · 19/21 分",
+                    progress = 19f / 21f,
+                    progressLabel = "19 / 21 分",
+                ),
+            ),
+        )
+        assertTrue(state.title.contains("知到刷分"))
+        assertTrue(state.title.contains("19 / 21 分"))
+        assertFalse(state.title.contains("%"))
+        // detail 不再重复「第 N 轮 · 19/21 分」。
+        assertFalse(state.detail.contains("第 3 轮"))
+    }
+
+    @Test
+    fun taskWithoutProgressLabelKeepsPercent() {
+        val state = BrushOverlaySummary.from(
+            listOf(task("cx.study", progress = 0.42f, progressLabel = "")),
+        )
+        assertTrue(state.title.contains("学习通刷课"))
+        assertTrue(state.title.contains("42%"))
+    }
+
+    @Test
+    fun zhsExamWithoutTotalFallsBackToRoundNotPercent() {
+        val state = BrushOverlaySummary.from(
+            listOf(
+                task(
+                    "zhs.exam",
+                    source = BrushTaskSource.ZHS_EXAM,
+                    title = "单元测试",
+                    statusText = "第 3 轮",
+                    progress = 0.3f,
+                ),
+            ),
+        )
+        assertTrue(state.title.contains("第 3 轮"))
+        assertFalse(state.title.contains("%"))
+    }
+
+    @Test
+    fun multipleTasksDetailShowsScoreLabel() {
+        val state = BrushOverlaySummary.from(
+            listOf(
+                task(
+                    "zhs.exam",
+                    source = BrushTaskSource.ZHS_EXAM,
+                    title = "单元测试",
+                    statusText = "第 3 轮 · 19/21 分",
+                    progress = 19f / 21f,
+                    progressLabel = "19 / 21 分",
+                ),
+                task("cx.study", progress = 0.42f),
+            ),
+        )
+        assertTrue(state.detail.contains("知到刷分"))
+        assertTrue(state.detail.contains("19 / 21 分"))
+        assertTrue(state.detail.contains("学习通刷课"))
     }
 
     @Test

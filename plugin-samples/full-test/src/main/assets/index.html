@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>全量网页测试</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.6; }
+    h2 { margin: 0 0 8px; font-size: 22px; }
+    p { margin: 0 0 16px; opacity: .72; }
+    button { display: block; width: 100%; margin: 8px 0; padding: 12px 16px; font-size: 15px; border: 1px solid rgba(127,127,127,.35); border-radius: 12px; background: transparent; color: inherit; }
+    pre { margin-top: 16px; padding: 12px; border-radius: 12px; background: rgba(127,127,127,.12); white-space: pre-wrap; word-break: break-all; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h2>全量 WebView 页</h2>
+  <p>资源来自 .gyt 的 assets；本地响应带 CORS 头，fetch 可用。</p>
+  <button onclick="GuanLiTong.toast('来自全量网页的 toast')">bridge.toast</button>
+  <button onclick="GuanLiTong.openPage('detail', '{}')">bridge.openPage('detail')</button>
+  <button onclick="GuanLiTong.storagePut('webKey', 'webValue')">storagePut</button>
+  <button onclick="document.getElementById('out').textContent = 'storageGet: ' + GuanLiTong.storageGet('webKey')">storageGet</button>
+  <button onclick="loadData()">fetch data.json（CORS）</button>
+  <button onclick="GuanLiTong.close()">bridge.close</button>
+  <pre id="out">bridge version = <script>document.write(GuanLiTong.version())</script></pre>
+  <script>
+    async function loadData() {
+      const out = document.getElementById('out');
+      try {
+        const response = await fetch('data.json');
+        out.textContent = 'fetch 成功：' + JSON.stringify(await response.json());
+      } catch (error) {
+        out.textContent = 'fetch 失败：' + error;
+      }
+    }
+  </script>
+</body>
+</html>

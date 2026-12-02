@@ -309,6 +309,7 @@ private fun NotLoggedIn(
 ) {
     LoginRequired(
         onLogin = onOpenAccount,
+        serviceId = "zhs",
         supportingText = if (hasRememberedAccount) {
             "知到需要重新登录，完成人机验证后会使用记住的账号自动登录"
         } else {

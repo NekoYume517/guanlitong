@@ -405,7 +405,11 @@ private fun AccountCard(
         ),
     ) {
         if (!loggedIn) {
-            LoginRequired(onLogin = onOpenAccount, modifier = Modifier.fillMaxWidth())
+            LoginRequired(
+                onLogin = onOpenAccount,
+                modifier = Modifier.fillMaxWidth(),
+                serviceId = "sdgy",
+            )
             return@Card
         }
         Row(

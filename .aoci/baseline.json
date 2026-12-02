@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-25T16:25:23Z",
-  "updated_at": "2026-12-01T15:44:42Z",
+  "updated_at": "2026-12-02T14:50:42Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -29,9 +29,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "4bdc54a705009457bbf87256fdf47541ee9e60d8eadfe0595c85fb2ae8ba40e0",
-      "size": 335746,
-      "normalized_sha256": "4bdc54a705009457bbf87256fdf47541ee9e60d8eadfe0595c85fb2ae8ba40e0"
+      "sha256": "1a8ad6729bcf0d7121f131f7dce2e60cdcbf7a8466ad7dd2fc7425f7da4938f5",
+      "size": 385041,
+      "normalized_sha256": "1a8ad6729bcf0d7121f131f7dce2e60cdcbf7a8466ad7dd2fc7425f7da4938f5"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -47,9 +47,9 @@
     },
     "app/build.gradle.kts": {
       "role": "index",
-      "sha256": "1738cdbad4ed5271e7a4cca9f01b185a745528d9c70509404a4865a2b28b7ad0",
-      "size": 4471,
-      "normalized_sha256": "1738cdbad4ed5271e7a4cca9f01b185a745528d9c70509404a4865a2b28b7ad0"
+      "sha256": "ddc4812fc79bfce5d2ab0d44d4d4e212e61ade9e02442e72026e2928d7c5262d",
+      "size": 4613,
+      "normalized_sha256": "ddc4812fc79bfce5d2ab0d44d4d4e212e61ade9e02442e72026e2928d7c5262d"
     },
     "app/proguard-rules.pro": {
       "role": "index",
@@ -89,9 +89,9 @@
     },
     "app/src/main/AndroidManifest.xml": {
       "role": "index",
-      "sha256": "a6c83f4c51fbfdf4481b229aba101b654070b522642c0e89ba5cf5af972345be",
-      "size": 8836,
-      "normalized_sha256": "a6c83f4c51fbfdf4481b229aba101b654070b522642c0e89ba5cf5af972345be"
+      "sha256": "136560713aebe69c080deedd47ee4c533aef2979f6eb8916d9d2081db04395b3",
+      "size": 10842,
+      "normalized_sha256": "136560713aebe69c080deedd47ee4c533aef2979f6eb8916d9d2081db04395b3"
     },
     "app/src/main/assets/editor.html": {
       "role": "index",
@@ -113,9 +113,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/MainActivity.kt": {
       "role": "index",
-      "sha256": "dc5fd8d1ffcfd3fcf48d9b1f61db01ba63383f31b22640354648d19dd124915f",
-      "size": 5175,
-      "normalized_sha256": "dc5fd8d1ffcfd3fcf48d9b1f61db01ba63383f31b22640354648d19dd124915f"
+      "sha256": "5faef1e6f1bcdb59ea6dc2557fe0a278f28faee0306609fb1d929d6659935fa1",
+      "size": 5463,
+      "normalized_sha256": "5faef1e6f1bcdb59ea6dc2557fe0a278f28faee0306609fb1d929d6659935fa1"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/AccountDefaults.kt": {
       "role": "index",
@@ -155,9 +155,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/DashboardStore.kt": {
       "role": "index",
-      "sha256": "dc91a5224c2a3bff5dbe46f9c442794d4fb122c7915c09a2bbbfbe4bdddbf6b7",
-      "size": 9866,
-      "normalized_sha256": "5a970c3b35c5e7b926876b8dc29b9da48f4c1285a6495c67744f4ad06a3bff23"
+      "sha256": "4d7ca377a4f57689dc15a7471028b8901d671215bed216ebae97c2b09e493eef",
+      "size": 16766,
+      "normalized_sha256": "4d7ca377a4f57689dc15a7471028b8901d671215bed216ebae97c2b09e493eef"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/FavoriteStore.kt": {
       "role": "index",
@@ -167,9 +167,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/FeatureCatalog.kt": {
       "role": "index",
-      "sha256": "70da2988788c7d83fb1021c6b02b628b8edf7f42c2b3801a26fa4985ad09cdbb",
-      "size": 18063,
-      "normalized_sha256": "70da2988788c7d83fb1021c6b02b628b8edf7f42c2b3801a26fa4985ad09cdbb"
+      "sha256": "87e4398933118324887f79add7ddeaadafdefa2e5bf7d0e68e5a1399224ac7c5",
+      "size": 8277,
+      "normalized_sha256": "87e4398933118324887f79add7ddeaadafdefa2e5bf7d0e68e5a1399224ac7c5"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/FeatureGridMetrics.kt": {
       "role": "index",
@@ -191,9 +191,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/Models.kt": {
       "role": "index",
-      "sha256": "01954c882ab436f4a0528cf44db2e65fa1ee17041b34ccdede85c1a3a11eb0f0",
-      "size": 1785,
-      "normalized_sha256": "01954c882ab436f4a0528cf44db2e65fa1ee17041b34ccdede85c1a3a11eb0f0"
+      "sha256": "55e27f79d177888b1cf38af3bb8eae87e62ce8a000bd911d36bc2ea7068b8991",
+      "size": 1990,
+      "normalized_sha256": "55e27f79d177888b1cf38af3bb8eae87e62ce8a000bd911d36bc2ea7068b8991"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/OnboardingPrefs.kt": {
       "role": "index",
@@ -227,9 +227,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/ServiceCatalog.kt": {
       "role": "index",
-      "sha256": "25143bda7830a51aa0dd5a570819badb99db119c2517a5fb4ea076119c21eb4d",
-      "size": 4666,
-      "normalized_sha256": "236441d6755284ba2c96b46a2fc873bc1c3630a6cdd3b07d977b4a15466fed3a"
+      "sha256": "f7c6461d2bc7dfdf634dec3b87f5f2494a1c71d49402577002163a7da12b1bc4",
+      "size": 910,
+      "normalized_sha256": "f7c6461d2bc7dfdf634dec3b87f5f2494a1c71d49402577002163a7da12b1bc4"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/SessionKeeper.kt": {
       "role": "index",
@@ -269,15 +269,15 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxChapterModels.kt": {
       "role": "index",
-      "sha256": "6d939b8e0f9a88767c3239f71aa049ceb41dfa73866b16e1ed1f0906ffb4ddf8",
-      "size": 3333,
-      "normalized_sha256": "6d939b8e0f9a88767c3239f71aa049ceb41dfa73866b16e1ed1f0906ffb4ddf8"
+      "sha256": "f833c4e65896d636dc33873868ebee3d333201907f499bca613e75d52a1ce4b2",
+      "size": 4123,
+      "normalized_sha256": "f833c4e65896d636dc33873868ebee3d333201907f499bca613e75d52a1ce4b2"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxChapterParser.kt": {
       "role": "index",
-      "sha256": "9a95b378fde941d334144d039588358786793c6fc8e5845fcb3eea57851628bf",
-      "size": 6480,
-      "normalized_sha256": "9a95b378fde941d334144d039588358786793c6fc8e5845fcb3eea57851628bf"
+      "sha256": "10689ad10947f3b65b13dcefec869f0db02366d33b708b974293134d8b93377c",
+      "size": 6847,
+      "normalized_sha256": "10689ad10947f3b65b13dcefec869f0db02366d33b708b974293134d8b93377c"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxCheckinApi.kt": {
       "role": "index",
@@ -305,9 +305,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxCourseModule.kt": {
       "role": "index",
-      "sha256": "b4536c74272bd79f156ae876c6aadf9ddbb369dd2526f5761f42ed6f79970c70",
-      "size": 2258,
-      "normalized_sha256": "b4536c74272bd79f156ae876c6aadf9ddbb369dd2526f5761f42ed6f79970c70"
+      "sha256": "0c61bccf101bda80df34c30bb4e172cef237c3d522538683b6c37f04fc319b46",
+      "size": 1961,
+      "normalized_sha256": "0c61bccf101bda80df34c30bb4e172cef237c3d522538683b6c37f04fc319b46"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxCourseParser.kt": {
       "role": "index",
@@ -399,6 +399,12 @@
       "size": 2513,
       "normalized_sha256": "f7118f52e050eab23679d0e52df916955c620f3ff6f0d0f2be278f0f8c91a56e"
     },
+    "app/src/main/java/com/sdmu/guanlitong/data/cx/CxNetworkBackoff.kt": {
+      "role": "index",
+      "sha256": "57fee90bf87539047901dba1a008e58f6664329df4dfc998addc79bb5232c9c5",
+      "size": 1131,
+      "normalized_sha256": "57fee90bf87539047901dba1a008e58f6664329df4dfc998addc79bb5232c9c5"
+    },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxNoticeGateway.kt": {
       "role": "index",
       "sha256": "8c6774c890bd74bb0734b76a8667b9cb0f716d7180a48c4a1f4a0e0642ba11f9",
@@ -431,9 +437,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxRemoteStudyGateway.kt": {
       "role": "index",
-      "sha256": "d133684d52c7bf1ad045e831ede0a6acd123a0cc4bf1145fff6660637a309584",
-      "size": 4114,
-      "normalized_sha256": "d133684d52c7bf1ad045e831ede0a6acd123a0cc4bf1145fff6660637a309584"
+      "sha256": "2e25a20d5de41fa4e88111a48fb592f91b8d67bd35b1e328416e5fd676a5be01",
+      "size": 6510,
+      "normalized_sha256": "2e25a20d5de41fa4e88111a48fb592f91b8d67bd35b1e328416e5fd676a5be01"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxRepository.kt": {
       "role": "index",
@@ -494,6 +500,12 @@
       "sha256": "6b10482d017bbee50716933dded13c60ba1b74f1aa57975b5da32ec49e157be1",
       "size": 4523,
       "normalized_sha256": "6b10482d017bbee50716933dded13c60ba1b74f1aa57975b5da32ec49e157be1"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/cx/CxSelfTestSettings.kt": {
+      "role": "index",
+      "sha256": "3b4d46979e9d0d8749bbac4e3866b02416890ac4cae5437dd6f1ffc0756eb2b9",
+      "size": 865,
+      "normalized_sha256": "3b4d46979e9d0d8749bbac4e3866b02416890ac4cae5437dd6f1ffc0756eb2b9"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxSelfTestSolver.kt": {
       "role": "index",
@@ -627,23 +639,35 @@
       "size": 3009,
       "normalized_sha256": "cdc255dcf32385625ba6ca4d4f848108d4d51e1167c2717afa720305b5de7a59"
     },
+    "app/src/main/java/com/sdmu/guanlitong/data/cx/CxWorkAiSettings.kt": {
+      "role": "index",
+      "sha256": "2cdbf4615f9238767d4902448ab9a7872b2459955074628399083607b8b1ba7a",
+      "size": 1147,
+      "normalized_sha256": "2cdbf4615f9238767d4902448ab9a7872b2459955074628399083607b8b1ba7a"
+    },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxWorkApi.kt": {
       "role": "index",
-      "sha256": "d02dafd702b75054c7d1dc45f67a04e17a478e99b5e54b43cf3bceed06c62858",
-      "size": 6881,
-      "normalized_sha256": "d02dafd702b75054c7d1dc45f67a04e17a478e99b5e54b43cf3bceed06c62858"
+      "sha256": "8e33d534ac0b78061951eb704f3557f2b547fff54a6e08f0bb46d6506ccd40bd",
+      "size": 9093,
+      "normalized_sha256": "8e33d534ac0b78061951eb704f3557f2b547fff54a6e08f0bb46d6506ccd40bd"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxWorkModels.kt": {
       "role": "index",
-      "sha256": "52cb6a855c1c952a1074be52a69ba91858d3e4e3121810a14ba623a0cd088ad9",
-      "size": 2138,
-      "normalized_sha256": "52cb6a855c1c952a1074be52a69ba91858d3e4e3121810a14ba623a0cd088ad9"
+      "sha256": "3c98c1aedac2b3247d1e80fd0c0fc62ffbfc7f1b8547e7ed18028e598b8c9a37",
+      "size": 2821,
+      "normalized_sha256": "3c98c1aedac2b3247d1e80fd0c0fc62ffbfc7f1b8547e7ed18028e598b8c9a37"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxWorkParser.kt": {
       "role": "index",
-      "sha256": "0876ad8f9ed5f6e3ffecb5d67b70be3d6817bcc92a3dd42436718188eebf6f54",
-      "size": 13209,
-      "normalized_sha256": "0876ad8f9ed5f6e3ffecb5d67b70be3d6817bcc92a3dd42436718188eebf6f54"
+      "sha256": "d60acbbcc053a5413606ca9952407c5c00a8319cff98dcb440b786e0a56977bd",
+      "size": 13250,
+      "normalized_sha256": "d60acbbcc053a5413606ca9952407c5c00a8319cff98dcb440b786e0a56977bd"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/cx/CxWorkTask.kt": {
+      "role": "index",
+      "sha256": "ff5149441fa687c4ded939d4268ad22eaf9bcb05c127f203b4fd631d62ea0b92",
+      "size": 9073,
+      "normalized_sha256": "ff5149441fa687c4ded939d4268ad22eaf9bcb05c127f203b4fd631d62ea0b92"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/jwxt/CaptchaOcr.kt": {
       "role": "index",
@@ -803,9 +827,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/llm/LlmAssistant.kt": {
       "role": "index",
-      "sha256": "d6a8b631191ab02f0d2d4a5f1d9586c04336bfc0e5bd1d63aa7afc8f9d68cc48",
-      "size": 8439,
-      "normalized_sha256": "d6a8b631191ab02f0d2d4a5f1d9586c04336bfc0e5bd1d63aa7afc8f9d68cc48"
+      "sha256": "80d5ea08708b36249976143e86c78572c3e86bf594545f1f1bbfab462fd23e3c",
+      "size": 8707,
+      "normalized_sha256": "80d5ea08708b36249976143e86c78572c3e86bf594545f1f1bbfab462fd23e3c"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/llm/LlmBalance.kt": {
       "role": "index",
@@ -851,9 +875,15 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/llm/LlmUsageStore.kt": {
       "role": "index",
-      "sha256": "227979ff66fc4dd07e20a1c50350924715b54da6f5ca8ba9c539988a2b12bda9",
-      "size": 6719,
-      "normalized_sha256": "227979ff66fc4dd07e20a1c50350924715b54da6f5ca8ba9c539988a2b12bda9"
+      "sha256": "feeed342cbaa028416d89b2ded98526d5a674ca064bdc34ffd7c14e18808555d",
+      "size": 11525,
+      "normalized_sha256": "feeed342cbaa028416d89b2ded98526d5a674ca064bdc34ffd7c14e18808555d"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/llm/OpenCodeUsage.kt": {
+      "role": "index",
+      "sha256": "36c7e2940a4ad7c9c1b87be4ff09c504ae7c478c98d7c595a225c30918fd490c",
+      "size": 6923,
+      "normalized_sha256": "36c7e2940a4ad7c9c1b87be4ff09c504ae7c478c98d7c595a225c30918fd490c"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/pu/PuActions.kt": {
       "role": "index",
@@ -962,6 +992,24 @@
       "sha256": "b181df436e0379d37d4ef836d8b6a4f69a409c41ee49f4e7187451bdafc75161",
       "size": 10137,
       "normalized_sha256": "b181df436e0379d37d4ef836d8b6a4f69a409c41ee49f4e7187451bdafc75161"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/registry/BuiltinEntries.kt": {
+      "role": "index",
+      "sha256": "de7f8be98ecfa68084fe38f675a1147d92c5422ef76c5aab829adb1777059a34",
+      "size": 16583,
+      "normalized_sha256": "de7f8be98ecfa68084fe38f675a1147d92c5422ef76c5aab829adb1777059a34"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/registry/EntryRegistry.kt": {
+      "role": "index",
+      "sha256": "7d5511b5031b13b502d63375aa10ab877186cd33676d5b6d3accff432730f53d",
+      "size": 2395,
+      "normalized_sha256": "7d5511b5031b13b502d63375aa10ab877186cd33676d5b6d3accff432730f53d"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/registry/WidgetDescriptor.kt": {
+      "role": "index",
+      "sha256": "1cca3b32a3012009d6b1a174854e0ff1601c2819774f620bc2e1a1f23b479398",
+      "size": 4072,
+      "normalized_sha256": "1cca3b32a3012009d6b1a174854e0ff1601c2819774f620bc2e1a1f23b479398"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/sdgy/SdgyAppCatalog.kt": {
       "role": "index",
@@ -1181,9 +1229,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsCourseModule.kt": {
       "role": "index",
-      "sha256": "7494b291f1b0ab15cbcdd5dff84379c121a08ca7d9f4436f0e0b8dc8d670f55c",
-      "size": 1945,
-      "normalized_sha256": "7494b291f1b0ab15cbcdd5dff84379c121a08ca7d9f4436f0e0b8dc8d670f55c"
+      "sha256": "e2e5eb234c5a4ec5522b5f0eddbbb1e850f68814b34363b3dc3658ba9abd247c",
+      "size": 2244,
+      "normalized_sha256": "e2e5eb234c5a4ec5522b5f0eddbbb1e850f68814b34363b3dc3658ba9abd247c"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsCourseParser.kt": {
       "role": "index",
@@ -1196,6 +1244,54 @@
       "sha256": "6964f2587b098f067e791836f8910664822810c0e1285359024eead8cdff64f8",
       "size": 8612,
       "normalized_sha256": "6964f2587b098f067e791836f8910664822810c0e1285359024eead8cdff64f8"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsExamAi.kt": {
+      "role": "index",
+      "sha256": "e0c011a75a073b7090cb3f3c5742d82fe19bca9dbfba92b8d230aff9afbdf238",
+      "size": 4116,
+      "normalized_sha256": "e0c011a75a073b7090cb3f3c5742d82fe19bca9dbfba92b8d230aff9afbdf238"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsExamApi.kt": {
+      "role": "index",
+      "sha256": "7ce7969bfa8134c0347c631e704f4b279f297f1c8d0d821b725a447b3454f3ca",
+      "size": 12033,
+      "normalized_sha256": "7ce7969bfa8134c0347c631e704f4b279f297f1c8d0d821b725a447b3454f3ca"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsExamBrush.kt": {
+      "role": "index",
+      "sha256": "39581cfcc83b14550ce2fd5cac19e348d19a4b7d4d24bc8e734fae4baa44039f",
+      "size": 17039,
+      "normalized_sha256": "39581cfcc83b14550ce2fd5cac19e348d19a4b7d4d24bc8e734fae4baa44039f"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsExamGateway.kt": {
+      "role": "index",
+      "sha256": "115798c454d561be64c1e2efb4fe12b852241c2f030bf69f6d0d93b419e0736e",
+      "size": 2156,
+      "normalized_sha256": "115798c454d561be64c1e2efb4fe12b852241c2f030bf69f6d0d93b419e0736e"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsExamModels.kt": {
+      "role": "index",
+      "sha256": "703ffc054bce4a064c2ad0da8a9d9eaea1b955c8456e1905bd11b0cbf416a907",
+      "size": 3957,
+      "normalized_sha256": "703ffc054bce4a064c2ad0da8a9d9eaea1b955c8456e1905bd11b0cbf416a907"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsExamParser.kt": {
+      "role": "index",
+      "sha256": "d213fef429b0fb54955c22e1976c0bade6b1f24470acdc217439caef8b319703",
+      "size": 6844,
+      "normalized_sha256": "d213fef429b0fb54955c22e1976c0bade6b1f24470acdc217439caef8b319703"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsExamStore.kt": {
+      "role": "index",
+      "sha256": "ed66234748cfd3514176313dee9c8748055bb0ad792ab1f222dbcb61d8e96b7c",
+      "size": 5402,
+      "normalized_sha256": "ed66234748cfd3514176313dee9c8748055bb0ad792ab1f222dbcb61d8e96b7c"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsExamTaskController.kt": {
+      "role": "index",
+      "sha256": "fa1381ae14aaf7dc0e20a87df36cc15c57488ec0317f493b25707d76021a9809",
+      "size": 9846,
+      "normalized_sha256": "fa1381ae14aaf7dc0e20a87df36cc15c57488ec0317f493b25707d76021a9809"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsHomeworkApi.kt": {
       "role": "index",
@@ -1289,9 +1385,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsRepository.kt": {
       "role": "index",
-      "sha256": "47afe6d0a065962658f15fbf3e1c99a71f4d5d3a41984f672cc7b04e2ac8528c",
-      "size": 9358,
-      "normalized_sha256": "47afe6d0a065962658f15fbf3e1c99a71f4d5d3a41984f672cc7b04e2ac8528c"
+      "sha256": "a6fecb0cab5d7cfbe1f1b5a3e57fa195ced5333791eeda073538efc133cd6a6a",
+      "size": 12470,
+      "normalized_sha256": "a6fecb0cab5d7cfbe1f1b5a3e57fa195ced5333791eeda073538efc133cd6a6a"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/zhs/ZhsSessionStore.kt": {
       "role": "index",
@@ -1329,11 +1425,113 @@
       "size": 11690,
       "normalized_sha256": "a7563f9d4920e53d169cef41d3076185fa10404371a7005b2b860eb4b917dbad"
     },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginBootstrap.kt": {
+      "role": "index",
+      "sha256": "46f7f87c295bebc27ebb45f09473c5e02f31691416fa9936808d83bb8551d8bc",
+      "size": 1246,
+      "normalized_sha256": "46f7f87c295bebc27ebb45f09473c5e02f31691416fa9936808d83bb8551d8bc"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginIcons.kt": {
+      "role": "index",
+      "sha256": "d8ebe4f54681bd5c92470f9859d9cbbecc562eceffb5164e9eeb941bf1c69598",
+      "size": 983,
+      "normalized_sha256": "d8ebe4f54681bd5c92470f9859d9cbbecc562eceffb5164e9eeb941bf1c69598"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginInstaller.kt": {
+      "role": "index",
+      "sha256": "7035dc77e309cdd19d31a20f124c6ab2171b77b8aa7d21128e9e6db53e2ed1b0",
+      "size": 11443,
+      "normalized_sha256": "7035dc77e309cdd19d31a20f124c6ab2171b77b8aa7d21128e9e6db53e2ed1b0"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginLoader.kt": {
+      "role": "index",
+      "sha256": "3b2e0453ba73d432c14c35a7321c51bdcf4f940bfa73c03e76ddbb5d735b8dc0",
+      "size": 2322,
+      "normalized_sha256": "3b2e0453ba73d432c14c35a7321c51bdcf4f940bfa73c03e76ddbb5d735b8dc0"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginManifestJson.kt": {
+      "role": "index",
+      "sha256": "1bc78f531951dd22856cb353846afe380079c2d8d7aab25daaf0ca3304079969",
+      "size": 6916,
+      "normalized_sha256": "1bc78f531951dd22856cb353846afe380079c2d8d7aab25daaf0ca3304079969"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginNavigator.kt": {
+      "role": "index",
+      "sha256": "cf602ffb0173e03e0c9e026d36549fc400da6d00dba233238d12bde6302b8529",
+      "size": 1578,
+      "normalized_sha256": "cf602ffb0173e03e0c9e026d36549fc400da6d00dba233238d12bde6302b8529"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginPageActivity.kt": {
+      "role": "index",
+      "sha256": "e2f8fbe262e94f1160d43e41cd629276aa0a6205d4fd766e2a765db2375a98e7",
+      "size": 9418,
+      "normalized_sha256": "e2f8fbe262e94f1160d43e41cd629276aa0a6205d4fd766e2a765db2375a98e7"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginRegistry.kt": {
+      "role": "index",
+      "sha256": "adfc3effc7416f16c4dbe49db71ae120db0295d31b798f55459730cc48a914a4",
+      "size": 12486,
+      "normalized_sha256": "adfc3effc7416f16c4dbe49db71ae120db0295d31b798f55459730cc48a914a4"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginRoutes.kt": {
+      "role": "index",
+      "sha256": "2250a3c223bd12ddcc2634bc34bfc3c651fd8cbb8ca81bc9fdde5952a6b5ac7b",
+      "size": 1254,
+      "normalized_sha256": "2250a3c223bd12ddcc2634bc34bfc3c651fd8cbb8ca81bc9fdde5952a6b5ac7b"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginVerifier.kt": {
+      "role": "index",
+      "sha256": "c077886690e34d88dfe8c661f482a327022d5d6756ad9dbef30f970af427b4da",
+      "size": 3373,
+      "normalized_sha256": "c077886690e34d88dfe8c661f482a327022d5d6756ad9dbef30f970af427b4da"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginVersionMatcher.kt": {
+      "role": "index",
+      "sha256": "7f7f40f3f68bae8d1cb1340cbab32a1f4f0fd221a435697f16f9861776b3cb09",
+      "size": 3754,
+      "normalized_sha256": "7f7f40f3f68bae8d1cb1340cbab32a1f4f0fd221a435697f16f9861776b3cb09"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginWebActivity.kt": {
+      "role": "index",
+      "sha256": "bd097a1fcfb87ba845c89e4289e902c9b95d9aa01b4bfc51313ad134d3b0f15e",
+      "size": 13638,
+      "normalized_sha256": "bd097a1fcfb87ba845c89e4289e902c9b95d9aa01b4bfc51313ad134d3b0f15e"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/plugin/PluginWidgetHost.kt": {
+      "role": "index",
+      "sha256": "99c459df329d1db95643db4f8bebb658064b8147eafe65716ebd5c589d4cbede",
+      "size": 2430,
+      "normalized_sha256": "99c459df329d1db95643db4f8bebb658064b8147eafe65716ebd5c589d4cbede"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/service/BatchOrchestrator.kt": {
+      "role": "index",
+      "sha256": "dba89fb0a153a9e8a874cd463805d7a6df6afff4cc01a04663b557f0252dd4db",
+      "size": 1474,
+      "normalized_sha256": "dba89fb0a153a9e8a874cd463805d7a6df6afff4cc01a04663b557f0252dd4db"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/service/BatchStagger.kt": {
+      "role": "index",
+      "sha256": "aec5bc608fbb44a8f668b52f4de81bea8703199d6074fc2b9be9db06a9ce953f",
+      "size": 724,
+      "normalized_sha256": "aec5bc608fbb44a8f668b52f4de81bea8703199d6074fc2b9be9db06a9ce953f"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/service/BrushOverlayManager.kt": {
+      "role": "index",
+      "sha256": "0dc87c7b3e3ba2d008bc7892b97babafbe4a7da85eb6cec1435f462d74a9dbbf",
+      "size": 7890,
+      "normalized_sha256": "0dc87c7b3e3ba2d008bc7892b97babafbe4a7da85eb6cec1435f462d74a9dbbf"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/service/BrushRecoveryGate.kt": {
+      "role": "index",
+      "sha256": "8fe4a33fab1e174c237024b5c844b261724eca4aec8ca6b21e1bc273c7e89c02",
+      "size": 1262,
+      "normalized_sha256": "8fe4a33fab1e174c237024b5c844b261724eca4aec8ca6b21e1bc273c7e89c02"
+    },
     "app/src/main/java/com/sdmu/guanlitong/service/BrushTaskRegistry.kt": {
       "role": "index",
-      "sha256": "6b2635e954ccd8944bcef5a9a75107fe65a7590e9928eaf93622e7c27835ebf3",
-      "size": 3462,
-      "normalized_sha256": "6b2635e954ccd8944bcef5a9a75107fe65a7590e9928eaf93622e7c27835ebf3"
+      "sha256": "046108a357fe17c173493063e6e828c2baa21770fe003f9d3b89006439c680a6",
+      "size": 3562,
+      "normalized_sha256": "046108a357fe17c173493063e6e828c2baa21770fe003f9d3b89006439c680a6"
     },
     "app/src/main/java/com/sdmu/guanlitong/service/BrushWakeLock.kt": {
       "role": "index",
@@ -1347,11 +1545,17 @@
       "size": 2469,
       "normalized_sha256": "646db8ed83f212785fd13a6332d512df607c96a02fc7b402ac06f99d9c99f42b"
     },
+    "app/src/main/java/com/sdmu/guanlitong/service/CxBrushOverlay.kt": {
+      "role": "index",
+      "sha256": "134b28238ddf52fa7672495111573b1528ef587aa463665ed00b551770efd397",
+      "size": 19994,
+      "normalized_sha256": "134b28238ddf52fa7672495111573b1528ef587aa463665ed00b551770efd397"
+    },
     "app/src/main/java/com/sdmu/guanlitong/service/CxDocService.kt": {
       "role": "index",
-      "sha256": "ecf54efc33134e6c5b9c3c691597c7b0a6c9dcbf4f6a03503738581d8ee41de9",
-      "size": 23962,
-      "normalized_sha256": "ecf54efc33134e6c5b9c3c691597c7b0a6c9dcbf4f6a03503738581d8ee41de9"
+      "sha256": "3d15402ef3832d7798117ccf47d381fddc02de905c4bc3b1b254a4f21db4e115",
+      "size": 24058,
+      "normalized_sha256": "3d15402ef3832d7798117ccf47d381fddc02de905c4bc3b1b254a4f21db4e115"
     },
     "app/src/main/java/com/sdmu/guanlitong/service/CxKeepAlive.kt": {
       "role": "index",
@@ -1361,9 +1565,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/service/CxKeepAliveReceiver.kt": {
       "role": "index",
-      "sha256": "38ddb2104127840007cd700208c9a24deb47b8728a6de8734a1d291b1c6ee777",
-      "size": 2603,
-      "normalized_sha256": "38ddb2104127840007cd700208c9a24deb47b8728a6de8734a1d291b1c6ee777"
+      "sha256": "3d47826d023efa198062bb142de264d2f90dbb71cf2cdb741c9c58c593bcfcdc",
+      "size": 3446,
+      "normalized_sha256": "3d47826d023efa198062bb142de264d2f90dbb71cf2cdb741c9c58c593bcfcdc"
     },
     "app/src/main/java/com/sdmu/guanlitong/service/CxNotifyNotifier.kt": {
       "role": "index",
@@ -1382,6 +1586,12 @@
       "sha256": "0928b3300170622fd616353cb96dff0592e83516273f05cca40dda5d9f317a6c",
       "size": 2913,
       "normalized_sha256": "0928b3300170622fd616353cb96dff0592e83516273f05cca40dda5d9f317a6c"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/service/CxOverlaySettings.kt": {
+      "role": "index",
+      "sha256": "60822e7a14135dd979de49e3267c278f79083af254bcc3853bf273da3fafcf6b",
+      "size": 7413,
+      "normalized_sha256": "60822e7a14135dd979de49e3267c278f79083af254bcc3853bf273da3fafcf6b"
     },
     "app/src/main/java/com/sdmu/guanlitong/service/CxSignBootRestore.kt": {
       "role": "index",
@@ -1427,15 +1637,15 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/service/CxTaskService.kt": {
       "role": "index",
-      "sha256": "a774977694a2ba542bb0c80b0f622e9ed6f826a61abffb9477a0ccdb9c902833",
-      "size": 44158,
-      "normalized_sha256": "a774977694a2ba542bb0c80b0f622e9ed6f826a61abffb9477a0ccdb9c902833"
+      "sha256": "2067c6acfe9793358fe78f7e170759c7e5f2c6053b0e527cfb603ece5dd8880f",
+      "size": 65081,
+      "normalized_sha256": "2067c6acfe9793358fe78f7e170759c7e5f2c6053b0e527cfb603ece5dd8880f"
     },
     "app/src/main/java/com/sdmu/guanlitong/service/CxTaskStatus.kt": {
       "role": "index",
-      "sha256": "752e5bcc79aeaaa683504792ee60cbade2ce0b433ab342fae72a42966c3ac473",
-      "size": 3491,
-      "normalized_sha256": "752e5bcc79aeaaa683504792ee60cbade2ce0b433ab342fae72a42966c3ac473"
+      "sha256": "91733018d051dca9757bc6bfb5ac8a3a85f3c01ef8434957e7c98758aa835b72",
+      "size": 10321,
+      "normalized_sha256": "eb643840d74819e6d103aa84687fa3130f68b72b4ea11f1b53526a2f64d64b8c"
     },
     "app/src/main/java/com/sdmu/guanlitong/service/SrunAutoNotifier.kt": {
       "role": "index",
@@ -1451,33 +1661,45 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/service/TaskSnapshot.kt": {
       "role": "index",
-      "sha256": "345d48936604058583c465a38eb2567e0bfbb620658484e93e08940cfb63c1fb",
-      "size": 6609,
-      "normalized_sha256": "345d48936604058583c465a38eb2567e0bfbb620658484e93e08940cfb63c1fb"
+      "sha256": "97840231e2a7cfd48b0e2128008424b911045676486a804ba1f577c511180516",
+      "size": 7119,
+      "normalized_sha256": "97840231e2a7cfd48b0e2128008424b911045676486a804ba1f577c511180516"
     },
     "app/src/main/java/com/sdmu/guanlitong/service/TaskSnapshotStore.kt": {
       "role": "index",
-      "sha256": "ba8b079b5c15d6cd06f0b29db0d7077a8e4ae1167172e356472ccc96988f599e",
-      "size": 2431,
-      "normalized_sha256": "ba8b079b5c15d6cd06f0b29db0d7077a8e4ae1167172e356472ccc96988f599e"
+      "sha256": "9609a200edbf0328b66123667799167ee3708c693b4f7bdbb5aa09260b9de3bd",
+      "size": 4510,
+      "normalized_sha256": "9609a200edbf0328b66123667799167ee3708c693b4f7bdbb5aa09260b9de3bd"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/service/ZhsExamTaskService.kt": {
+      "role": "index",
+      "sha256": "a05bc81c46a307fadd9ab1c8db2973e7d78d9ad34f24c1b8a1f5847b8c7b75a7",
+      "size": 10142,
+      "normalized_sha256": "a05bc81c46a307fadd9ab1c8db2973e7d78d9ad34f24c1b8a1f5847b8c7b75a7"
     },
     "app/src/main/java/com/sdmu/guanlitong/service/ZhsTaskService.kt": {
       "role": "index",
-      "sha256": "ac9ccd77b3f682d04aa2726db084302eb4a10aa27ac7396cdf26427beffceb37",
-      "size": 16928,
-      "normalized_sha256": "ac9ccd77b3f682d04aa2726db084302eb4a10aa27ac7396cdf26427beffceb37"
+      "sha256": "ffc8eb500596ed782c9d982458f967d032151d5f90afb67c9221ee112aa11d19",
+      "size": 16984,
+      "normalized_sha256": "ffc8eb500596ed782c9d982458f967d032151d5f90afb67c9221ee112aa11d19"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/AppForeground.kt": {
       "role": "index",
-      "sha256": "c58cf228bef0af51862574d0596f3cb035fdc07341a57ce91436bbc7f52f0e14",
-      "size": 1201,
-      "normalized_sha256": "c58cf228bef0af51862574d0596f3cb035fdc07341a57ce91436bbc7f52f0e14"
+      "sha256": "ddd0946227874a18a7bcc4c7e0a5f7d486e63121a2410140de8661f9ba3d67e1",
+      "size": 2653,
+      "normalized_sha256": "ddd0946227874a18a7bcc4c7e0a5f7d486e63121a2410140de8661f9ba3d67e1"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/AppForegroundReturnPolicy.kt": {
+      "role": "index",
+      "sha256": "252f29620aeac8fb42f6e3983e0adf54208d32cde41a3afbfdb8bfccd7f1dfb0",
+      "size": 1178,
+      "normalized_sha256": "252f29620aeac8fb42f6e3983e0adf54208d32cde41a3afbfdb8bfccd7f1dfb0"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/AppRoot.kt": {
       "role": "index",
-      "sha256": "caab707462692bcb3a78cb2f466f53a4e3a2570f0dbc253815ba71d103df66f1",
-      "size": 28025,
-      "normalized_sha256": "caab707462692bcb3a78cb2f466f53a4e3a2570f0dbc253815ba71d103df66f1"
+      "sha256": "33c246b1c5be4f5fbd5d9585468cc5771cb5ae0f1b90c5aae1f7b2eb86687bb0",
+      "size": 28276,
+      "normalized_sha256": "33c246b1c5be4f5fbd5d9585468cc5771cb5ae0f1b90c5aae1f7b2eb86687bb0"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/CxDeepLink.kt": {
       "role": "index",
@@ -1499,9 +1721,15 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/account/AccountScreen.kt": {
       "role": "index",
-      "sha256": "a3f4ea0ea0591ccf51386a32d057d407e8b5a980651d45b1cb5cac9f817ee3ac",
-      "size": 26433,
-      "normalized_sha256": "a3f4ea0ea0591ccf51386a32d057d407e8b5a980651d45b1cb5cac9f817ee3ac"
+      "sha256": "2ae073fc67d5a469769c3ea5d5f06297aa9d53f0f4f2134f6e55156dc5dd4321",
+      "size": 26304,
+      "normalized_sha256": "2ae073fc67d5a469769c3ea5d5f06297aa9d53f0f4f2134f6e55156dc5dd4321"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/account/AccountSections.kt": {
+      "role": "index",
+      "sha256": "1369da8ef4e09868d400ff2339ec9cff5cb86952ac09bdefd340727925aeda46",
+      "size": 2529,
+      "normalized_sha256": "1369da8ef4e09868d400ff2339ec9cff5cb86952ac09bdefd340727925aeda46"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/account/CxLoginSection.kt": {
       "role": "index",
@@ -1545,6 +1773,12 @@
       "size": 12109,
       "normalized_sha256": "370a4a974cf00865116be796daf50b7a83b110def7bb58e303b702a05b51666a"
     },
+    "app/src/main/java/com/sdmu/guanlitong/ui/brush/BrushTaskPickerActivity.kt": {
+      "role": "index",
+      "sha256": "687c65dc3c6655355425743ebb8a0fa0bdb53d9f7b6a2668074ff26e9a2dd657",
+      "size": 3670,
+      "normalized_sha256": "687c65dc3c6655355425743ebb8a0fa0bdb53d9f7b6a2668074ff26e9a2dd657"
+    },
     "app/src/main/java/com/sdmu/guanlitong/ui/components/BrushBackgroundCard.kt": {
       "role": "index",
       "sha256": "ebda35a9f6778e296c871d9b01897b95178ebeba0b067341507e92e309ed7678",
@@ -1553,15 +1787,15 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/components/BrushBallHost.kt": {
       "role": "index",
-      "sha256": "8ad60a2ca860bf1ed5efedc3f0a17cd130ff9bc057c9631ee156df0805344c9f",
-      "size": 4564,
-      "normalized_sha256": "8ad60a2ca860bf1ed5efedc3f0a17cd130ff9bc057c9631ee156df0805344c9f"
+      "sha256": "e0cfbeec241a0bf5605e107d48f9cfa8e74626da7ec8f4798fb6bc8ed24bc9dd",
+      "size": 6765,
+      "normalized_sha256": "e0cfbeec241a0bf5605e107d48f9cfa8e74626da7ec8f4798fb6bc8ed24bc9dd"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/components/BrushTaskBall.kt": {
       "role": "index",
-      "sha256": "d7f40c4dc88a5287c998e60f8f66305ee786a55b04949b89d7b95fb011580a9e",
-      "size": 6340,
-      "normalized_sha256": "d7f40c4dc88a5287c998e60f8f66305ee786a55b04949b89d7b95fb011580a9e"
+      "sha256": "3e0d2241bb476c4ba17a057ac6aaa420a4da206975dc0fb2380f5f392b703bb0",
+      "size": 6341,
+      "normalized_sha256": "3e0d2241bb476c4ba17a057ac6aaa420a4da206975dc0fb2380f5f392b703bb0"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/components/Components.kt": {
       "role": "index",
@@ -1583,9 +1817,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/components/LoginRequired.kt": {
       "role": "index",
-      "sha256": "a85cc4e48c38859e51492f47e76a85117bc470a8722cbf53e708593895932752",
-      "size": 1609,
-      "normalized_sha256": "a85cc4e48c38859e51492f47e76a85117bc470a8722cbf53e708593895932752"
+      "sha256": "d4b05846a599a5de1d824cf4225b6e30ebad5befe227851152b92fc99a026de1",
+      "size": 3358,
+      "normalized_sha256": "d4b05846a599a5de1d824cf4225b6e30ebad5befe227851152b92fc99a026de1"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/components/QrScannerDialog.kt": {
       "role": "index",
@@ -1601,15 +1835,21 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/components/StudyBall.kt": {
       "role": "index",
-      "sha256": "3badc4bff0e2a08afa38a979803ca78a266053ca4749084f13097bb7bfe186ac",
-      "size": 17981,
-      "normalized_sha256": "3badc4bff0e2a08afa38a979803ca78a266053ca4749084f13097bb7bfe186ac"
+      "sha256": "610ead9be33461ec9305fc3bc648746953f80d83a7108736749f8027120acad2",
+      "size": 21016,
+      "normalized_sha256": "30842f33ba3d64ba8b8f54e234709c35a2c69c7c4259e7b6e606179d52c59be1"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/components/StudyBallDock.kt": {
       "role": "index",
-      "sha256": "85433e96c524c059dabc3ac84425377a94c671507f7762404a45d873ccad0383",
-      "size": 3497,
-      "normalized_sha256": "85433e96c524c059dabc3ac84425377a94c671507f7762404a45d873ccad0383"
+      "sha256": "bf6d0a9efbd7433cc9cb869f94419ef832541fb01d4f0f0ff534d55b1b9aa6d2",
+      "size": 4730,
+      "normalized_sha256": "bf6d0a9efbd7433cc9cb869f94419ef832541fb01d4f0f0ff534d55b1b9aa6d2"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxBatteryGate.kt": {
+      "role": "index",
+      "sha256": "9658663e91887b067b39368ec5a4119d82ef9e97aa054b6ac6b1437de53935ed",
+      "size": 2489,
+      "normalized_sha256": "9658663e91887b067b39368ec5a4119d82ef9e97aa054b6ac6b1437de53935ed"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxConnecting.kt": {
       "role": "index",
@@ -1619,39 +1859,39 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxCourseDetailScreen.kt": {
       "role": "index",
-      "sha256": "e2ab9b62a35c4175fa6eba44b2bb12d6a5d052ef231d3b0cef7f56dcba814ca8",
-      "size": 22828,
-      "normalized_sha256": "e2ab9b62a35c4175fa6eba44b2bb12d6a5d052ef231d3b0cef7f56dcba814ca8"
+      "sha256": "be669d5189a7a19274a9d6581c073b85d3647bd116da69bcee24e4f610b9d23e",
+      "size": 23542,
+      "normalized_sha256": "be669d5189a7a19274a9d6581c073b85d3647bd116da69bcee24e4f610b9d23e"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxCourseHomeScreen.kt": {
       "role": "index",
-      "sha256": "8bb51b417e998c532fe3b2ee0881422b2502fa074747c81279cc84808f601da8",
-      "size": 6743,
-      "normalized_sha256": "8bb51b417e998c532fe3b2ee0881422b2502fa074747c81279cc84808f601da8"
+      "sha256": "ad58aecec6bb0c784957ced84d1dbad4c8637da3925ccec3ba14150d5de301ad",
+      "size": 7083,
+      "normalized_sha256": "ad58aecec6bb0c784957ced84d1dbad4c8637da3925ccec3ba14150d5de301ad"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxCoursesScreen.kt": {
       "role": "index",
-      "sha256": "636013064780be782fd6b13ce0ef358633e5e5d605a871129ad8a51519f2f566",
-      "size": 11206,
-      "normalized_sha256": "636013064780be782fd6b13ce0ef358633e5e5d605a871129ad8a51519f2f566"
+      "sha256": "fb2d140f647d13cad0df184bfb62fca17770110012804b28c92a555010056b37",
+      "size": 15716,
+      "normalized_sha256": "fb2d140f647d13cad0df184bfb62fca17770110012804b28c92a555010056b37"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxGestureSignScreen.kt": {
       "role": "index",
-      "sha256": "188f3c28fb41b4eb071f99e7ebcf9a16d91f314500a16d2a17b16b5892e1a450",
-      "size": 16180,
-      "normalized_sha256": "188f3c28fb41b4eb071f99e7ebcf9a16d91f314500a16d2a17b16b5892e1a450"
+      "sha256": "9828e821d1036dd3bf460aaf369ff5242664bbb3dd4d1f1f11a5a137c013168c",
+      "size": 16564,
+      "normalized_sha256": "9828e821d1036dd3bf460aaf369ff5242664bbb3dd4d1f1f11a5a137c013168c"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxInboxDetailScreen.kt": {
       "role": "index",
-      "sha256": "7192659e5665c8072e2ff8e232c569a5041a7480f43e719f12e85c761cd80300",
-      "size": 18335,
-      "normalized_sha256": "7192659e5665c8072e2ff8e232c569a5041a7480f43e719f12e85c761cd80300"
+      "sha256": "9a8c916920b391df47bd55ed54652acdc7aa3668f2f93292ebe0672b1a615f8a",
+      "size": 18666,
+      "normalized_sha256": "9a8c916920b391df47bd55ed54652acdc7aa3668f2f93292ebe0672b1a615f8a"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxInboxScreen.kt": {
       "role": "index",
-      "sha256": "540e399b0100a9304ac39a1da26f739c67e4ca8596ad2b38cd29a193a14cadc8",
-      "size": 19785,
-      "normalized_sha256": "540e399b0100a9304ac39a1da26f739c67e4ca8596ad2b38cd29a193a14cadc8"
+      "sha256": "41f9642a38e7654133a7b0a2b0566ef22c648c7578105df896984f8c375c52a4",
+      "size": 19829,
+      "normalized_sha256": "41f9642a38e7654133a7b0a2b0566ef22c648c7578105df896984f8c375c52a4"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxKeepAliveGuideDialog.kt": {
       "role": "index",
@@ -1667,15 +1907,21 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxMaterialsScreen.kt": {
       "role": "index",
-      "sha256": "8a46308933cac42956076b5bae93f8d94da154258e75a55da915b17ecc10c350",
-      "size": 20170,
-      "normalized_sha256": "8a46308933cac42956076b5bae93f8d94da154258e75a55da915b17ecc10c350"
+      "sha256": "297a33aa6e77ea8fec21e217e435484e785d5c9e74fa7d31a0e1e79830def33f",
+      "size": 20539,
+      "normalized_sha256": "297a33aa6e77ea8fec21e217e435484e785d5c9e74fa7d31a0e1e79830def33f"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxOverlayUi.kt": {
+      "role": "index",
+      "sha256": "400f855e44098988498eb88c4bd68d22cf147466634bd75e83d3cc7d08df7ddb",
+      "size": 7776,
+      "normalized_sha256": "400f855e44098988498eb88c4bd68d22cf147466634bd75e83d3cc7d08df7ddb"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSelfTestAnswerScreen.kt": {
       "role": "index",
-      "sha256": "3fa5c31a0d4b9fd76a52c05d28e3f508ed65bd861896d23961d38590af1729cb",
-      "size": 33301,
-      "normalized_sha256": "3fa5c31a0d4b9fd76a52c05d28e3f508ed65bd861896d23961d38590af1729cb"
+      "sha256": "2be31363ff39bfe29be592a5a1ba5d0f25de78d17301bb43dd218b2f6b183520",
+      "size": 38175,
+      "normalized_sha256": "2be31363ff39bfe29be592a5a1ba5d0f25de78d17301bb43dd218b2f6b183520"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSelfTestCaptchaDialog.kt": {
       "role": "index",
@@ -1685,9 +1931,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSelfTestCreateScreen.kt": {
       "role": "index",
-      "sha256": "b2cc0d453645996f0f7c22f6f8c6e64628d3cc8131e85cc01929d10ed78f5fa0",
-      "size": 19702,
-      "normalized_sha256": "b2cc0d453645996f0f7c22f6f8c6e64628d3cc8131e85cc01929d10ed78f5fa0"
+      "sha256": "65c13fe73d0a016b481e5e11d9b558cb1a3ac7fedd3c0c14420045153b5671af",
+      "size": 20027,
+      "normalized_sha256": "65c13fe73d0a016b481e5e11d9b558cb1a3ac7fedd3c0c14420045153b5671af"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSelfTestRequests.kt": {
       "role": "index",
@@ -1697,21 +1943,21 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSelfTestScreen.kt": {
       "role": "index",
-      "sha256": "a4d287af4f047acbca5b7f045bbe0b9dab47f4895b48c00754ad0340f17fa92a",
-      "size": 15707,
-      "normalized_sha256": "a4d287af4f047acbca5b7f045bbe0b9dab47f4895b48c00754ad0340f17fa92a"
+      "sha256": "fcdbf789d9c58fc285082ee934486b167a60dfaa9af316c5ed2e1401d8542372",
+      "size": 16038,
+      "normalized_sha256": "fcdbf789d9c58fc285082ee934486b167a60dfaa9af316c5ed2e1401d8542372"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSignScreen.kt": {
       "role": "index",
-      "sha256": "ece05b148982a9b5c47d974621be5237b673fcf531cfdf7f811a1412a999cdb7",
-      "size": 24061,
-      "normalized_sha256": "ece05b148982a9b5c47d974621be5237b673fcf531cfdf7f811a1412a999cdb7"
+      "sha256": "fff02b1e15a2ce53be1c329bcda2b93628c69a392f31ed5fb0dff1b2438c6a98",
+      "size": 24365,
+      "normalized_sha256": "fff02b1e15a2ce53be1c329bcda2b93628c69a392f31ed5fb0dff1b2438c6a98"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSignSettingsScreen.kt": {
       "role": "index",
-      "sha256": "59e5466dc4877ee2b20ff4a963adf25ff1cd166f588c990de82929a33499098a",
-      "size": 18494,
-      "normalized_sha256": "59e5466dc4877ee2b20ff4a963adf25ff1cd166f588c990de82929a33499098a"
+      "sha256": "d125124df737f17da7134886e7c0f975222812bcc879cdac09cd1f50c9ad9cb7",
+      "size": 18822,
+      "normalized_sha256": "d125124df737f17da7134886e7c0f975222812bcc879cdac09cd1f50c9ad9cb7"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSignUi.kt": {
       "role": "index",
@@ -1733,15 +1979,21 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxStudyDetailScreen.kt": {
       "role": "index",
-      "sha256": "dae6e9641c5d7e620332d9e8a19ae455d993b85192f301ee2cb8190219027e29",
-      "size": 9782,
-      "normalized_sha256": "dae6e9641c5d7e620332d9e8a19ae455d993b85192f301ee2cb8190219027e29"
+      "sha256": "8ea4f9d06431f94a752218a990b2057e9f48fc7f3436300a8056ba9f37b67b46",
+      "size": 15417,
+      "normalized_sha256": "8ea4f9d06431f94a752218a990b2057e9f48fc7f3436300a8056ba9f37b67b46"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxWorkAiCard.kt": {
+      "role": "index",
+      "sha256": "b6f94b53da0c46c2992ead583d36e6591ae724c3ae7775fd7afe3f61a2ee672b",
+      "size": 4968,
+      "normalized_sha256": "b6f94b53da0c46c2992ead583d36e6591ae724c3ae7775fd7afe3f61a2ee672b"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxWorkAnswerScreen.kt": {
       "role": "index",
-      "sha256": "761c0c35f9d4d2bfc3e2dbe67357d76ace297143e51586b196dbee8a92512559",
-      "size": 22972,
-      "normalized_sha256": "761c0c35f9d4d2bfc3e2dbe67357d76ace297143e51586b196dbee8a92512559"
+      "sha256": "d25641e06d6299d129cbfe5f825ba5f0f55b72605eb4b71277c09af4a52e9fa5",
+      "size": 23303,
+      "normalized_sha256": "d25641e06d6299d129cbfe5f825ba5f0f55b72605eb4b71277c09af4a52e9fa5"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/features/FeatureMenuSpec.kt": {
       "role": "index",
@@ -1757,9 +2009,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/features/FeaturesScreen.kt": {
       "role": "index",
-      "sha256": "08349b8cd94929bd0128db1221b85b463a22d503ad45348d1ae55b80869ece40",
-      "size": 69368,
-      "normalized_sha256": "08349b8cd94929bd0128db1221b85b463a22d503ad45348d1ae55b80869ece40"
+      "sha256": "abd68991c891907a8dc3327834a5b5875ebf65fafb0498284a10738ef6de8250",
+      "size": 69811,
+      "normalized_sha256": "abd68991c891907a8dc3327834a5b5875ebf65fafb0498284a10738ef6de8250"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/format/Formatters.kt": {
       "role": "index",
@@ -1805,15 +2057,21 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/mine/MineScreen.kt": {
       "role": "index",
-      "sha256": "364638ff3f904af7646664a1b29b0386bb6c3d0aa5119b4073c7197fcfa1702b",
-      "size": 31127,
-      "normalized_sha256": "364638ff3f904af7646664a1b29b0386bb6c3d0aa5119b4073c7197fcfa1702b"
+      "sha256": "c4e76fdbefffb30e5fc0ecd6ca3fc612f964a378f2aa3d1df4efab44a3711af8",
+      "size": 17261,
+      "normalized_sha256": "c4e76fdbefffb30e5fc0ecd6ca3fc612f964a378f2aa3d1df4efab44a3711af8"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/navigation/AppNavHost.kt": {
       "role": "index",
       "sha256": "283aa3706ec79dc6870ca14cc6fcc03a8be909acd863e1dd485a0cc5a26f27bf",
       "size": 1004,
       "normalized_sha256": "1c2ec6afcfb8e338a7fc8136ff7ce745bdac1ffaa960840243399a8a6654c7fd"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/navigation/CxInboxDetailRequests.kt": {
+      "role": "index",
+      "sha256": "905e8a57007228c4e55e8dc9a093fad6c6aac87ab06b32d42bb37611c462c977",
+      "size": 1371,
+      "normalized_sha256": "905e8a57007228c4e55e8dc9a093fad6c6aac87ab06b32d42bb37611c462c977"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/navigation/GestureSignRequests.kt": {
       "role": "index",
@@ -1835,9 +2093,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/navigation/NavRoutes.kt": {
       "role": "index",
-      "sha256": "bcbce2a7cc546e8c286dfa76d8e1c95a18d050d08777b42d656037eead313ec7",
-      "size": 17085,
-      "normalized_sha256": "bcbce2a7cc546e8c286dfa76d8e1c95a18d050d08777b42d656037eead313ec7"
+      "sha256": "90cd3a7d6911c8cb8d1cb4a922cefde993875631f70e3ed796485185c16481a1",
+      "size": 19607,
+      "normalized_sha256": "90cd3a7d6911c8cb8d1cb4a922cefde993875631f70e3ed796485185c16481a1"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/navigation/RoutePayloads.kt": {
       "role": "index",
@@ -1853,9 +2111,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/overview/OverviewScreen.kt": {
       "role": "index",
-      "sha256": "2d33deb8faaf149dedc9d2e3ebe43ddac44a43284bc7ec51863ab7e8c6a3e973",
-      "size": 101047,
-      "normalized_sha256": "2d33deb8faaf149dedc9d2e3ebe43ddac44a43284bc7ec51863ab7e8c6a3e973"
+      "sha256": "29766033710b444029c1627449fe06fba73d14fbedd4b636f9dc12f94a565526",
+      "size": 104977,
+      "normalized_sha256": "29766033710b444029c1627449fe06fba73d14fbedd4b636f9dc12f94a565526"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/overview/QuickActionContent.kt": {
       "role": "index",
@@ -1895,39 +2153,45 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/page/PageActivity.kt": {
       "role": "index",
-      "sha256": "7adb092bfc114d5fc4b125cabc71c1a117abc87c7cb40aaf1126423a177d872b",
-      "size": 4780,
-      "normalized_sha256": "7adb092bfc114d5fc4b125cabc71c1a117abc87c7cb40aaf1126423a177d872b"
+      "sha256": "aa3b5b8266a44082d7a648b7d1acd9034e49fb2b59f8893753088f87fad8a8df",
+      "size": 5961,
+      "normalized_sha256": "aa3b5b8266a44082d7a648b7d1acd9034e49fb2b59f8893753088f87fad8a8df"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/page/PageContents.kt": {
       "role": "index",
-      "sha256": "a08912994df7b22c6a679ff2e3aebc009cd4971a225fe3363353596a41e2400c",
-      "size": 40099,
-      "normalized_sha256": "a08912994df7b22c6a679ff2e3aebc009cd4971a225fe3363353596a41e2400c"
+      "sha256": "b99e09a3469ef1c363466ff1c20a2e2a0a572a793e6a97217c96d7bf7306fda4",
+      "size": 45787,
+      "normalized_sha256": "b99e09a3469ef1c363466ff1c20a2e2a0a572a793e6a97217c96d7bf7306fda4"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/page/PageScreens.kt": {
       "role": "index",
-      "sha256": "d35570400a5b40aa268a861cfe9d704be346947edeaee57762162fd97422e2df",
-      "size": 7933,
-      "normalized_sha256": "d35570400a5b40aa268a861cfe9d704be346947edeaee57762162fd97422e2df"
+      "sha256": "18c1509c98681e40bbefbfb7f89a5a393547897ab0d3569909d16a2c784d9aeb",
+      "size": 10155,
+      "normalized_sha256": "18c1509c98681e40bbefbfb7f89a5a393547897ab0d3569909d16a2c784d9aeb"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/plugin/PluginManagerScreen.kt": {
+      "role": "index",
+      "sha256": "7f418f0c469f12642da89c9ca01bb739ed89437bab8d528ef968995167c61224",
+      "size": 11118,
+      "normalized_sha256": "7f418f0c469f12642da89c9ca01bb739ed89437bab8d528ef968995167c61224"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/pu/PuActivitiesScreen.kt": {
       "role": "index",
-      "sha256": "82694f9d6963b15577861eb494324978b6dd5708805f85c9a1107750927e11e9",
-      "size": 22161,
-      "normalized_sha256": "82694f9d6963b15577861eb494324978b6dd5708805f85c9a1107750927e11e9"
+      "sha256": "f74466cae491314d63256eeba9093d2ec335aa18093ff48dc0f7ef831b9a4b40",
+      "size": 22492,
+      "normalized_sha256": "f74466cae491314d63256eeba9093d2ec335aa18093ff48dc0f7ef831b9a4b40"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/pu/PuActivityDetailScreen.kt": {
       "role": "index",
-      "sha256": "2805771513660451cda2e8a1a40c841b92a8bfac6dc47d90b2cd39cac750f051",
-      "size": 27497,
-      "normalized_sha256": "200f30b034d599a48c8dfceedaca7ac91717d64cd3c1de6c5547e2c9b635cbab"
+      "sha256": "e0a424fdedd886637640d981ad598947d634ad58ea350df65196f13205e947c8",
+      "size": 26790,
+      "normalized_sha256": "e0a424fdedd886637640d981ad598947d634ad58ea350df65196f13205e947c8"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/pu/PuCommon.kt": {
       "role": "index",
-      "sha256": "96464336d098da4fc87162ace02ddfa18631c8c2bc09e600e7c305eb586b8a9e",
-      "size": 18085,
-      "normalized_sha256": "96464336d098da4fc87162ace02ddfa18631c8c2bc09e600e7c305eb586b8a9e"
+      "sha256": "ed5111243c7086e06b78ec31b6875775394af4423bfcd8378801f4d9620b7bfc",
+      "size": 18103,
+      "normalized_sha256": "ed5111243c7086e06b78ec31b6875775394af4423bfcd8378801f4d9620b7bfc"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/pu/PuCreditScreen.kt": {
       "role": "index",
@@ -1985,21 +2249,21 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/sdgy/SdgyFreeClassroomScreen.kt": {
       "role": "index",
-      "sha256": "0655095e7f84ef147283e8b830501b42fcce695abb662700082b5a6ff8b118cd",
-      "size": 28865,
-      "normalized_sha256": "0655095e7f84ef147283e8b830501b42fcce695abb662700082b5a6ff8b118cd"
+      "sha256": "e358ac5ad0f9327626957fdad10500f4755779fdab7bf8156faa6f8cc38d8f5d",
+      "size": 28984,
+      "normalized_sha256": "e358ac5ad0f9327626957fdad10500f4755779fdab7bf8156faa6f8cc38d8f5d"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/sdgy/SdgyHubScreen.kt": {
       "role": "index",
-      "sha256": "4dca4ad6eb417d6dcd82602596441ef749d646ac936a5dad63b94faad29c3b2e",
-      "size": 28734,
-      "normalized_sha256": "4dca4ad6eb417d6dcd82602596441ef749d646ac936a5dad63b94faad29c3b2e"
+      "sha256": "887c3158122b4f12d6de3a064696b65910da12a1b91bc26fd5137325305ca31e",
+      "size": 28817,
+      "normalized_sha256": "887c3158122b4f12d6de3a064696b65910da12a1b91bc26fd5137325305ca31e"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/sdgy/SdgyPayScreen.kt": {
       "role": "index",
-      "sha256": "7b11c5192279a81989fcdfa3be7ecd7481c93f361e1216c2f08a8357be4fc1c1",
-      "size": 18442,
-      "normalized_sha256": "7b11c5192279a81989fcdfa3be7ecd7481c93f361e1216c2f08a8357be4fc1c1"
+      "sha256": "73e84176f7a8208b09f1f512ca802948afdc97ecdb7a42e392c8c8cc748e379b",
+      "size": 18462,
+      "normalized_sha256": "73e84176f7a8208b09f1f512ca802948afdc97ecdb7a42e392c8c8cc748e379b"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/sdgy/SdgyPowerScreen.kt": {
       "role": "index",
@@ -2021,9 +2285,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/sdgy/SdgyTimetableScreen.kt": {
       "role": "index",
-      "sha256": "d120a9f2adecd4322e8f56dd02875505fe57593549e31ab9b63b0017194bd4ac",
-      "size": 33750,
-      "normalized_sha256": "d120a9f2adecd4322e8f56dd02875505fe57593549e31ab9b63b0017194bd4ac"
+      "sha256": "2f586e6ef6978db5a044eead20a3add9c52b84e510a9fbeb2e717c9d9b8b2793",
+      "size": 33790,
+      "normalized_sha256": "2f586e6ef6978db5a044eead20a3add9c52b84e510a9fbeb2e717c9d9b8b2793"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/sdgy/SdgyWebScreen.kt": {
       "role": "index",
@@ -2045,15 +2309,15 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/settings/LlmEditorScreen.kt": {
       "role": "index",
-      "sha256": "a1ef40a770f67611188fc352ca40ae767a927daa4eabca22a8720e4f7fd20f6b",
-      "size": 46339,
-      "normalized_sha256": "a1ef40a770f67611188fc352ca40ae767a927daa4eabca22a8720e4f7fd20f6b"
+      "sha256": "a3a2f1aafd35609e82420cdd1dd49665ba248400b7f9d90bc0fbd1a298816256",
+      "size": 51997,
+      "normalized_sha256": "a3a2f1aafd35609e82420cdd1dd49665ba248400b7f9d90bc0fbd1a298816256"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/settings/LlmSettingsScreen.kt": {
       "role": "index",
-      "sha256": "d183dbd218308f8e5dadfb47ef0bf4acf0d25d7344e379d3c2f12404229bbdc2",
-      "size": 26962,
-      "normalized_sha256": "d183dbd218308f8e5dadfb47ef0bf4acf0d25d7344e379d3c2f12404229bbdc2"
+      "sha256": "b046899e9e8bcb19cb65f783740f64ef81b2dbaa88303347350580eea81d407a",
+      "size": 34559,
+      "normalized_sha256": "b046899e9e8bcb19cb65f783740f64ef81b2dbaa88303347350580eea81d407a"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/settings/SettingsScreen.kt": {
       "role": "index",
@@ -2075,15 +2339,15 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/sportsyun/SportsyunScreens.kt": {
       "role": "index",
-      "sha256": "a8b3a45c54744a9c727a6528fdafebfab0a3dee121d2295660bd58fe41610465",
-      "size": 21183,
-      "normalized_sha256": "a8b3a45c54744a9c727a6528fdafebfab0a3dee121d2295660bd58fe41610465"
+      "sha256": "358edb2a51a4c9471f2c3286aad17d171b4165442ea50b93b6d657309f4437ef",
+      "size": 21271,
+      "normalized_sha256": "358edb2a51a4c9471f2c3286aad17d171b4165442ea50b93b6d657309f4437ef"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/srun/SrunScreen.kt": {
       "role": "index",
-      "sha256": "5caa6f18b098280050a0b8f6dfd59fd66dc9fb7b7afb05c7125dbee8231cfe3f",
-      "size": 20939,
-      "normalized_sha256": "5caa6f18b098280050a0b8f6dfd59fd66dc9fb7b7afb05c7125dbee8231cfe3f"
+      "sha256": "8a7a6add66451b4bb2ca7f4067dc3df5853029f94c38aa73a40b087e72c660bf",
+      "size": 21377,
+      "normalized_sha256": "8a7a6add66451b4bb2ca7f4067dc3df5853029f94c38aa73a40b087e72c660bf"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/theme/Theme.kt": {
       "role": "index",
@@ -2123,33 +2387,63 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsChaptersScreen.kt": {
       "role": "index",
-      "sha256": "34cd455e455ac9a3de8c760bd663cb966bb4a06372915b630f3f49d6da5fd1a9",
-      "size": 3744,
-      "normalized_sha256": "34cd455e455ac9a3de8c760bd663cb966bb4a06372915b630f3f49d6da5fd1a9"
+      "sha256": "76a27e1646c460b1d0be7be485f282183c4236b96d49505a55e448d89a062e8e",
+      "size": 4072,
+      "normalized_sha256": "76a27e1646c460b1d0be7be485f282183c4236b96d49505a55e448d89a062e8e"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsCourseDetailScreen.kt": {
       "role": "index",
-      "sha256": "e80095048268f677e67c0d63cfa12271b4d26b4667d35bb2fab7dc0ccb7455c5",
-      "size": 89422,
-      "normalized_sha256": "e80095048268f677e67c0d63cfa12271b4d26b4667d35bb2fab7dc0ccb7455c5"
+      "sha256": "f95a62ea67b5a300e9eeaf1f6c82f082828e9027fc8455d439868c826994d539",
+      "size": 89185,
+      "normalized_sha256": "f95a62ea67b5a300e9eeaf1f6c82f082828e9027fc8455d439868c826994d539"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsCourseHomeScreen.kt": {
       "role": "index",
-      "sha256": "961338875bacec571b623e8e658fe9e6b92eb821b9edbac77680a514c9065d82",
-      "size": 6557,
-      "normalized_sha256": "961338875bacec571b623e8e658fe9e6b92eb821b9edbac77680a514c9065d82"
+      "sha256": "7888183ec535a163525bf840e2cf27b672777c5d80ed3ad99f5aaa2b4e2c0731",
+      "size": 7141,
+      "normalized_sha256": "7888183ec535a163525bf840e2cf27b672777c5d80ed3ad99f5aaa2b4e2c0731"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsCourseHomeworkScreen.kt": {
+      "role": "index",
+      "sha256": "a3a1a94f7f8106a99138882579beab5000cb0f9e2e011e0dffbc51db369741ed",
+      "size": 19226,
+      "normalized_sha256": "ab18f93c16f399d15f7040ec09ad4b5be69af9e30658a2b723548ed44c7a32a3"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsCoursesScreen.kt": {
       "role": "index",
-      "sha256": "8fcbbcea396f1a7141486dd4f8e917fe83dba2e760b8cdd585c689e1ee2434c2",
-      "size": 22068,
-      "normalized_sha256": "8fcbbcea396f1a7141486dd4f8e917fe83dba2e760b8cdd585c689e1ee2434c2"
+      "sha256": "60a2d95699e162033b7406babb5a1b11bcd7cae0692a6604534bef585d9daa42",
+      "size": 22710,
+      "normalized_sha256": "60a2d95699e162033b7406babb5a1b11bcd7cae0692a6604534bef585d9daa42"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsExamAnswerScreen.kt": {
+      "role": "index",
+      "sha256": "a676dfec3cebad31df80207b3ddb332c71eea827dda3fc499f28ac26e1e9c6d0",
+      "size": 12223,
+      "normalized_sha256": "a676dfec3cebad31df80207b3ddb332c71eea827dda3fc499f28ac26e1e9c6d0"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsExamProgressScreen.kt": {
+      "role": "index",
+      "sha256": "115dff40524d95f550cf4cc39ccd1cb0e101a967abb20bbc78e2475902a404e5",
+      "size": 13414,
+      "normalized_sha256": "ce2cc76af036f040882a845699ce6d3b0b7dbe731ba4bd3365a92bc4e21eab41"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsExamRequests.kt": {
+      "role": "index",
+      "sha256": "4dffbecc247371b44a9b67d6b361d14e3a03f1fdb530689e549580de6825ce7f",
+      "size": 617,
+      "normalized_sha256": "4dffbecc247371b44a9b67d6b361d14e3a03f1fdb530689e549580de6825ce7f"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsQaAnswerScreen.kt": {
+      "role": "index",
+      "sha256": "ab7fbfc6b886bfeea07b2dd2a26d71be3fb2959714f6b19d41b177c874fdd63c",
+      "size": 4605,
+      "normalized_sha256": "ab7fbfc6b886bfeea07b2dd2a26d71be3fb2959714f6b19d41b177c874fdd63c"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsQaScreen.kt": {
       "role": "index",
-      "sha256": "2b4dbc28ac2c633c73850b1c3d836baa57421b69fe1d98238dfe0220790bfc32",
-      "size": 3634,
-      "normalized_sha256": "2b4dbc28ac2c633c73850b1c3d836baa57421b69fe1d98238dfe0220790bfc32"
+      "sha256": "bade036949a3b6e258da2ccae5429a3bed1c5f99e195359f7c9405881f31196a",
+      "size": 4010,
+      "normalized_sha256": "bade036949a3b6e258da2ccae5429a3bed1c5f99e195359f7c9405881f31196a"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsReloginDialog.kt": {
       "role": "index",
@@ -2159,9 +2453,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsReportScreen.kt": {
       "role": "index",
-      "sha256": "f969e67180e891c2bc4dafae38c9693416989095239be09ad542fb96275c4786",
-      "size": 3347,
-      "normalized_sha256": "f969e67180e891c2bc4dafae38c9693416989095239be09ad542fb96275c4786"
+      "sha256": "3ac08dfb3254cb2c1634ae1c85fc329c33e5a372e61a479342541f3ae1030c49",
+      "size": 3678,
+      "normalized_sha256": "3ac08dfb3254cb2c1634ae1c85fc329c33e5a372e61a479342541f3ae1030c49"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/zhs/ZhsSpeedPicker.kt": {
       "role": "index",
@@ -2177,15 +2471,15 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/widget/DesktopAppWidget.kt": {
       "role": "index",
-      "sha256": "0e173cec1b43b92423d4244518a728e1399103cc78570230f6224ab0f691f7a5",
-      "size": 20420,
-      "normalized_sha256": "1f9444334a8e895bf451ecb060dc940de0788f6a34fb4f68d5ca7a8219cf053b"
+      "sha256": "86456c2d50026f7983830fbea6986fa48341ffa2a5fa474f3fd09fe92fd949b5",
+      "size": 21581,
+      "normalized_sha256": "529c1c9738f2a9a3016abfdc3a2aab91053af986302bd67bfcf834c21a155342"
     },
     "app/src/main/java/com/sdmu/guanlitong/widget/DesktopData.kt": {
       "role": "index",
-      "sha256": "f9b4ca9a84864897da6dd222a53f5bb1e30fc408f88db166bd292b2a7ada4e5f",
-      "size": 6152,
-      "normalized_sha256": "f9b4ca9a84864897da6dd222a53f5bb1e30fc408f88db166bd292b2a7ada4e5f"
+      "sha256": "ae1897e5ae7294e4aea3972e5650d41cd32a59eddd3eaf062a633fb71341a94f",
+      "size": 6678,
+      "normalized_sha256": "ae1897e5ae7294e4aea3972e5650d41cd32a59eddd3eaf062a633fb71341a94f"
     },
     "app/src/main/java/com/sdmu/guanlitong/widget/DesktopQuickActions.kt": {
       "role": "index",
@@ -2201,15 +2495,15 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/widget/DesktopWidgetConfigActivity.kt": {
       "role": "index",
-      "sha256": "63bd2522eded1c55ad3ce99b529a85fa0770414ab6ddb4183ebb7e64f3fb5310",
-      "size": 20245,
-      "normalized_sha256": "3ac8164e12d7538c90eae527c26062a6c98ca9439034608f755fbbf810dbd5cb"
+      "sha256": "27f2d86ea3c8c80a7c5b5451da8a948b0df1513dd827767bde7ab0f09b7b7047",
+      "size": 20069,
+      "normalized_sha256": "27f2d86ea3c8c80a7c5b5451da8a948b0df1513dd827767bde7ab0f09b7b7047"
     },
     "app/src/main/java/com/sdmu/guanlitong/widget/DesktopWidgetPreview.kt": {
       "role": "index",
-      "sha256": "dada5b4af6ba65be57d8d5e88a7378813e79566cb213cc5011447fb324d72d87",
-      "size": 24744,
-      "normalized_sha256": "14e3e53561ef5a0efec7415319c4846440b67c97d82fd8548d50adaf35d6aecb"
+      "sha256": "6e20a75598bcd142751f64c7d4d048254ed6cc81f1afd277ca34e21169c86aa5",
+      "size": 25188,
+      "normalized_sha256": "6e20a75598bcd142751f64c7d4d048254ed6cc81f1afd277ca34e21169c86aa5"
     },
     "app/src/main/java/com/sdmu/guanlitong/widget/DesktopWidgetRefresh.kt": {
       "role": "index",
@@ -2219,9 +2513,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/widget/DesktopWidgetStore.kt": {
       "role": "index",
-      "sha256": "81f8d3a33138cd29eee8fa03eebce42af9ae8cfc16956796b6008cf73b05c760",
-      "size": 2747,
-      "normalized_sha256": "6a8f4ce22f1bc41e4316495280ee964758d344d18d9355f02dce84c73cfe5e8a"
+      "sha256": "b2c219f40a0a1700424221f4406a471fc6729e36dd438669a2523e4cd8099441",
+      "size": 3165,
+      "normalized_sha256": "b2c219f40a0a1700424221f4406a471fc6729e36dd438669a2523e4cd8099441"
     },
     "app/src/main/java/com/sdmu/guanlitong/widget/DesktopWidgetUpdate.kt": {
       "role": "index",
@@ -2279,9 +2573,9 @@
     },
     "app/src/main/res/values-night/themes.xml": {
       "role": "index",
-      "sha256": "5a3ebce7817e531bf1e657c20f7cf681be2e743de2efd677e3b4a7acd75ae9eb",
-      "size": 521,
-      "normalized_sha256": "5a3ebce7817e531bf1e657c20f7cf681be2e743de2efd677e3b4a7acd75ae9eb"
+      "sha256": "e403a9ee52588e36c68f1a53ba21e9ba591dcf2acf8abc2845d7cf9205da9717",
+      "size": 966,
+      "normalized_sha256": "e403a9ee52588e36c68f1a53ba21e9ba591dcf2acf8abc2845d7cf9205da9717"
     },
     "app/src/main/res/values/ic_launcher_background.xml": {
       "role": "index",
@@ -2297,9 +2591,9 @@
     },
     "app/src/main/res/values/themes.xml": {
       "role": "index",
-      "sha256": "9d4433f3d708ce1e89ed49a0dfd990244577e8cc3a76bdbc6435d6b2ece92319",
-      "size": 525,
-      "normalized_sha256": "9d4433f3d708ce1e89ed49a0dfd990244577e8cc3a76bdbc6435d6b2ece92319"
+      "sha256": "a12a60e504e9705e77b9dcae9db600932a5191a2ed8b836a9a7f833a6bc191a0",
+      "size": 976,
+      "normalized_sha256": "a12a60e504e9705e77b9dcae9db600932a5191a2ed8b836a9a7f833a6bc191a0"
     },
     "app/src/main/res/xml/desktop_widget_large.xml": {
       "role": "index",
@@ -2415,6 +2709,12 @@
       "size": 8259,
       "normalized_sha256": "51e2311dec87587f528c7f4e760fccddce717a3d652e50de5e9b911d6c057e7d"
     },
+    "app/src/test/java/com/sdmu/guanlitong/data/cx/CxChapterWorkTaskTest.kt": {
+      "role": "index",
+      "sha256": "3fd740574aa459f1ec78d067c70517605dac14d3818abb170fb5a0f5154ba7b9",
+      "size": 1491,
+      "normalized_sha256": "3fd740574aa459f1ec78d067c70517605dac14d3818abb170fb5a0f5154ba7b9"
+    },
     "app/src/test/java/com/sdmu/guanlitong/data/cx/CxCheckinParseTest.kt": {
       "role": "index",
       "sha256": "774cb93aa5857c61e69135112dc8a5ba5ae7cc448db0231ca39fa7bc20c425ec",
@@ -2435,9 +2735,9 @@
     },
     "app/src/test/java/com/sdmu/guanlitong/data/cx/CxCourseModuleTest.kt": {
       "role": "index",
-      "sha256": "438ebb7aa57159eda3b3e96a96c5ee5888867763a71f19a621a265622c5026a2",
-      "size": 2250,
-      "normalized_sha256": "438ebb7aa57159eda3b3e96a96c5ee5888867763a71f19a621a265622c5026a2"
+      "sha256": "c035860568c6f9f66f8c96db4814d8aa8e45e9c49cebf2447f297b6b0419c3c8",
+      "size": 2131,
+      "normalized_sha256": "c035860568c6f9f66f8c96db4814d8aa8e45e9c49cebf2447f297b6b0419c3c8"
     },
     "app/src/test/java/com/sdmu/guanlitong/data/cx/CxCourseParserTest.kt": {
       "role": "index",
@@ -2510,6 +2810,12 @@
       "sha256": "bc4ef72238598acf0b8bea27f32e1fae5e8b74e66810404ee53924101ce0bf9a",
       "size": 2123,
       "normalized_sha256": "bc4ef72238598acf0b8bea27f32e1fae5e8b74e66810404ee53924101ce0bf9a"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/data/cx/CxNetworkBackoffTest.kt": {
+      "role": "index",
+      "sha256": "46b10c4d7d3b1c3c8539ceb27ef72cef03e55f86a45306fead737dd3742c59a2",
+      "size": 1458,
+      "normalized_sha256": "46b10c4d7d3b1c3c8539ceb27ef72cef03e55f86a45306fead737dd3742c59a2"
     },
     "app/src/test/java/com/sdmu/guanlitong/data/cx/CxNoticeCodecTest.kt": {
       "role": "index",
@@ -2655,6 +2961,12 @@
       "size": 5722,
       "normalized_sha256": "878523b8ce03856bcb6d50395165aed10b5ed754ee01397e119bb5ac58c97d3d"
     },
+    "app/src/test/java/com/sdmu/guanlitong/data/cx/CxWorkAiTest.kt": {
+      "role": "index",
+      "sha256": "fbc9215e512f251e81f8e09aa9dad99705125b910c4f6b7f7de6004549d27f71",
+      "size": 2817,
+      "normalized_sha256": "fbc9215e512f251e81f8e09aa9dad99705125b910c4f6b7f7de6004549d27f71"
+    },
     "app/src/test/java/com/sdmu/guanlitong/data/cx/CxWorkApiTest.kt": {
       "role": "index",
       "sha256": "2029e344ef2ba6a636e5fb53b81a9c72466fe05a29acae352bab1af2aac2bdcd",
@@ -2672,6 +2984,12 @@
       "sha256": "9798111637966135703dfe4750b6bf8353725c10c643576e4ba8017825c292f4",
       "size": 4914,
       "normalized_sha256": "9798111637966135703dfe4750b6bf8353725c10c643576e4ba8017825c292f4"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/data/cx/CxWorkTaskUrlTest.kt": {
+      "role": "index",
+      "sha256": "aba4ce1edb29f553713e1fe9b53992f1d969c55c66e7c96e5cea8119d32c4ff2",
+      "size": 2122,
+      "normalized_sha256": "aba4ce1edb29f553713e1fe9b53992f1d969c55c66e7c96e5cea8119d32c4ff2"
     },
     "app/src/test/java/com/sdmu/guanlitong/data/jwxt/GradeWidgetTest.kt": {
       "role": "index",
@@ -2813,9 +3131,15 @@
     },
     "app/src/test/java/com/sdmu/guanlitong/data/llm/LlmUsageStoreTest.kt": {
       "role": "index",
-      "sha256": "0bcb0aa6be04daee1925958d03349c77a6742c5acfff269b7fc8486b06febd34",
-      "size": 4805,
-      "normalized_sha256": "0bcb0aa6be04daee1925958d03349c77a6742c5acfff269b7fc8486b06febd34"
+      "sha256": "7e17a28e0f80ec65eea2e3f30780adb85a8aebbdab15ff3a653b910f10821533",
+      "size": 10007,
+      "normalized_sha256": "7e17a28e0f80ec65eea2e3f30780adb85a8aebbdab15ff3a653b910f10821533"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/data/llm/OpenCodeUsageTest.kt": {
+      "role": "index",
+      "sha256": "9380598f52885e5814244cb25ffd062e83edab3f19f82b682183ece98e5fcb80",
+      "size": 5636,
+      "normalized_sha256": "9380598f52885e5814244cb25ffd062e83edab3f19f82b682183ece98e5fcb80"
     },
     "app/src/test/java/com/sdmu/guanlitong/data/pu/ParseMidTest.kt": {
       "role": "index",
@@ -3053,9 +3377,9 @@
     },
     "app/src/test/java/com/sdmu/guanlitong/data/zhs/ZhsCourseModuleTest.kt": {
       "role": "index",
-      "sha256": "1feabbdc95625f16d46739faacd9de136a5154d7273902f85b848787ab16f971",
-      "size": 1249,
-      "normalized_sha256": "1feabbdc95625f16d46739faacd9de136a5154d7273902f85b848787ab16f971"
+      "sha256": "c3a264c8690e0b32a59df432a77e8115130a830ac57ad65bc58ba143d3ff42da",
+      "size": 1392,
+      "normalized_sha256": "c3a264c8690e0b32a59df432a77e8115130a830ac57ad65bc58ba143d3ff42da"
     },
     "app/src/test/java/com/sdmu/guanlitong/data/zhs/ZhsCourseParserTest.kt": {
       "role": "index",
@@ -3068,6 +3392,36 @@
       "sha256": "3f78530b39b56b194197e2c612d2041a9fb14f4d8b6b5d0cd52e5ed8d17aa22c",
       "size": 8989,
       "normalized_sha256": "3f78530b39b56b194197e2c612d2041a9fb14f4d8b6b5d0cd52e5ed8d17aa22c"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/data/zhs/ZhsExamAiTest.kt": {
+      "role": "index",
+      "sha256": "d986159fdbfe384bccb77808e1f173d2d9b9fd2a707970240fce994ab6fc20c1",
+      "size": 2612,
+      "normalized_sha256": "d986159fdbfe384bccb77808e1f173d2d9b9fd2a707970240fce994ab6fc20c1"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/data/zhs/ZhsExamBrushTest.kt": {
+      "role": "index",
+      "sha256": "96e0480de6b647a43288838e5aefc926df4399bc5523e437b452c07cc3c447ec",
+      "size": 9101,
+      "normalized_sha256": "b443882cdecda76261a61888cc16b46c2205eede1da0616386372a973db6c360"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/data/zhs/ZhsExamParserTest.kt": {
+      "role": "index",
+      "sha256": "a4a403985ed87f5b775a2de256bdf9797def48f7d61a686612d2727527870283",
+      "size": 4372,
+      "normalized_sha256": "a4a403985ed87f5b775a2de256bdf9797def48f7d61a686612d2727527870283"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/data/zhs/ZhsExamStoreTest.kt": {
+      "role": "index",
+      "sha256": "7890af098752c0dfc7a2559688d444914dedcc1beb4dfc4dfd1b3727386448cb",
+      "size": 2028,
+      "normalized_sha256": "7890af098752c0dfc7a2559688d444914dedcc1beb4dfc4dfd1b3727386448cb"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/data/zhs/ZhsExamTaskProgressTest.kt": {
+      "role": "index",
+      "sha256": "99b56575e99fc5eb8707b921e1fb1cce2c51c0b61b445249cf56c833f704dfcb",
+      "size": 1656,
+      "normalized_sha256": "99b56575e99fc5eb8707b921e1fb1cce2c51c0b61b445249cf56c833f704dfcb"
     },
     "app/src/test/java/com/sdmu/guanlitong/data/zhs/ZhsHomeworkApiTest.kt": {
       "role": "index",
@@ -3159,6 +3513,36 @@
       "size": 6891,
       "normalized_sha256": "ee970177743acf4f634541f4bfbaf22043a631cef5ee0c14874bd13e0e65685c"
     },
+    "app/src/test/java/com/sdmu/guanlitong/plugin/PluginContractTest.kt": {
+      "role": "index",
+      "sha256": "86713764fdfe64d83c2d15aad8df741e2507f02fd167173c9ea3a98a3d137316",
+      "size": 5164,
+      "normalized_sha256": "86713764fdfe64d83c2d15aad8df741e2507f02fd167173c9ea3a98a3d137316"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/service/BatchOrchestratorTest.kt": {
+      "role": "index",
+      "sha256": "0e2082f60d926cb18d48040aab29b3ac5acadd92782fa56915b2c8b29c09ecfe",
+      "size": 2299,
+      "normalized_sha256": "0e2082f60d926cb18d48040aab29b3ac5acadd92782fa56915b2c8b29c09ecfe"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/service/BatchStaggerTest.kt": {
+      "role": "index",
+      "sha256": "1acff053515e5bce6c8f0bd84d141c5445e4b56d10c505cbe8a7911fa430e2c4",
+      "size": 990,
+      "normalized_sha256": "1acff053515e5bce6c8f0bd84d141c5445e4b56d10c505cbe8a7911fa430e2c4"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/service/BrushOverlaySummaryTest.kt": {
+      "role": "index",
+      "sha256": "641c8404e4556c3ed813b82fe446e4252bc879e13462ecee713bab672800efa4",
+      "size": 2598,
+      "normalized_sha256": "641c8404e4556c3ed813b82fe446e4252bc879e13462ecee713bab672800efa4"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/service/BrushTaskNavigationTest.kt": {
+      "role": "index",
+      "sha256": "4e087f2c6caaa1d99a0bd2578ad534e216b7c28d2a730b50d9774b576a4e8f4e",
+      "size": 1962,
+      "normalized_sha256": "4e087f2c6caaa1d99a0bd2578ad534e216b7c28d2a730b50d9774b576a4e8f4e"
+    },
     "app/src/test/java/com/sdmu/guanlitong/service/BrushTaskRegistryTest.kt": {
       "role": "index",
       "sha256": "253d576f2883b3a916b8f6d00ea475b3012b0bd0f0e5ba5752f526df40c59364",
@@ -3170,6 +3554,12 @@
       "sha256": "2148dc9ec5c7ad58f3afd605e42b105013293caa1c2b323f7de3b9872db16b70",
       "size": 3548,
       "normalized_sha256": "2148dc9ec5c7ad58f3afd605e42b105013293caa1c2b323f7de3b9872db16b70"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/service/CxOverlayPolicyTest.kt": {
+      "role": "index",
+      "sha256": "176051d1f78560b6786049e782519abe0a741677f7da11d2aba14e05dd7bc247",
+      "size": 7405,
+      "normalized_sha256": "176051d1f78560b6786049e782519abe0a741677f7da11d2aba14e05dd7bc247"
     },
     "app/src/test/java/com/sdmu/guanlitong/service/CxSignBootRestoreTest.kt": {
       "role": "index",
@@ -3188,6 +3578,12 @@
       "sha256": "8ff4c8e4951a52cb07883136b37e48e64da18cfbd586a64f1a8834474ecd2b5e",
       "size": 3122,
       "normalized_sha256": "8ff4c8e4951a52cb07883136b37e48e64da18cfbd586a64f1a8834474ecd2b5e"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/service/CxTaskStatusBatchTest.kt": {
+      "role": "index",
+      "sha256": "356924d20de6d4d3249319a2f7b026d33dc9be611890ab0bee23d3c3d07bf057",
+      "size": 2708,
+      "normalized_sha256": "356924d20de6d4d3249319a2f7b026d33dc9be611890ab0bee23d3c3d07bf057"
     },
     "app/src/test/java/com/sdmu/guanlitong/service/CxTaskStatusRegistryTest.kt": {
       "role": "index",
@@ -3213,11 +3609,23 @@
       "size": 2812,
       "normalized_sha256": "c1c188bb79d7f24db0189c3fa9a6c04ad6403f6f25c18ad72ae57dde5996c159"
     },
+    "app/src/test/java/com/sdmu/guanlitong/service/TaskSnapshotKeysTest.kt": {
+      "role": "index",
+      "sha256": "691d1609e7315c80bf0db3a9f0ae967c18180f85b3b8095399fe21b093ebdd98",
+      "size": 1007,
+      "normalized_sha256": "691d1609e7315c80bf0db3a9f0ae967c18180f85b3b8095399fe21b093ebdd98"
+    },
     "app/src/test/java/com/sdmu/guanlitong/service/TaskSnapshotTest.kt": {
       "role": "index",
       "sha256": "f9846516a9d584ee0f871c32d26426d634d9d35e4f90e960a5d3f0b0bb4e9f0b",
       "size": 5189,
       "normalized_sha256": "f9846516a9d584ee0f871c32d26426d634d9d35e4f90e960a5d3f0b0bb4e9f0b"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/ui/AppForegroundReturnPolicyTest.kt": {
+      "role": "index",
+      "sha256": "b10bd6cd83cf7566e879f434feb3e67fb3fa1eb885ee23eb5ea56eceb792b41c",
+      "size": 1580,
+      "normalized_sha256": "b10bd6cd83cf7566e879f434feb3e67fb3fa1eb885ee23eb5ea56eceb792b41c"
     },
     "app/src/test/java/com/sdmu/guanlitong/ui/CxDeepLinkTest.kt": {
       "role": "index",
@@ -3225,11 +3633,17 @@
       "size": 1573,
       "normalized_sha256": "6b1359f1526c56c4248e3daa97857cbebc0cf73d844308aca703321f9e4a819a"
     },
+    "app/src/test/java/com/sdmu/guanlitong/ui/components/BrushBallOpenGuardTest.kt": {
+      "role": "index",
+      "sha256": "6376516cf92be330787f76a3c515be6c5d04eb4e3ecb5f20a9cea925758befac",
+      "size": 2233,
+      "normalized_sha256": "6376516cf92be330787f76a3c515be6c5d04eb4e3ecb5f20a9cea925758befac"
+    },
     "app/src/test/java/com/sdmu/guanlitong/ui/components/StudyBallDockTest.kt": {
       "role": "index",
-      "sha256": "d7ae9910bb8e0059139925c2213b466b0f00857cb8e97c389f64f8b633345189",
-      "size": 3156,
-      "normalized_sha256": "d7ae9910bb8e0059139925c2213b466b0f00857cb8e97c389f64f8b633345189"
+      "sha256": "ea88eb5fefa6b4a87ca000415019b70f2cb5e8ed87813fe3f39208e137f7f940",
+      "size": 4401,
+      "normalized_sha256": "ea88eb5fefa6b4a87ca000415019b70f2cb5e8ed87813fe3f39208e137f7f940"
     },
     "app/src/test/java/com/sdmu/guanlitong/ui/features/FeatureMenuSpecTest.kt": {
       "role": "index",
@@ -3263,9 +3677,9 @@
     },
     "app/src/test/java/com/sdmu/guanlitong/ui/navigation/RoutesTest.kt": {
       "role": "index",
-      "sha256": "809190a622055466112c01adc1e17b6b5c8fd534eddc58cf2d87d83f77bdd1e3",
-      "size": 8756,
-      "normalized_sha256": "809190a622055466112c01adc1e17b6b5c8fd534eddc58cf2d87d83f77bdd1e3"
+      "sha256": "0f98d11d29fc47bbbe0dcae8825851d870288bf23e17e8a25c60d559a18c9a77",
+      "size": 8814,
+      "normalized_sha256": "0f98d11d29fc47bbbe0dcae8825851d870288bf23e17e8a25c60d559a18c9a77"
     },
     "app/src/test/java/com/sdmu/guanlitong/ui/sdgy/SdgyFreeClassroomLoginGateTest.kt": {
       "role": "index",
@@ -3338,6 +3752,12 @@
       "sha256": "59083dffa5781e030f5c91eefe23a45f1cf85994237c264f677d5a1b36da25df",
       "size": 12367,
       "normalized_sha256": "59083dffa5781e030f5c91eefe23a45f1cf85994237c264f677d5a1b36da25df"
+    },
+    "docs/plugin-ecosystem.md": {
+      "role": "index",
+      "sha256": "a6fe9d550804f3b65938e9e35f99d808eeff305775969a4236213acd575d701c",
+      "size": 9753,
+      "normalized_sha256": "a6fe9d550804f3b65938e9e35f99d808eeff305775969a4236213acd575d701c"
     },
     "docs/screenshots/smartnow/01-card-midnight.png": {
       "role": "index",
@@ -3430,6 +3850,24 @@
       "size": 24105,
       "normalized_sha256": "566c709968f00828397385ff9b9ddedcefa34c84f966a7bc3c2f0e43d92f2091"
     },
+    "example-plugin/build.gradle.kts": {
+      "role": "index",
+      "sha256": "21455eed8c05af784b7d870b58f220b9396f454ba5a6ab10d3d96cd9a7188c49",
+      "size": 827,
+      "normalized_sha256": "21455eed8c05af784b7d870b58f220b9396f454ba5a6ab10d3d96cd9a7188c49"
+    },
+    "example-plugin/src/main/AndroidManifest.xml": {
+      "role": "index",
+      "sha256": "c8fe08b06e479efc7e3d00476fffe693a3e943e2b874b3c6a1ba5156fc180751",
+      "size": 111,
+      "normalized_sha256": "c8fe08b06e479efc7e3d00476fffe693a3e943e2b874b3c6a1ba5156fc180751"
+    },
+    "example-plugin/src/main/java/com/sdmu/example/ExamplePlugin.kt": {
+      "role": "index",
+      "sha256": "951922af3dfba55d5171f7b9d1f214a05b97de30cec5199b7dcf997739e6c68d",
+      "size": 7876,
+      "normalized_sha256": "951922af3dfba55d5171f7b9d1f214a05b97de30cec5199b7dcf997739e6c68d"
+    },
     "gradle.properties": {
       "role": "index",
       "sha256": "cdbefa481f9c571e41f9905e5ab858f26bcd57ca1d8ebb75ac6270bb5c25afd2",
@@ -3459,11 +3897,95 @@
       "size": 4888,
       "normalized_sha256": "31ec098bd961c460b62875950c3eff5c8213bcb0bbde38d769b88512877fd21f"
     },
+    "plugin-api/build.gradle.kts": {
+      "role": "index",
+      "sha256": "612e67e8ee7a895b82daad7d16ae198fbb3cd89d84b3a9f721efcf25de43900a",
+      "size": 652,
+      "normalized_sha256": "612e67e8ee7a895b82daad7d16ae198fbb3cd89d84b3a9f721efcf25de43900a"
+    },
+    "plugin-api/src/main/AndroidManifest.xml": {
+      "role": "index",
+      "sha256": "c8fe08b06e479efc7e3d00476fffe693a3e943e2b874b3c6a1ba5156fc180751",
+      "size": 111,
+      "normalized_sha256": "c8fe08b06e479efc7e3d00476fffe693a3e943e2b874b3c6a1ba5156fc180751"
+    },
+    "plugin-api/src/main/java/com/sdmu/guanlitong/plugin/PluginApi.kt": {
+      "role": "index",
+      "sha256": "14a69f19465238376a299019ce8bcb043dc9118641165ceaa58050e5e0cf1d8a",
+      "size": 8189,
+      "normalized_sha256": "14a69f19465238376a299019ce8bcb043dc9118641165ceaa58050e5e0cf1d8a"
+    },
+    "plugin-samples/README.md": {
+      "role": "index",
+      "sha256": "f84ee5965e778aec2c82bb1173df25653755e2a6e462d419290cfdfa82397151",
+      "size": 2063,
+      "normalized_sha256": "f84ee5965e778aec2c82bb1173df25653755e2a6e462d419290cfdfa82397151"
+    },
+    "plugin-samples/build-full-test.sh": {
+      "role": "observe",
+      "sha256": "2e9d8e40003c76e0bad8c7c0855ddb19ffbe4f3c4fc797fc8722fd1fbd882e99",
+      "size": 2428,
+      "normalized_sha256": "2e9d8e40003c76e0bad8c7c0855ddb19ffbe4f3c4fc797fc8722fd1fbd882e99"
+    },
+    "plugin-samples/full-test/build.gradle.kts": {
+      "role": "index",
+      "sha256": "fbfaaa7e957a84a9db0bf839ee2e1c7205121a047c4a11971d62cc5c78c1eba5",
+      "size": 1198,
+      "normalized_sha256": "fbfaaa7e957a84a9db0bf839ee2e1c7205121a047c4a11971d62cc5c78c1eba5"
+    },
+    "plugin-samples/full-test/gradle.properties": {
+      "role": "index",
+      "sha256": "56a1311e6bb33141a35de91dc9d1a58b8c62a45c520cf27d36fb7c3cabcaa736",
+      "size": 134,
+      "normalized_sha256": "56a1311e6bb33141a35de91dc9d1a58b8c62a45c520cf27d36fb7c3cabcaa736"
+    },
+    "plugin-samples/full-test/gyt-manifest.json": {
+      "role": "index",
+      "sha256": "c4e4ffda01f2b3d20eff877261abbc1a0d542fe4839e341878da96887073fb69",
+      "size": 2280,
+      "normalized_sha256": "c4e4ffda01f2b3d20eff877261abbc1a0d542fe4839e341878da96887073fb69"
+    },
+    "plugin-samples/full-test/settings.gradle.kts": {
+      "role": "index",
+      "sha256": "512f96e9c2473489fddbe29efbed620bd42a63af62b102d93cbc2916ccd151b0",
+      "size": 320,
+      "normalized_sha256": "512f96e9c2473489fddbe29efbed620bd42a63af62b102d93cbc2916ccd151b0"
+    },
+    "plugin-samples/full-test/src/main/AndroidManifest.xml": {
+      "role": "index",
+      "sha256": "c8fe08b06e479efc7e3d00476fffe693a3e943e2b874b3c6a1ba5156fc180751",
+      "size": 111,
+      "normalized_sha256": "c8fe08b06e479efc7e3d00476fffe693a3e943e2b874b3c6a1ba5156fc180751"
+    },
+    "plugin-samples/full-test/src/main/assets/data.json": {
+      "role": "index",
+      "sha256": "ddb8b578c59c7c728eb3b01fcb2d9dc860bbe1d59218ff52a510405498f8f2b6",
+      "size": 101,
+      "normalized_sha256": "ddb8b578c59c7c728eb3b01fcb2d9dc860bbe1d59218ff52a510405498f8f2b6"
+    },
+    "plugin-samples/full-test/src/main/assets/index.html": {
+      "role": "index",
+      "sha256": "7228c828391044a3c967c01f1c9930fb4012d51e914ca2cc47288f7f62b8b36e",
+      "size": 1913,
+      "normalized_sha256": "7228c828391044a3c967c01f1c9930fb4012d51e914ca2cc47288f7f62b8b36e"
+    },
+    "plugin-samples/full-test/src/main/java/com/sdmu/plugintest/FullTestPlugin.kt": {
+      "role": "index",
+      "sha256": "6076789251eb567be6a4d8008c61b96cd266be472bff7ce233f00359251818a2",
+      "size": 10129,
+      "normalized_sha256": "6076789251eb567be6a4d8008c61b96cd266be472bff7ce233f00359251818a2"
+    },
+    "plugin-samples/pack_gyt.py": {
+      "role": "index",
+      "sha256": "731de64e5c7c22ef732393c8e99db4c076ab7b921b79dbee578887e028861976",
+      "size": 1472,
+      "normalized_sha256": "731de64e5c7c22ef732393c8e99db4c076ab7b921b79dbee578887e028861976"
+    },
     "settings.gradle.kts": {
       "role": "index",
-      "sha256": "b94a82f4738375bc916d095670cfb131a6ff45e3e0cd31d68301003e4a40c59c",
-      "size": 535,
-      "normalized_sha256": "b94a82f4738375bc916d095670cfb131a6ff45e3e0cd31d68301003e4a40c59c"
+      "sha256": "a93de798c8f61e0f14e3899af4e337e8b5183fdc09affddf3f3c3ca0ee0db141",
+      "size": 585,
+      "normalized_sha256": "a93de798c8f61e0f14e3899af4e337e8b5183fdc09affddf3f3c3ca0ee0db141"
     },
     "sportsyun-api/.gitignore": {
       "role": "index",

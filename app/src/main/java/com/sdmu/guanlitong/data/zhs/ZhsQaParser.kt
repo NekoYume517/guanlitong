@@ -36,10 +36,18 @@ internal object ZhsQaParser {
         val json = parse(body, "回答列表格式异常，请稍后重试")
         val rt = json.optJSONObject("rt")
         val rows = findList(json, ANSWER_LIST_KEYS).orEmpty()
+        // 回答接口里问题正文的位置不稳定：rt 下可能叫 questionContent/content/title，
+        // 也可能只在 questionInfo/question 子对象里；再兜底到外层 body/data。
         val content = cleanText(
-            rt?.optString("questionContent").orEmpty().ifBlank {
-                json.optJSONObject("body")?.optString("questionContent").orEmpty()
-            },
+            listOfNotNull(
+                rt?.optString("questionContent"),
+                rt?.optString("content"),
+                rt?.optString("title"),
+                rt?.optJSONObject("questionInfo")?.optString("content"),
+                rt?.optJSONObject("question")?.optString("content"),
+                json.optJSONObject("body")?.optString("questionContent"),
+                json.optJSONObject("data")?.optString("questionContent"),
+            ).firstOrNull { it.isNotBlank() },
         ).orEmpty()
         return ZhsAnswerPage(
             questionContent = content,

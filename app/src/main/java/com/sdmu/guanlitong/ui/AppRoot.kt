@@ -91,8 +91,6 @@ import com.sdmu.guanlitong.ui.components.BrushBallHost
 import com.sdmu.guanlitong.ui.components.BrushBallOpenGuard
 import com.sdmu.guanlitong.ui.components.brushTaskRoute
 import com.sdmu.guanlitong.ui.cx.CxKeepAliveGuideDialog
-import com.sdmu.guanlitong.ui.cx.CxStudyBallPreview
-import com.sdmu.guanlitong.ui.cx.CxStudyBallPreviewState
 import com.sdmu.guanlitong.ui.features.FeaturesScreen
 import com.sdmu.guanlitong.ui.mine.MineScreen
 import com.sdmu.guanlitong.ui.navigation.GestureSignRequests
@@ -286,6 +284,9 @@ fun AppRoot(repository: AppRepository) {
         if (route == lastOpenedRoute && now - lastOpenedAt < 600L) return
         lastOpenedRoute = route
         lastOpenedAt = now
+        // 插件页由宿主预声明的 PluginPageActivity/PluginWebActivity 承载，
+        // 每个页面仍是独立 Activity，系统返回栈自然逐层退。
+        if (com.sdmu.guanlitong.plugin.PluginNavigator.open(context, route)) return
         PageActivity.start(context, route)
     }
 
@@ -469,6 +470,9 @@ fun AppRoot(repository: AppRepository) {
                         grabSource = jwxtSource == JwxtSource.Grab,
                         favorites = repository.favorites,
                         recentFeatures = repository.recentFeatures,
+                        bottomBarHeight = with(LocalDensity.current) {
+                            rootBottomBarHeightPx.toDp()
+                        },
                     )
                 }
 
@@ -502,11 +506,11 @@ fun AppRoot(repository: AppRepository) {
                         onOpenAccountManagement = {
                             PageActivity.start(context, Routes.accountManagement())
                         },
-                        onOpenSmartNowDebug = {
-                            PageActivity.start(context, Routes.smartNowDebug())
-                        },
                         onOpenLlmSettings = {
                             PageActivity.start(context, Routes.llmSettings())
+                        },
+                        onOpenPluginManager = {
+                            PageActivity.start(context, Routes.pluginManager())
                         },
                     )
                 }
@@ -552,27 +556,18 @@ fun AppRoot(repository: AppRepository) {
             } else {
                 0.dp
             }
-            val showBallPreview = BuildConfig.DEBUG && CxStudyBallPreviewState.visible
-            if (showBallPreview) {
-                CxStudyBallPreview(
-                    onOpen = { },
-                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
-                    bottomAvoid = ballBottomAvoid,
-                )
-            } else {
-                // 统一宿主：只有当前 resume 的 Activity 渲染这个球，PageActivity 也会挂同一个。
-                BrushBallHost(
-                    onOpenTask = { task ->
-                        // 连点防抖；根页是否已在任务页由 goForward 的 600ms 同路由去重兜底。
-                        brushTaskRoute(context, task)?.let { target ->
-                            if (BrushBallOpenGuard.allow(android.os.SystemClock.uptimeMillis())) {
-                                goForward(target)
-                            }
+            // 统一宿主：只有当前 resume 的 Activity 渲染这个球，PageActivity 也会挂同一个。
+            BrushBallHost(
+                onOpenTask = { task ->
+                    // 连点防抖；根页是否已在任务页由 goForward 的 600ms 同路由去重兜底。
+                    brushTaskRoute(context, task)?.let { target ->
+                        if (BrushBallOpenGuard.allow(android.os.SystemClock.uptimeMillis())) {
+                            goForward(target)
                         }
-                    },
-                    bottomAvoid = ballBottomAvoid,
-                )
-            }
+                    }
+                },
+                bottomAvoid = ballBottomAvoid,
+            )
 
             if (isForegroundActivity()) {
                 UpdateDialog(

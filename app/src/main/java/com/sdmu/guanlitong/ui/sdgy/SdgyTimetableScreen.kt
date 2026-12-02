@@ -225,7 +225,8 @@ fun SdgyTimetableScreen(
 
             when {
                 loading && courses.isEmpty() -> SdgyLoading("正在加载课表…")
-                courses.isEmpty() && error?.contains("登录") == true -> LoginRequired(onLogin = onOpenAccount)
+                courses.isEmpty() && error?.contains("登录") == true ->
+                    LoginRequired(onLogin = onOpenAccount, serviceId = "sdgy")
                 courses.isEmpty() -> Column(
                     Modifier.fillMaxSize().padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

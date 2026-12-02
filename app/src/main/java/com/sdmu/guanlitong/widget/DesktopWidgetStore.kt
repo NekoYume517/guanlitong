@@ -23,23 +23,32 @@ enum class DesktopSize(val key: String, val label: String, val description: Stri
 
 data class DesktopWidgetConfig(
     val size: DesktopSize = DesktopSize.Medium,
+    /** 注册表里的组件 key；内置与插件统一。 */
+    val typeKey: String = WidgetType.NextClass.key,
     val type: WidgetType = WidgetType.NextClass,
+    /** type=Plugin 时的插件组件 key。 */
+    val pluginKey: String? = null,
     val gradeConfig: GradeWidgetConfig? = null,
 )
 
 class DesktopWidgetStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("desktop_widgets", Context.MODE_PRIVATE)
 
-    fun load(id: Int): DesktopWidgetConfig = DesktopWidgetConfig(
-        size = DesktopSize.fromKey(prefs.getString("size_$id", null)),
-        type = WidgetCatalog.byKey(prefs.getString("type_$id", null))
-            ?.takeIf { it.desktopEnabled }
-            ?.builtin ?: WidgetType.NextClass,
-        gradeConfig = loadGradeConfig(id),
-    )
+    fun load(id: Int): DesktopWidgetConfig {
+        val key = prefs.getString("type_$id", null)
+        val descriptor = WidgetCatalog.byKey(key)?.takeIf { it.desktopEnabled }
+        val type = descriptor?.builtin ?: WidgetType.NextClass
+        return DesktopWidgetConfig(
+            size = DesktopSize.fromKey(prefs.getString("size_$id", null)),
+            typeKey = descriptor?.key ?: type.key,
+            type = type,
+            pluginKey = descriptor?.key?.takeIf { type == WidgetType.Plugin },
+            gradeConfig = loadGradeConfig(id),
+        )
+    }
 
-    fun save(id: Int, size: DesktopSize, type: WidgetType) {
-        prefs.edit().putString("size_$id", size.key).putString("type_$id", type.key).apply()
+    fun save(id: Int, size: DesktopSize, descriptorKey: String) {
+        prefs.edit().putString("size_$id", size.key).putString("type_$id", descriptorKey).apply()
     }
 
     /**

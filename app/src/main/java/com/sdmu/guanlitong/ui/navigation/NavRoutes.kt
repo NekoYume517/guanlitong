@@ -25,16 +25,19 @@ object Routes {
     const val FEATURES = "features"
     const val ME = "me"
     const val ACCOUNT_MANAGEMENT = "account_management"
-    const val SMART_NOW_DEBUG = "smart_now_debug"
     const val LLM_SETTINGS = "llm_settings"
     const val LLM_EDITOR = "llm_editor"
     const val DEEPSEEK_LOGIN = "deepseek_login"
+
+    /** 插件管理页：内部页，不进 decode/深链白名单。 */
+    const val PLUGIN_MANAGER = "plugin_manager"
 
     const val ACCOUNT = "account"          // account/{serviceId}
     const val SERVICE_WEB = "service_web"  // service_web/{serviceId}?key={handle}
     const val GRAB = "grab"
     const val SRUN = "srun"
     const val ZHS_STUDY = "zhs_study"
+    const val ZHS_EXAM_PROGRESS = "zhs_exam_progress"  // 内部页，不进深链白名单
     const val CX_STUDY = "cx_study"
     const val CX_GESTURE = "cx_gesture"    // 全 query：activeId/courseId/classId
 
@@ -56,19 +59,24 @@ object Routes {
     const val CX_INBOX_DETAIL = "cx_inbox_detail"  // 内部页，不进深链白名单
     const val ZHS_COURSE_DETAIL = "zhs_course_detail"   // 课程功能页
     const val ZHS_COURSE_CHAPTERS = "zhs_course_chapters"
+    const val ZHS_COURSE_HOMEWORK = "zhs_course_homework"
+    const val ZHS_COURSE_HOMEWORK_ANSWER = "zhs_course_homework_answer"  // 内部页，不进深链白名单
     const val ZHS_COURSE_REPORT = "zhs_course_report"
     const val ZHS_COURSE_QA = "zhs_course_qa"
     const val ZHS_COURSE_QA_ANSWER = "zhs_course_qa_answer"  // 内部页，不进深链白名单
     const val WEB = "web"
+
+    /** 插件页前缀：plugin/{pluginId}/{pageId}，由宿主的插件 Activity 承载。 */
+    const val PLUGIN = com.sdmu.guanlitong.plugin.PluginRoutes.PREFIX
 
     /** 根 Tab，顺序即底栏顺序。 */
     val roots: List<String> = listOf(OVERVIEW, FEATURES, ME)
 
     fun accountManagement(): String = ACCOUNT_MANAGEMENT
 
-    fun smartNowDebug(): String = SMART_NOW_DEBUG
-
     fun llmSettings(): String = LLM_SETTINGS
+
+    fun pluginManager(): String = PLUGIN_MANAGER
 
     /** 添加页与编辑页都是内部全屏页，不进深链白名单。 */
     fun llmEditorAdd(): String = "$LLM_EDITOR/add"
@@ -144,6 +152,24 @@ object Routes {
     fun zhsCourseReport(courseId: Long, recruitId: Long): String =
         "$ZHS_COURSE_REPORT/$courseId/$recruitId"
 
+    fun zhsCourseHomework(courseId: Long, recruitId: Long): String =
+        "$ZHS_COURSE_HOMEWORK/$courseId/$recruitId"
+
+    /** 知到单元测试刷分的进度页：任务在进程内单例，路由不带参数。 */
+    fun zhsExamProgress(): String = ZHS_EXAM_PROGRESS
+
+    /** 作答页：卷子两个上游 ID 与标题走 query，标题只用于顶栏展示。 */
+    fun zhsCourseHomeworkAnswer(
+        courseId: Long,
+        recruitId: Long,
+        stuExamId: String,
+        examId: String,
+        title: String,
+        chapter: String,
+    ): String = "$ZHS_COURSE_HOMEWORK_ANSWER/$courseId/$recruitId" +
+        "?stuExamId=${encodeComponent(stuExamId)}&examId=${encodeComponent(examId)}" +
+        "&title=${encodeComponent(title)}&chapter=${encodeComponent(chapter)}"
+
     fun zhsCourseQa(courseId: Long, recruitId: Long): String =
         "$ZHS_COURSE_QA/$courseId/$recruitId"
 
@@ -163,6 +189,10 @@ object Routes {
     fun web(title: String, appId: String, lx: String, handle: String): String =
         "$WEB?title=${encodeComponent(title)}&appId=${encodeComponent(appId)}" +
             "&lx=${encodeComponent(lx)}&key=${encodeComponent(handle)}"
+
+    /** 插件页面路由；参数不拼进路由，走 Intent extras/内存句柄。 */
+    fun pluginPage(pluginId: String, pageId: String): String =
+        com.sdmu.guanlitong.plugin.PluginRoutes.page(pluginId, pageId)
 
     /** 功能动作 → 路由。网页/外部应用这类需要上下文的返回 null，由 AppRoot 走专门入口。 */
     fun routeOf(action: FeatureAction): String? = when (action) {
@@ -219,7 +249,6 @@ object Routes {
         return when (segments[0]) {
             ONBOARDING -> Dest.Simple(ONBOARDING).takeIf { segments.size == 1 }
             ACCOUNT_MANAGEMENT -> Dest.Simple(ACCOUNT_MANAGEMENT).takeIf { segments.size == 1 }
-            SMART_NOW_DEBUG -> Dest.Simple(SMART_NOW_DEBUG).takeIf { segments.size == 1 }
             LLM_SETTINGS -> Dest.Simple(LLM_SETTINGS).takeIf { segments.size == 1 }
             OVERVIEW -> Dest.Root.OVERVIEW.takeIf { segments.size == 1 }
             FEATURES -> Dest.Root.FEATURES.takeIf { segments.size == 1 }
@@ -228,6 +257,8 @@ object Routes {
             SRUN -> Dest.SimpleSrun.takeIf { segments.size == 1 }
             ZHS_STUDY -> Dest.Simple(ZHS_STUDY).takeIf { segments.size == 1 }
             CX_STUDY -> Dest.Simple(CX_STUDY).takeIf { segments.size == 1 }
+            PLUGIN -> com.sdmu.guanlitong.plugin.PluginRoutes.parse(route)
+                ?.let { Dest.Plugin(it.pluginId, it.pageId) }
             ACCOUNT -> segments.getOrNull(1)
                 ?.takeIf { segments.size == 2 }
                 ?.let { Dest.Account(decodeComponent(it)) }
@@ -397,5 +428,10 @@ sealed interface Dest {
 
     data class CxWork(val handle: String) : Dest {
         override val route: String get() = Routes.cxWork(handle)
+    }
+
+    /** 插件页面：只携带插件 id 与页面 id。 */
+    data class Plugin(val pluginId: String, val pageId: String) : Dest {
+        override val route: String get() = Routes.pluginPage(pluginId, pageId)
     }
 }

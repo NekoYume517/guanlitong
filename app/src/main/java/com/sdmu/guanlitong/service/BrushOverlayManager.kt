@@ -5,6 +5,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.util.Log
 import com.sdmu.guanlitong.MainActivity
+import com.sdmu.guanlitong.ui.brush.BrushTaskPickerActivity
 import com.sdmu.guanlitong.ui.components.brushTaskRoute
 import com.sdmu.guanlitong.ui.page.PageActivity
 import kotlin.math.roundToInt
@@ -25,6 +26,7 @@ object BrushOverlaySummary {
         BrushTaskSource.CX_STUDY -> "学习通刷课"
         BrushTaskSource.CX_MATERIAL -> "学习通资料"
         BrushTaskSource.ZHS_STUDY -> "知到刷课"
+        BrushTaskSource.ZHS_EXAM -> "知到刷分"
     }
 
     fun from(tasks: List<BrushTaskSnapshot>): BrushOverlayState {
@@ -34,17 +36,25 @@ object BrushOverlaySummary {
             .coerceIn(0, 100)
         val single = tasks.singleOrNull()
         if (single != null) {
-            val detail = listOf(single.title, single.subtitle.ifBlank { single.statusText })
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
+            // 有分数标签时 detail 只留标题/副标题，避免和「第 N 轮 · 19/21 分」重复。
+            val detail = if (single.progressLabel.isNotBlank()) {
+                listOf(single.title, single.subtitle)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+            } else {
+                listOf(single.title, single.subtitle.ifBlank { single.statusText })
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+            }
             return BrushOverlayState(
-                title = "${sourceTitle(single.source)} · $percent%",
+                title = "${sourceTitle(single.source)} · ${single.titleLabel(percent)}",
                 detail = detail,
                 percent = percent,
             )
         }
         val detail = tasks.take(2).joinToString(" · ") { task ->
-            "${sourceTitle(task.source)} ${task.statusText.ifBlank { task.subtitle }}".trim()
+            "${sourceTitle(task.source)} ${task.progressLabel.ifBlank { task.statusText.ifBlank { task.subtitle } }}"
+                .trim()
         }
         return BrushOverlayState(
             title = "${tasks.size} 个任务 · $percent%",
@@ -52,6 +62,19 @@ object BrushOverlaySummary {
             percent = percent,
         )
     }
+
+    /**
+     * 标题里的进度标签：优先任务自带的分数；知到刷分没有卷面总分时退回轮次文本，
+     * 不显示按轮次粗估出来的假百分比；其余来源保持原有百分比。
+     */
+    private fun BrushTaskSnapshot.titleLabel(percent: Int): String =
+        progressLabel.ifBlank {
+            if (source == BrushTaskSource.ZHS_EXAM) {
+                statusText.ifBlank { "$percent%" }
+            } else {
+                "$percent%"
+            }
+        }
 }
 
 /**
@@ -167,6 +190,18 @@ object BrushOverlayManager {
      */
     private fun openTarget(context: Context) {
         val single = latestTasks.singleOrNull()
+        // 多任务：交给透明选择器弹底部 sheet，由用户决定进哪个进度页。
+        if (single == null && latestTasks.size > 1) {
+            try {
+                context.startActivity(
+                    Intent(context, BrushTaskPickerActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (e: Throwable) {
+                Log.w(TAG, "open picker failed: ${e.javaClass.simpleName}")
+            }
+            return
+        }
         val route = single?.let { brushTaskRoute(context, it) }
         try {
             val intent = if (route != null) {

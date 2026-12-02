@@ -274,6 +274,7 @@ fun CxMaterialsScreen(
                 list.isNullOrEmpty() && error?.contains("登录") == true -> LoginRequired(
                     onLogin = onOpenAccount,
                     supportingText = error,
+                    serviceId = "cx",
                 )
 
                 list.isNullOrEmpty() && error != null -> SdgyMessage(

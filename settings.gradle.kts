@@ -22,3 +22,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "GuanLiTong"
 include(":app")
+include(":plugin-api")
+include(":example-plugin")

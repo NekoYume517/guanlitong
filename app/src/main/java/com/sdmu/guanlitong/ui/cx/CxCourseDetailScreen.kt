@@ -210,6 +210,7 @@ fun CxCourseDetailScreen(
                 snap == null && error?.contains("登录") == true -> LoginRequired(
                     onLogin = onOpenAccount,
                     supportingText = error,
+                    serviceId = "cx",
                 )
 
                 snap == null -> SdgyMessage(
