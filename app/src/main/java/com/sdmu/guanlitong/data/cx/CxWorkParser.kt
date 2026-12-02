@@ -196,6 +196,7 @@ object CxWorkParser {
             answer = existingAnswer,
             fillCount = fillCount,
             fillAnswers = fillAnswers,
+            answerTypeCode = answerType,
         )
 
         logDiagnostics(div, question, hasStemElement = titleElement != null)

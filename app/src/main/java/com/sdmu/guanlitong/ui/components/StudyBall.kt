@@ -1,5 +1,9 @@
 package com.sdmu.guanlitong.ui.components
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -108,7 +112,6 @@ fun StudyBall(
 
     val density = LocalDensity.current
     val marginPx = with(density) { 16.dp.toPx() }
-    val thresholdPx = with(density) { 32.dp.toPx() }
     val expandInsetPx = with(density) { 16.dp.toPx() }
     // 球体还没量出尺寸时先用近似值摆右下角，避免首帧贴在右边缘再跳回来。
     val estimateW = with(density) { 240.dp.toPx() }
@@ -116,6 +119,27 @@ fun StudyBall(
     val bottomAvoidPx = with(density) { bottomAvoid.toPx() }
     val handleWidthPx = with(density) { 24.dp.toPx() }
     val handleHeightPx = with(density) { 48.dp.toPx() }
+    val minVisiblePx = StudyBallDock.minVisiblePx(estimateW, handleWidthPx)
+
+    // 动画状态机：拖动中位置直接跟手（snapTo），松手/贴边/展开才 tween；
+    // 首次落位直接吸附，避免从屏幕外滑入。App 内浮球不做空闲降透明度。
+    var dragging by remember { mutableStateOf(false) }
+    var dockSide by remember { mutableStateOf(StudyBallSide.NONE) }
+    var placed by remember { mutableStateOf(false) }
+    val positionAnim = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    LaunchedEffect(ctrl.side) {
+        if (ctrl.side != StudyBallSide.NONE) dockSide = ctrl.side
+    }
+    LaunchedEffect(ctrl.position, dragging) {
+        val target = ctrl.position ?: return@LaunchedEffect
+        if (dragging || !placed) {
+            positionAnim.snapTo(target)
+            placed = true
+        } else if (positionAnim.value != target) {
+            positionAnim.animateTo(target, tween(durationMillis = 220))
+        }
+    }
+    val animatedPosition = positionAnim.value
 
     val parentW = parentSize.width.toFloat()
     val parentH = parentSize.height.toFloat()
@@ -139,16 +163,10 @@ fun StudyBall(
                 StudyBallDock.clampY(current.y, handleHeightPx, parentH, bottomAvoidPx),
             )
             else -> {
-                val (x, y) = StudyBallDock.placement(
-                    current.x,
-                    current.y,
-                    currentWidth,
-                    currentHeight,
-                    parentW,
-                    parentH,
-                    bottomAvoidPx,
+                Offset(
+                    StudyBallDock.clampDragX(current.x, capsuleW, parentW, minVisiblePx),
+                    StudyBallDock.clampY(current.y, capsuleH, parentH, bottomAvoidPx),
                 )
-                Offset(x, y)
             }
         }
     }
@@ -181,35 +199,45 @@ fun StudyBall(
         val bubbleMaxWidth = minOf(maxWidth * 0.72f, 240.dp)
         val pos = ctrl.position
         if (visible && pos != null) {
-            if (ctrl.side != StudyBallSide.NONE) {
-                val handleX = if (ctrl.side == StudyBallSide.LEFT) {
-                    0f
-                } else {
-                    (parentW - handleWidthPx).coerceAtLeast(0f)
-                }
-                val handleY = StudyBallDock.clampY(
-                    pos.y,
-                    handleHeightPx,
-                    parentH,
-                    bottomAvoidPx,
-                )
-                Box(
-                    modifier = Modifier.offset {
-                        IntOffset(handleX.roundToInt(), handleY.roundToInt())
-                    },
-                ) {
-                    CollapsedBall(
-                        side = ctrl.side,
-                        onExpand = ::expand,
-                        modifier = Modifier.size(width = 24.dp, height = 48.dp),
+            Crossfade(
+                targetState = ctrl.side != StudyBallSide.NONE,
+                animationSpec = tween(durationMillis = 220),
+                label = "study-ball-mode",
+            ) { collapsed ->
+                if (collapsed) {
+                    val side = if (ctrl.side != StudyBallSide.NONE) ctrl.side else dockSide
+                    val handleX = if (side == StudyBallSide.LEFT) {
+                        0f
+                    } else {
+                        (parentW - handleWidthPx).coerceAtLeast(0f)
+                    }
+                    val handleY = StudyBallDock.clampY(
+                        animatedPosition.y,
+                        handleHeightPx,
+                        parentH,
+                        bottomAvoidPx,
                     )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
-                        .onSizeChanged { ctrl.capsuleSize = it },
-                ) {
+                    Box(
+                        modifier = Modifier.offset {
+                            IntOffset(handleX.roundToInt(), handleY.roundToInt())
+                        },
+                    ) {
+                        CollapsedBall(
+                            side = side,
+                            onExpand = ::expand,
+                            modifier = Modifier.size(width = 24.dp, height = 48.dp),
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(animatedPosition.x.roundToInt(), animatedPosition.y.roundToInt())
+                            }
+                            .onSizeChanged { ctrl.capsuleSize = it }
+                            // 给右上角徽标预留空间，避免被父层 clip/shape 裁掉。
+                            .padding(top = 6.dp, end = 6.dp),
+                    ) {
                     Surface(
                         modifier = Modifier
                             .widthIn(max = bubbleMaxWidth)
@@ -217,24 +245,31 @@ fun StudyBall(
                             // 拖动会消费事件，clickable 的点击随即取消，不会「拖完又打开详情」。
                             .pointerInput(parentSize, ctrl.capsuleSize, bottomAvoidPx) {
                                 detectDragGestures(
-                                    onDragStart = { ctrl.movedByUser = true },
+                                    onDragStart = {
+                                        ctrl.movedByUser = true
+                                        dragging = true
+                                    },
                                     onDragEnd = {
                                         val p = ctrl.position ?: return@detectDragGestures
-                                        val side = StudyBallDock.sideFor(
+                                        val side = StudyBallDock.sideForRelease(
                                             p.x,
                                             capsuleW,
                                             parentW,
-                                            thresholdPx,
                                         )
                                         val (x, y) = if (side == StudyBallSide.NONE) {
-                                            StudyBallDock.placement(
-                                                p.x,
-                                                p.y,
-                                                capsuleW,
-                                                capsuleH,
-                                                parentW,
-                                                parentH,
-                                                bottomAvoidPx,
+                                            Pair(
+                                                StudyBallDock.clampDragX(
+                                                    p.x,
+                                                    capsuleW,
+                                                    parentW,
+                                                    minVisiblePx,
+                                                ),
+                                                StudyBallDock.clampY(
+                                                    p.y,
+                                                    capsuleH,
+                                                    parentH,
+                                                    bottomAvoidPx,
+                                                ),
                                             )
                                         } else {
                                             Pair(
@@ -250,25 +285,37 @@ fun StudyBall(
                                         }
                                         ctrl.side = side
                                         ctrl.position = Offset(x, y)
+                                        dragging = false
+                                    },
+                                    onDragCancel = {
+                                        dragging = false
                                     },
                                 ) { change, dragAmount ->
                                     change.consume()
                                     ctrl.movedByUser = true
                                     ctrl.side = StudyBallSide.NONE
                                     val base = ctrl.position ?: Offset.Zero
-                                    val (x, y) = StudyBallDock.placement(
-                                        base.x + dragAmount.x,
-                                        base.y + dragAmount.y,
-                                        capsuleW,
-                                        capsuleH,
-                                        parentW,
-                                        parentH,
-                                        bottomAvoidPx,
+                                    ctrl.position = Offset(
+                                        StudyBallDock.clampDragX(
+                                            base.x + dragAmount.x,
+                                            capsuleW,
+                                            parentW,
+                                            minVisiblePx,
+                                        ),
+                                        StudyBallDock.clampY(
+                                            base.y + dragAmount.y,
+                                            capsuleH,
+                                            parentH,
+                                            bottomAvoidPx,
+                                        ),
                                     )
-                                    ctrl.position = Offset(x, y)
                                 }
                             }
-                            .clickable(onClickLabel = "打开刷课详情", role = Role.Button, onClick = onOpen),
+                            .clickable(
+                                onClickLabel = "打开刷课详情",
+                                role = Role.Button,
+                                onClick = onOpen,
+                            ),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -324,9 +371,7 @@ fun StudyBall(
                     }
                     if (badge != null && badge > 0) {
                         Surface(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 5.dp, y = (-5).dp),
+                            modifier = Modifier.align(Alignment.TopEnd),
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
@@ -342,6 +387,7 @@ fun StudyBall(
                         }
                     }
                 }
+            }
             }
         }
     }

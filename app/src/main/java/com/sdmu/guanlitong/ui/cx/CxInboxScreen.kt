@@ -25,12 +25,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +63,7 @@ import com.sdmu.guanlitong.data.cx.signAccountKey
 import com.sdmu.guanlitong.data.cx.successfulCheckinIds
 import com.sdmu.guanlitong.service.CxNotifySchedule
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.ui.navigation.CxInboxDetailRequests
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -82,7 +85,7 @@ private const val TAG = "CxInboxScreen"
 fun CxInboxScreen(
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
-    onOpenWork: (actionUrl: String, title: String) -> Unit,
+    onOpenNotice: (notice: CxNoticeEntity, courseName: String, activeName: String) -> Unit,
     onOpenGesture: (
         activeId: String,
         courseId: String,
@@ -103,9 +106,6 @@ fun CxInboxScreen(
     var refreshing by remember { mutableStateOf(false) }
     var autoEntryConsumed by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var selected by remember { mutableStateOf<CxNoticeEntity?>(null) }
-    // 详情从置顶签到点进来时记下名称，手划页写「最近记录」要用。
-    var selectedSign by remember { mutableStateOf<CxOpenSign?>(null) }
 
     // 置顶的「正在进行的签到」：与通知列表并行扫描，谁先回谁先显示。
     val signGateway = remember(repo) { CxRemoteSignGateway(repo) }
@@ -200,28 +200,19 @@ fun CxInboxScreen(
         }
     }
 
-    val current = selected
-    if (current != null) {
-        CxInboxDetailScreen(
-            notice = current,
-            courseName = selectedSign?.courseName.orEmpty(),
-            activeName = selectedSign?.activeName.orEmpty(),
-            onBack = {
-                selected = null
-                selectedSign = null
-                // 详情里刚手动签过：回列表重扫一次，成功的活动会立刻从置顶消失。
-                scanSigns()
-            },
-            onOpenWork = onOpenWork,
-            onOpenGesture = onOpenGesture,
-        )
-        return
+    // 详情是独立 Activity：返回时通过版本号触发一次重扫，成功的签到会从置顶消失。
+    val detailVersion by CxInboxDetailRequests.version.collectAsState()
+    LaunchedEffect(detailVersion) {
+        if (detailVersion > 0) scanSigns()
     }
 
+    // 大标题在滚动时平滑收进标准标题栏；收件箱列表从顶栏下方滚过。
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
+            LargeFlexibleTopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = { Text("收件箱") },
                 subtitle = { Text("学习通") },
                 navigationIcon = {
@@ -305,8 +296,11 @@ fun CxInboxScreen(
                                             sign.activeName,
                                         )
                                     } else {
-                                        selectedSign = sign
-                                        selected = sign.asInboxNotice(accountKey)
+                                        onOpenNotice(
+                                            sign.asInboxNotice(accountKey),
+                                            sign.courseName,
+                                            sign.activeName,
+                                        )
                                     }
                                 },
                             )
@@ -366,8 +360,7 @@ fun CxInboxScreen(
                                     notices = notices?.map {
                                         if (it.id == notice.id) it.copy(localRead = true) else it
                                     }
-                                    selectedSign = null
-                                    selected = notice.copy(localRead = true)
+                                    onOpenNotice(notice.copy(localRead = true), "", "")
                                 },
                             )
                         }

@@ -116,6 +116,7 @@ object PageScreens {
             }
             Routes.CX_WORK -> segments.getOrNull(1)
                 ?.let { { CxWorkPage(Routes.decodeComponent(it), nav) } }
+            Routes.CX_INBOX_DETAIL -> query["key"]?.let { { CxInboxDetailPage(it, nav) } }
             Routes.ZHS -> segments.getOrNull(1)
                 ?.let { name -> ZhsPage.entries.firstOrNull { it.name == name } }
                 ?.let { page -> { ZhsPageRoute(page, nav) } }
@@ -145,6 +146,16 @@ object PageScreens {
                 val recruitId = segments.getOrNull(2)?.toLongOrNull()
                 if (courseId != null && recruitId != null) {
                     { ZhsCourseQaPage(courseId, recruitId, nav) }
+                } else null
+            }
+            Routes.ZHS_COURSE_QA_ANSWER -> {
+                val courseId = segments.getOrNull(1)?.toLongOrNull()
+                val recruitId = segments.getOrNull(2)?.toLongOrNull()
+                val questionId = segments.getOrNull(3)
+                    ?.let { Routes.decodeComponent(it) }
+                    ?.takeIf { it.isNotBlank() }
+                if (courseId != null && recruitId != null && questionId != null) {
+                    { ZhsCourseQaAnswerPage(courseId, recruitId, questionId, nav) }
                 } else null
             }
             Routes.SPORTSYUN -> segments.getOrNull(1)

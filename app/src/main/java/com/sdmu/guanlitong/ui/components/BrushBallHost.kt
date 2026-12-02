@@ -20,10 +20,58 @@ import com.sdmu.guanlitong.data.cx.CxCourse
 import com.sdmu.guanlitong.data.cx.CxCourseIndex
 import com.sdmu.guanlitong.data.cx.CxCredStore
 import com.sdmu.guanlitong.data.cx.CxDocTaskStatus
+import com.sdmu.guanlitong.service.BrushOverlayManager
 import com.sdmu.guanlitong.service.BrushTaskRegistry
 import com.sdmu.guanlitong.service.BrushTaskRoutes
 import com.sdmu.guanlitong.service.BrushTaskSnapshot
 import com.sdmu.guanlitong.ui.navigation.Routes
+
+/**
+ * 刷课浮球「打开任务页」的防重入守卫：纯 JVM 逻辑，不依赖 Android。
+ *
+ * - [isSamePage]：忽略 query 只比路径，判断当前页是否已是任务目标页，避免在进度页
+ *   再点球又开一个同样的进度页（无限叠页的根因）。
+ * - [allow]：同一进程内两次打开间隔小于 [DOUBLE_OPEN_WINDOW_MS] 视为连点并拒绝，
+ *   首次放行。MainActivity 与 PageActivity 共用同一份状态，天然跨页去抖。
+ */
+object BrushBallOpenGuard {
+
+    /** 连点窗口：小于该间隔的重复打开被丢弃。 */
+    const val DOUBLE_OPEN_WINDOW_MS = 800L
+
+    private var lastOpenMs: Long = Long.MIN_VALUE
+
+    /**
+     * 当前路由与目标路由是否指向同一页面：只比较 `?` 之前的路径。
+     * 覆盖 `cx_study` / `zhs_study` 这类无 query 路由，以及
+     * `cx_course_materials?courseId=..&clazzId=..` 这类仅参数不同的同一页面。
+     */
+    fun isSamePage(currentRoute: String?, targetRoute: String?): Boolean {
+        val currentPath = routePath(currentRoute) ?: return false
+        val targetPath = routePath(targetRoute) ?: return false
+        return currentPath == targetPath
+    }
+
+    /**
+     * 连点判定：间隔 < [DOUBLE_OPEN_WINDOW_MS] 返回 false 并保持原时间戳；
+     * 否则记录 [nowMs] 并返回 true。初始（从未打开过）放行。
+     */
+    @Synchronized
+    fun allow(nowMs: Long): Boolean {
+        val last = lastOpenMs
+        if (last != Long.MIN_VALUE && nowMs - last < DOUBLE_OPEN_WINDOW_MS) return false
+        lastOpenMs = nowMs
+        return true
+    }
+
+    /** 仅供单测重置进程内状态。 */
+    internal fun reset() {
+        lastOpenMs = Long.MIN_VALUE
+    }
+
+    private fun routePath(route: String?): String? =
+        route?.substringBefore('?')?.trim()?.takeIf { it.isNotEmpty() }
+}
 
 /**
  * 当前哪个 Activity 拥有刷课浮球。
@@ -66,6 +114,9 @@ fun BrushBallHost(
     val activity = LocalContext.current.findActivity()
     val currentOwner = StudyBallPresence.owner
     if (activity == null || currentOwner !== activity) return
+    // 全局悬浮窗正在展示时，应用内浮球让位；全局窗关闭/任务结束后自动恢复。
+    val globalOverlay by BrushOverlayManager.showing.collectAsState()
+    if (globalOverlay) return
     val tasks by BrushTaskRegistry.tasks.collectAsState()
     if (tasks.isEmpty()) return
     val latestOnOpenTask = rememberUpdatedState(onOpenTask)

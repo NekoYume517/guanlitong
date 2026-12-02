@@ -14,23 +14,75 @@ import kotlinx.coroutines.delay
  * [CxScanResult.missedChapters]——这一章可能是空的，也可能是恰好藏着未通过视频，
  * 因此该课程此后按「部分失败」处理，绝不报完成。403/401 仍然上抛。
  */
-class CxRemoteStudyGateway(private val repo: CxRepository) : CxStudyGateway {
+class CxRemoteStudyGateway(
+    private val repo: CxRepository,
+    /** 非空表示开启「章节任务点 AI」：扫描时纳入作业/章节测验，刷课时用 AI 取题提交。 */
+    private val workAnswerer: CxWorkAnswerer? = null,
+) : CxStudyGateway {
 
     private var cachedCookieKey: Int = 0
     private var cachedStudy: CxStudyApi? = null
 
+    /** 本次任务里已经提交过的作业任务点：第二轮重扫时不再重复提交。 */
+    private val answeredWorks = mutableSetOf<String>()
+
     override suspend fun scan(course: CxCourse): CxScanResult =
-        repo.withSession { session -> scan(course, studyFor(session)) }
+        withNetworkRetry("scan ${course.name}") {
+            repo.withSession { session -> scan(course, studyFor(session)) }
+        }
 
     override suspend fun brush(
         task: CxStudyTask,
         onProgress: (CxStudyProgress) -> Unit,
-    ): CxStudyOutcome = repo.withSession { session ->
-        CxStudyRunner(studyFor(session), onProgress = onProgress).brush(task)
+    ): CxStudyOutcome = withNetworkRetry("brush ${task.card.displayName}") {
+        if (task.card.isWorkTask) {
+            brushWork(task)
+        } else {
+            // 每次重试都重新走一遍任务点开头：重新取状态 / dtoken，再上报进度。
+            repo.withSession { session ->
+                CxStudyRunner(studyFor(session), onProgress = onProgress).brush(task)
+            }
+        }
+    }
+
+    private suspend fun brushWork(task: CxStudyTask): CxStudyOutcome {
+        val answerer = workAnswerer
+            ?: return CxStudyOutcome(false, "任务点 AI 未开启，跳过作业")
+        if (task.card.jobid in answeredWorks) {
+            return CxStudyOutcome(true, "本任务已提交过")
+        }
+        val outcome = repo.withSession { session ->
+            val workApi = CxWorkApi(CxApi(session.cookies), WORK_REFERER)
+            CxWorkTaskRunner(workApi, answerer).answer(task)
+        }
+        if (outcome.passed) answeredWorks += task.card.jobid
+        return outcome
     }
 
     override suspend fun relogin() {
         repo.refreshSession()
+    }
+
+    /**
+     * 网络瞬断（[CX_CODE_NETWORK]）在单门课内有限重试，累计预算
+     * [CxNetworkBackoff.BUDGET_MS]；401/403 与其它错误立即上抛，由引擎结束该课。
+     */
+    private suspend fun <T> withNetworkRetry(label: String, block: suspend () -> T): T {
+        val startedAt = System.currentTimeMillis()
+        var attempt = 0
+        while (true) {
+            try {
+                return block()
+            } catch (e: CxException) {
+                if (e.code != CX_CODE_NETWORK) throw e
+                attempt++
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (!CxNetworkBackoff.canRetry(elapsed)) throw e
+                val wait = CxNetworkBackoff.nextDelayMs(attempt, elapsed)
+                Log.w(TAG, "network retry #$attempt in ${wait}ms label=$label")
+                if (wait > 0) delay(wait)
+            }
+        }
     }
 
     private suspend fun scan(base: CxCourse, study: CxStudyApi): CxScanResult {
@@ -64,7 +116,7 @@ class CxRemoteStudyGateway(private val repo: CxRepository) : CxStudyGateway {
                 )
                 page.cards.forEach { typeCounts[it.type] = (typeCounts[it.type] ?: 0) + 1 }
                 page.cards
-                    .pendingBrushableTasks()
+                    .pendingStudyTasks(includeWork = workAnswerer != null)
                     .forEach { tasks += CxStudyTask(course, chapter.chapterId, chapter.name, it) }
             } catch (e: CxException) {
                 if (e.code != CX_CODE_NETWORK) throw e
@@ -97,5 +149,8 @@ class CxRemoteStudyGateway(private val repo: CxRepository) : CxStudyGateway {
     private companion object {
         const val TAG = "CxStudyGateway"
         const val CHAPTER_GAP_MS = 500L
+
+        /** 作业/章节测验页面的 Referer，与参考项目保持一致。 */
+        const val WORK_REFERER = "https://mooc1.chaoxing.com/"
     }
 }

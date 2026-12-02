@@ -40,11 +40,29 @@ data class CxTaskCard(
     val ends: Int,
     val otherInfo: String,
     val reportUrl: String,
+    /** 作业/测验任务点的页面 enc；取题 URL 必须原样带上。 */
+    val enc: String = "",
+    /** 章节 defaults 里的 ktoken / knowledgeid，作业取题接口需要。 */
+    val ktoken: String = "",
+    val knowledgeid: String = "",
 )
 
-/** 自动刷课只覆盖音视频任务点；文档、作业、测验等一律手动处理。 */
+/** 自动刷课只覆盖音视频任务点；文档等一律手动处理。 */
 val CxTaskCard.isBrushable: Boolean
     get() = type == "video" || type == "audio"
+
+/** 章节测验 / 作业类任务点：可由「任务点 AI」取题并提交。 */
+val CxTaskCard.isWorkTask: Boolean
+    get() = type == "work" || type == "workid"
+
+/**
+ * 刷课队列口径：
+ * - 音视频任务点始终刷；
+ * - [includeWork] 为 true 时把未通过的作业/章节测验也纳入，由 AI 取题提交；
+ * - 文档/阅读/直播等仍不自动处理。
+ */
+fun List<CxTaskCard>.pendingStudyTasks(includeWork: Boolean): List<CxTaskCard> =
+    filter { !it.isPassed && (it.isBrushable || (includeWork && it.isWorkTask)) }
 
 /**
  * 扫描与 UI 统计共用的「待刷队列」口径：未通过、且在自动刷课范围内。

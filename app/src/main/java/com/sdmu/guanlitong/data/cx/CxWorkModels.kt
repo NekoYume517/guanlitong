@@ -47,7 +47,26 @@ data class CxWorkQuestion(
     val answer: String = "",
     val fillCount: Int = 1,
     val fillAnswers: List<String> = emptyList(),
-)
+    /** 页面 `answertype{qid}` 原始编码；提交 addStudentWorkNew 时需回传。 */
+    val answerTypeCode: String = "",
+) {
+    val typeCode: String
+        get() = answerTypeCode.ifBlank { qtype.defaultCode }
+}
+
+/** 题型编码（对照老项目 `_QTYPE_MAP`）：提交表单的 answertype 字段。 */
+val CxWorkQType.defaultCode: String
+    get() = when (this) {
+        CxWorkQType.SINGLE -> "0"
+        CxWorkQType.MULTI -> "1"
+        CxWorkQType.JUDGE -> "2"
+        CxWorkQType.FILL -> "3"
+        CxWorkQType.ESSAY -> "4"
+        CxWorkQType.CALC -> "5"
+        CxWorkQType.CONNECT -> "6"
+        CxWorkQType.SORT -> "7"
+        CxWorkQType.INNER_CALC -> "8"
+    }
 
 /** 做题页解析结果。提交时把 [submitParams] 与 answer* 字段一起 POST 到 [submitUrl]。 */
 data class CxWorkDetail(

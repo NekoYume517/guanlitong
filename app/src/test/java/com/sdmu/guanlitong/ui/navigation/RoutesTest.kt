@@ -53,6 +53,11 @@ class RoutesTest {
         assertEquals("zhs_course_chapters/42/9001", Routes.zhsCourseChapters(42L, 9001L))
         assertEquals("zhs_course_report/42/9001", Routes.zhsCourseReport(42L, 9001L))
         assertEquals("zhs_course_qa/42/9001", Routes.zhsCourseQa(42L, 9001L))
+        // 回答详情是独立二级页：只带课程与问题稳定 ID，问题 id 做转义。
+        assertEquals(
+            "zhs_course_qa_answer/42/9001/q%2F1",
+            Routes.zhsCourseQaAnswer(42L, 9001L, "q/1"),
+        )
     }
 
     @Test

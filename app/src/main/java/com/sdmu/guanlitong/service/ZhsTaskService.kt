@@ -83,6 +83,7 @@ class ZhsTaskService : Service() {
 
             ACTION_START -> {
                 startForegroundNotification()
+                BrushOverlayManager.ensureStarted(this)
                 observe()
                 START_STICKY
             }

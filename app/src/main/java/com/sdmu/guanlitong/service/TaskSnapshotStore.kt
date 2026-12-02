@@ -39,7 +39,51 @@ class TaskSnapshotStore(context: Context) {
         lastSavedAt.remove(kind)
     }
 
-    private fun keyOf(kind: String): String = "snapshot.$kind"
+    // ── 多课程并发：每门课一条快照，key 带 courseId ─────────────────
+
+    /** 逐课写入（开始关键点直接写，不走节流）。 */
+    fun writeCourse(snapshot: TaskSnapshot): Boolean {
+        val ok = prefs.edit()
+            .putString(TaskSnapshotKeys.course(snapshot.kind, snapshot.courseId), TaskSnapshotCodec.encode(snapshot))
+            .commit()
+        if (ok) lastSavedAt[courseThrottleKey(snapshot.kind, snapshot.courseId)] = snapshot.savedAt
+        return ok
+    }
+
+    /** 逐课进度落盘节流：按 courseId 各自计时，互不影响。 */
+    fun saveCourseThrottled(snapshot: TaskSnapshot): Boolean {
+        val key = courseThrottleKey(snapshot.kind, snapshot.courseId)
+        val last = lastSavedAt[key] ?: 0L
+        if (!TaskSnapshotPolicy.shouldSave(last, snapshot.savedAt)) return false
+        return writeCourse(snapshot)
+    }
+
+    /** 读取某类任务的全部逐课快照（按 courseId 排序，保证启动顺序稳定）。 */
+    fun readCourses(kind: String): List<TaskSnapshot> {
+        val prefix = TaskSnapshotKeys.coursePrefix(kind)
+        return prefs.all.entries
+            .filter { it.key.startsWith(prefix) }
+            .mapNotNull { (it.value as? String)?.let(TaskSnapshotCodec::decode) }
+            .filter { it.kind == kind && it.courseId.isNotBlank() }
+            .sortedBy { it.courseId }
+    }
+
+    fun clearCourse(kind: String, courseId: String) {
+        prefs.edit().remove(TaskSnapshotKeys.course(kind, courseId)).commit()
+        lastSavedAt.remove(courseThrottleKey(kind, courseId))
+    }
+
+    fun clearAllCourses(kind: String) {
+        val prefix = TaskSnapshotKeys.coursePrefix(kind)
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith(prefix) }.forEach { editor.remove(it) }
+        editor.commit()
+        lastSavedAt.keys.filter { it.startsWith("$kind:") }.forEach { lastSavedAt.remove(it) }
+    }
+
+    private fun courseThrottleKey(kind: String, courseId: String): String = "$kind:$courseId"
+
+    private fun keyOf(kind: String): String = TaskSnapshotKeys.single(kind)
 
     private companion object {
         const val PREFS_NAME = "brush_task_snapshots"

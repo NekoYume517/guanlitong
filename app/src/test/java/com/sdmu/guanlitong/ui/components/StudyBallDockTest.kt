@@ -8,10 +8,32 @@ import org.junit.Test
 class StudyBallDockTest {
 
     @Test
-    fun nearEitherEdgeCollapsesToThatSide() {
-        assertEquals(StudyBallSide.LEFT, StudyBallDock.sideFor(32f, 240f, 1080f, 32f))
-        assertEquals(StudyBallSide.RIGHT, StudyBallDock.sideFor(808f, 240f, 1080f, 32f))
+    fun ordinaryEdgeContactDoesNotSnap() {
+        // 宽 240 → 吸附阈值 80px；只是靠边、没有越界 1/3 时保持原位置。
+        assertEquals(StudyBallSide.NONE, StudyBallDock.sideFor(32f, 240f, 1080f, 32f))
+        assertEquals(StudyBallSide.NONE, StudyBallDock.sideFor(808f, 240f, 1080f, 32f))
         assertEquals(StudyBallSide.NONE, StudyBallDock.sideFor(400f, 240f, 1080f, 32f))
+        assertEquals(StudyBallSide.LEFT, StudyBallDock.sideFor(-90f, 240f, 1080f, 32f))
+        assertEquals(StudyBallSide.RIGHT, StudyBallDock.sideFor(930f, 240f, 1080f, 32f))
+    }
+
+    @Test
+    fun releaseSnapsOnlyAfterOverhangExceedsOneThird() {
+        // 宽 240，吸附阈值为 80px。
+        assertEquals(StudyBallSide.LEFT, StudyBallDock.sideForRelease(-90f, 240f, 1080f))
+        assertEquals(StudyBallSide.NONE, StudyBallDock.sideForRelease(-70f, 240f, 1080f))
+        assertEquals(StudyBallSide.NONE, StudyBallDock.sideForRelease(900f, 240f, 1080f))
+        assertEquals(StudyBallSide.RIGHT, StudyBallDock.sideForRelease(930f, 240f, 1080f))
+    }
+
+    @Test
+    fun draggingMayLeaveScreenButKeepsVisibleSliver() {
+        val minVisible = StudyBallDock.minVisiblePx(240f, 24f)
+        assertEquals(24f, minVisible)
+        // 左越界：最多露出 24px；右越界同理。
+        assertEquals(-216f, StudyBallDock.clampDragX(-400f, 240f, 1080f, minVisible))
+        assertEquals(1056f, StudyBallDock.clampDragX(1400f, 240f, 1080f, minVisible))
+        assertEquals(500f, StudyBallDock.clampDragX(500f, 240f, 1080f, minVisible))
     }
 
     @Test
@@ -45,11 +67,11 @@ class StudyBallDockTest {
     @Test
     fun placementAndBottomBarAvoidanceClampBothAxes() {
         assertEquals(
-            Pair(0f, 0f),
+            Pair(-80f, 0f),
             StudyBallDock.placement(-80f, -20f, 240f, 76f, 1080f, 1920f, 100f),
         )
         assertEquals(
-            Pair(840f, 1744f),
+            Pair(1056f, 1744f),
             StudyBallDock.placement(1200f, 5000f, 240f, 76f, 1080f, 1920f, 100f),
         )
         assertEquals(1772f, StudyBallDock.clampY(2000f, 48f, 1920f, 100f))

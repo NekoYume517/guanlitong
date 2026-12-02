@@ -53,10 +53,12 @@ object Routes {
     const val CX_COURSE_MATERIALS = "cx_course_materials"
     const val CX_COURSE_SELFTEST = "cx_course_selftest"
     const val CX_WORK = "cx_work"
+    const val CX_INBOX_DETAIL = "cx_inbox_detail"  // 内部页，不进深链白名单
     const val ZHS_COURSE_DETAIL = "zhs_course_detail"   // 课程功能页
     const val ZHS_COURSE_CHAPTERS = "zhs_course_chapters"
     const val ZHS_COURSE_REPORT = "zhs_course_report"
     const val ZHS_COURSE_QA = "zhs_course_qa"
+    const val ZHS_COURSE_QA_ANSWER = "zhs_course_qa_answer"  // 内部页，不进深链白名单
     const val WEB = "web"
 
     /** 根 Tab，顺序即底栏顺序。 */
@@ -128,6 +130,10 @@ object Routes {
     /** 作业答题：entryUrl 带会话参数，只放内存暂存（[WorkRequests]），路由只带句柄。 */
     fun cxWork(handle: String): String = "$CX_WORK/${encodeComponent(handle)}"
 
+    /** 收件箱详情：整条通知只放内存暂存（[CxInboxDetailRequests]），路由只带句柄。 */
+    fun cxInboxDetail(handle: String): String =
+        "$CX_INBOX_DETAIL?key=${encodeComponent(handle)}"
+
     /** 知到课程入口：打开课程功能页（二级页再进各模块）。 */
     fun zhsCourseDetail(courseId: Long, recruitId: Long): String =
         "$ZHS_COURSE_DETAIL/$courseId/$recruitId"
@@ -140,6 +146,10 @@ object Routes {
 
     fun zhsCourseQa(courseId: Long, recruitId: Long): String =
         "$ZHS_COURSE_QA/$courseId/$recruitId"
+
+    /** 问答详情是独立二级页；只带课程与问题稳定 ID，问题正文由回答接口返回。 */
+    fun zhsCourseQaAnswer(courseId: Long, recruitId: Long, questionId: String): String =
+        "$ZHS_COURSE_QA_ANSWER/$courseId/$recruitId/${encodeComponent(questionId)}"
 
     /** 手势签到：activeId/courseId/classId 是稳定 ID；课程名、活动名走内存暂存。 */
     fun cxGesture(activeId: String, courseId: String, classId: String, handle: String): String =

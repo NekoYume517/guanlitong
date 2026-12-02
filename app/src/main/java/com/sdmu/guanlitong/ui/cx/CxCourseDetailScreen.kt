@@ -26,7 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -97,6 +98,10 @@ fun CxCourseDetailScreen(
     val loading = snapshot?.loading == true
     val taskState by CxTaskStatus.state.collectAsState()
     val requestPermission = rememberPermissionRequester { }
+    val batteryGate = rememberCxBatteryGate()
+    val overlayPrompt = rememberCxOverlayPrompt()
+    // 大标题在滚动时平滑收进标准标题栏；章节列表从顶栏下方滚过。
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     // 流式加载：骨架先出，卡片逐章填；refreshKey 变化（刷新/重试）才强制重扫。
     LaunchedEffect(course, refreshKey) {
@@ -141,18 +146,22 @@ fun CxCourseDetailScreen(
 
     fun startStudy(jobid: String? = null) {
         val target = course ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !context.hasPermission(Manifest.permission.POST_NOTIFICATIONS)
-        ) {
-            requestPermission(Manifest.permission.POST_NOTIFICATIONS)
+        batteryGate.require {
+            overlayPrompt.require {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !context.hasPermission(Manifest.permission.POST_NOTIFICATIONS)
+                ) {
+                    requestPermission(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                CxTaskService.startStudy(context, target, jobid)
+            }
         }
-        CxTaskService.startStudy(context, target, jobid)
     }
 
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
+            LargeFlexibleTopAppBar(
                 title = { Text(course?.name ?: "课程详情") },
                 subtitle = { Text("学习通") },
                 navigationIcon = {
@@ -167,6 +176,7 @@ fun CxCourseDetailScreen(
                         }
                     }
                 },
+                scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -226,6 +236,9 @@ fun CxCourseDetailScreen(
             }
         }
     }
+
+    CxBatteryGateDialog(batteryGate)
+    CxOverlayPromptDialog(overlayPrompt)
 }
 
 @Composable
@@ -254,6 +267,7 @@ private fun ChapterList(
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item { CxWorkAiCard() }
         item {
             TaskHeader(
                 state = taskState,

@@ -21,12 +21,14 @@ class LlmUsageStoreTest {
         input: Int? = null,
         output: Int? = null,
         hour: Int = 12,
+        source: String = LlmUsageStats.DEFAULT_SOURCE,
     ) = LlmUsageRecord(
         ts = ts(date, hour),
         input = input,
         output = output,
         model = "test-model",
         configId = "cfg-1",
+        source = source,
     )
 
     @Test
@@ -140,5 +142,124 @@ class LlmUsageStoreTest {
                 maxRecords = 0,
             ).isEmpty(),
         )
+    }
+
+    @Test
+    fun legacyRecordWithoutSourceDefaultsToOther() {
+        // 旧 JSON 没有 source 字段时 parse 会得到空串，统一回退「其他」。
+        assertEquals("其他", LlmUsageStats.normalizeSource(null))
+        assertEquals("其他", LlmUsageStats.normalizeSource(""))
+        assertEquals("其他", LlmUsageStats.normalizeSource("   "))
+        assertEquals("其他", LlmUsageRecord(0L, 1, 2, "m", null).source)
+        assertEquals("知到问答", LlmUsageStats.normalizeSource(" 知到问答 "))
+    }
+
+    @Test
+    fun sourceTotalsGroupsBySourceAndSortsByTotalDescending() {
+        val totals = LlmUsageStats.sourceTotals(
+            records = listOf(
+                record(endDate, input = 10, output = 5, source = "知到问答"),
+                record(endDate.minusDays(1), input = 1, output = 2, source = "知到问答"),
+                record(endDate, input = 30, output = 20, source = "学习通自测"),
+                record(endDate, input = 2, output = 2),
+                // 窗口外，不应计入。
+                record(endDate.minusDays(7), input = 999, output = 999, source = "学习通自测"),
+            ),
+            endDate = endDate,
+            days = 7,
+            zone = zone,
+        )
+        assertEquals(3, totals.size)
+        assertEquals(
+            listOf("学习通自测", "知到问答", "其他"),
+            totals.map { it.source },
+        )
+        assertEquals(LlmUsageSourceTotal("学习通自测", 30, 20), totals[0])
+        assertEquals(LlmUsageSourceTotal("知到问答", 11, 7), totals[1])
+        assertEquals(LlmUsageSourceTotal("其他", 2, 2), totals[2])
+        assertEquals(50L, totals[0].total)
+    }
+
+    @Test
+    fun blankSourceIsMergedIntoOther() {
+        val totals = LlmUsageStats.sourceTotals(
+            records = listOf(
+                record(endDate, input = 1, source = ""),
+                record(endDate, input = 2, source = "  "),
+                record(endDate, input = 3, source = "其他"),
+            ),
+            endDate = endDate,
+            days = 7,
+            zone = zone,
+        )
+        assertEquals(listOf(LlmUsageSourceTotal("其他", 6, 0)), totals)
+    }
+
+    @Test
+    fun dailyBySourceKeepsOneSeriesPerSourceAndFillsMissingDays() {
+        val series = LlmUsageStats.dailyBySource(
+            records = listOf(
+                record(endDate, input = 10, output = 2, source = "知到问答"),
+                record(endDate.minusDays(2), output = 4, source = "知到问答"),
+                record(endDate, input = 1, output = 1, source = "学习通自测"),
+            ),
+            endDate = endDate,
+            days = 7,
+            zone = zone,
+        )
+        assertEquals(listOf("知到问答", "学习通自测"), series.keys.toList())
+        val zhs = series.getValue("知到问答")
+        assertEquals(7, zhs.size)
+        assertEquals("11-25", zhs.first().date)
+        assertEquals("12-01", zhs.last().date)
+        assertEquals(LlmUsageDay("11-29", input = 0, output = 4), zhs[4])
+        assertEquals(LlmUsageDay("12-01", input = 10, output = 2), zhs[6])
+        assertTrue(zhs[0].total == 0L && zhs[1].total == 0L && zhs[2].total == 0L)
+
+        val cx = series.getValue("学习通自测")
+        assertEquals(7, cx.size)
+        assertEquals(LlmUsageDay("12-01", input = 1, output = 1), cx.last())
+    }
+
+    @Test
+    fun totalDailySeriesMatchesSumOfSourceSeries() {
+        val records = listOf(
+            record(endDate, input = 10, output = 5, source = "知到问答"),
+            record(endDate.minusDays(3), input = 2, output = 8, source = "学习通自测"),
+            record(endDate.minusDays(6), input = 7, source = "其他"),
+        )
+        val totals = LlmUsageStats.aggregateDaily(records, endDate, 7, zone)
+        val bySource = LlmUsageStats.dailyBySource(records, endDate, 7, zone)
+        val sourceTotals = LlmUsageStats.sourceTotals(records, endDate, 7, zone)
+
+        for (i in totals.indices) {
+            val sumInput = bySource.values.sumOf { it[i].input }
+            val sumOutput = bySource.values.sumOf { it[i].output }
+            assertEquals(totals[i].input, sumInput)
+            assertEquals(totals[i].output, sumOutput)
+        }
+        assertEquals(totals.sumOf { it.input }, sourceTotals.sumOf { it.input })
+        assertEquals(totals.sumOf { it.output }, sourceTotals.sumOf { it.output })
+        assertEquals(
+            totals.sumOf { it.total },
+            sourceTotals.sumOf { it.total },
+        )
+    }
+
+    @Test
+    fun nonPositiveDaysReturnEmptySourceAggregates() {
+        val records = listOf(record(endDate, input = 1, source = "知到问答"))
+        assertTrue(LlmUsageStats.sourceTotals(records, endDate, 0, zone).isEmpty())
+        assertTrue(LlmUsageStats.dailyBySource(records, endDate, -1, zone).isEmpty())
+    }
+
+    @Test
+    fun trimPreservesSource() {
+        val kept = LlmUsageStats.trim(
+            listOf(record(endDate, input = 1, source = "学习通自测")),
+            endDate,
+            zone,
+        )
+        assertEquals("学习通自测", kept.single().source)
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,7 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +93,8 @@ fun ZhsCoursesScreen(
     var expired by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
+    // 从课程功能页/二级页返回时保持原来的浏览位置（页面重建也能恢复）。
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     // 自动重登成功一代 +1：课程与作业一起重新拉取。
     val authGeneration by ZhsAuthCenter.generation.collectAsState()
     // 本机记着账号却已经没有会话（例如会话被清掉）时，同样走自动重登，
@@ -161,10 +165,13 @@ fun ZhsCoursesScreen(
         loading = false
     }
 
+    // 大标题在滚动时平滑收进标准标题栏；课程列表从顶栏下方滚过。
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
+            LargeFlexibleTopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = { Text("我的课程") },
                 subtitle = { Text("知到 · 智慧树") },
                 navigationIcon = {
@@ -244,6 +251,7 @@ fun ZhsCoursesScreen(
                 )
 
                 else -> LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,

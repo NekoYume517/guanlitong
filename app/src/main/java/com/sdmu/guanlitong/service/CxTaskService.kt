@@ -26,6 +26,7 @@ import com.sdmu.guanlitong.data.cx.CX_CODE_RISK
 import com.sdmu.guanlitong.data.cx.cxSignPollIntervalMs
 import com.sdmu.guanlitong.data.cx.CxCourse
 import com.sdmu.guanlitong.data.cx.CxCredStore
+import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.data.cx.CxException
 import com.sdmu.guanlitong.data.cx.CxProgressRecord
 import com.sdmu.guanlitong.data.cx.CxProgressStore
@@ -46,6 +47,10 @@ import com.sdmu.guanlitong.data.cx.CxStudyEvent
 import com.sdmu.guanlitong.data.cx.CxStudySnapshot
 import com.sdmu.guanlitong.data.cx.CxStudySnapshotStore
 import com.sdmu.guanlitong.data.cx.CxStudySummary
+import com.sdmu.guanlitong.data.cx.CxWorkAiSettings
+import com.sdmu.guanlitong.data.cx.CxWorkAnswerer
+import com.sdmu.guanlitong.data.cx.CxWorkLlmAnswerer
+import com.sdmu.guanlitong.data.llm.LlmAssistant
 import com.sdmu.guanlitong.data.cx.cxSignModeLabel
 import com.sdmu.guanlitong.data.cx.displayName
 import com.sdmu.guanlitong.data.cx.signAccountKey
@@ -88,6 +93,12 @@ class CxTaskService : Service() {
     private var studyCourse: CxCourse? = null
     private var studyOnlyJobid: String? = null
 
+    /** 多课程批次的课程清单（单课程时为空），断点快照按它逐课写入。 */
+    private val studyCourses = mutableListOf<CxCourse>()
+
+    /** 批次内每门课的协程，用于「取消单门」与隔离收尾。 */
+    private val courseJobs = mutableMapOf<String, Job>()
+
     /** 每次开始/恢复加一，避免上一轮 job 的收尾清掉新一轮的断点。 */
     private var studyGeneration = 0
 
@@ -118,8 +129,10 @@ class CxTaskService : Service() {
             null -> return restoreOnStickyRestart()
 
             ACTION_CANCEL -> {
+                courseJobs.values.forEach { it.cancel() }
+                courseJobs.clear()
                 job?.cancel()
-                CxTaskStatus.finish("已取消")
+                CxTaskStatus.finishAll("已取消")
                 notify("已取消")
                 // 签到监控还开着就继续跑：摘掉刷课那条通知，把前台交还签到，
                 // 不能把服务和签到监控一起停掉。
@@ -131,6 +144,30 @@ class CxTaskService : Service() {
                     stopForegroundAndSelf()
                     START_NOT_STICKY
                 }
+            }
+
+            ACTION_CANCEL_COURSE -> {
+                // 只取消这一门；其余课程照常跑，批次全部结束时再统一收尾。
+                val courseId = intent.getStringExtra(EXTRA_COURSE_ID)
+                if (!courseId.isNullOrBlank()) {
+                    courseJobs.remove(courseId)?.cancel()
+                    notify("已取消一门课程")
+                }
+                return START_STICKY
+            }
+
+            ACTION_RESTORE_STUDY -> {
+                // 划掉任务/闹钟兜底后的刷课恢复；已经在跑就不重复开一批。
+                if (studyRunning()) return START_STICKY
+                val loggedIn = try {
+                    CxRepository(applicationContext).loggedIn
+                } catch (e: Throwable) {
+                    Log.w(TAG, "restore study: login state read failed", e)
+                    false
+                }
+                val restored = restorePendingStudy(loggedIn)
+                if (!restored && signJob?.isActive != true) stopSelf()
+                return if (restored) START_STICKY else START_NOT_STICKY
             }
 
             ACTION_START_SIGN -> {
@@ -170,6 +207,8 @@ class CxTaskService : Service() {
                 val onlyJobid = intent.getStringExtra(EXTRA_JOBID)?.takeIf { it.isNotBlank() }
                 studyCourse = course
                 studyOnlyJobid = onlyJobid
+                studyCourses.clear()
+                courseJobs.clear()
                 val generation = ++studyGeneration
                 saveInitialRecoverySnapshot(course, onlyJobid)
                 startForegroundNotification("${course.name} · 准备中")
@@ -194,6 +233,43 @@ class CxTaskService : Service() {
                     }
                 }
             }
+
+            ACTION_START_MULTI -> {
+                val courses = coursesFrom(intent).take(CxTaskStatus.MAX_SLOTS)
+                if (courses.isEmpty()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                studyCourse = null
+                studyOnlyJobid = null
+                studyCourses.clear()
+                studyCourses += courses
+                courseJobs.clear()
+                val generation = ++studyGeneration
+                courses.forEach { saveInitialCourseSnapshot(it) }
+                startForegroundNotification(
+                    if (courses.size > 1) "正在刷 ${courses.size} 门课程 · 准备中"
+                    else "${courses.first().name} · 准备中",
+                )
+                job?.cancel()
+                job = scope.launch {
+                    val wakeLock = BrushWakeLock.create(this@CxTaskService, WAKE_LOCK_TAG)
+                    if (wakeLock.acquire()) {
+                        Log.i(TAG, "batch wake lock acquired")
+                    } else {
+                        Log.w(TAG, "batch wake lock unavailable")
+                    }
+                    try {
+                        runBatch(courses)
+                    } finally {
+                        wakeLock.release()
+                        if (generation == studyGeneration && !CxTaskStatus.state.value.running) {
+                            snapshots.clear(SnapshotKind.CX_STUDY.value)
+                            snapshots.clearAllCourses(SnapshotKind.CX_STUDY.value)
+                        }
+                    }
+                }
+            }
         }
         // 默认粘性：被系统杀掉后由系统重新拉起。null intent 分支只恢复签到监控，
         // 刷课 job 不随进程重启恢复；没有可恢复的监控就退出。
@@ -210,9 +286,17 @@ class CxTaskService : Service() {
             val appContext = applicationContext
             val monitorEnabled = CxSignStore(appContext).settings().monitorEnabled
             val loggedIn = CxRepository(appContext).loggedIn
-            if (shouldScheduleTaskRemovedRestart(loggedIn, monitorEnabled)) {
+            // 未完成的刷课断点且已在电池优化白名单内：复用同一个延迟重启闹钟再拉一次。
+            val studyPending = loggedIn &&
+                BatteryOptimization.isIgnored(appContext) &&
+                StudyRecovery.hasPending(appContext)
+            if (shouldScheduleTaskRemovedRestart(loggedIn, monitorEnabled) || studyPending) {
                 CxKeepAlive.scheduleRestart(appContext)
-                Log.i(TAG, "task removed: schedule sign restart in 5s")
+                Log.i(
+                    TAG,
+                    "task removed: schedule restart in 5s sign=${monitorEnabled && loggedIn} " +
+                        "study=$studyPending",
+                )
             }
         } catch (e: Throwable) {
             Log.w(TAG, "task removed: schedule failed", e)
@@ -274,12 +358,43 @@ class CxTaskService : Service() {
         super.onDestroy()
     }
 
+    /**
+     * 启动共享的系统悬浮窗管理器：它订阅 [BrushTaskRegistry]，所有刷课/刷时长
+     * 任务都会汇总到同一个窗；权限/开关/异常都在管理器内部处理，不影响刷课。
+     */
+    private fun maybeShowOverlay() {
+        try {
+            BrushOverlayManager.ensureStarted(this)
+        } catch (e: Throwable) {
+            Log.w(TAG, "overlay ensure failed", e)
+        }
+    }
+
+    /**
+     * 按「章节任务点 AI」开关构建网关：设置关闭或无可用模型时不注入作答器，
+     * 扫描/刷课就只处理音视频任务点。
+     */
+    private fun studyGateway(): CxRemoteStudyGateway {
+        val answerer = workAnswererOrNull()
+        return CxRemoteStudyGateway(CxRepository(applicationContext), answerer)
+    }
+
+    private fun workAnswererOrNull(): CxWorkAnswerer? = try {
+        val settings = CxWorkAiSettings(applicationContext)
+        val hasModel = LlmAssistant.hasConfiguredModel(applicationContext)
+        if (settings.enabled(hasModel)) CxWorkLlmAnswerer(applicationContext) else null
+    } catch (e: Throwable) {
+        Log.w(TAG, "work AI setting read failed", e)
+        null
+    }
+
     private suspend fun runStudy(course: CxCourse, onlyJobid: String? = null) {
         Log.i(TAG, "start course=${course.name} onlyJobid=$onlyJobid")
         CxTaskStatus.start(course.name, "扫描章节")
         notify("${course.name} · 扫描章节")
+        maybeShowOverlay()
 
-        val gateway = CxRemoteStudyGateway(CxRepository(applicationContext))
+        val gateway = studyGateway()
         // 刷课开始前的可靠进度；结束时只在这个基线上累加，避免刷课途中详情页扫描造成重复计数。
         val progressBefore = progressForCourse(course)
         val summary = try {
@@ -306,8 +421,8 @@ class CxTaskService : Service() {
             summary.cancelled -> "已取消"
             missed.isNotEmpty() ->
                 "部分失败：通过 ${summary.passed}/${summary.total}，$missedText 未取到，未计入完成"
-            summary.total == 0 -> "没有未通过的音视频任务点"
-            summary.allPassed -> "完成：${summary.total} 个音视频任务点全部通过"
+            summary.total == 0 -> "没有未通过的任务点"
+            summary.allPassed -> "完成：${summary.total} 个任务点全部通过"
             else -> "结束：通过 ${summary.passed}/${summary.total}，未通过 ${summary.failed}"
         }
         Log.i(TAG, "finish course=${course.name} total=${summary.total} " +
@@ -339,6 +454,186 @@ class CxTaskService : Service() {
         }
         notify(text, final = true)
         finishStudyForeground()
+    }
+
+    /**
+     * 多课程批次：每门课一个协程 + 独立引擎，错峰启动；单门失败只记录该课错误，
+     * 不影响其它课程。整批共用一个 wake lock，全部结束后统一终态通知。
+     */
+    private suspend fun runBatch(courses: List<CxCourse>) {
+        CxTaskStatus.startBatch(courses)
+        notify(if (courses.size > 1) "正在刷 ${courses.size} 门课程 · 扫描章节" else "${courses.first().name} · 扫描章节")
+        maybeShowOverlay()
+        BatchOrchestrator.run(
+            courses = courses,
+            staggerMs = ::batchStaggerMs,
+            onLaunched = { course, job -> courseJobs[course.courseId] = job },
+            onError = { course, error ->
+                CxTaskStatus.finishCourse(
+                    courseId = course.courseId,
+                    message = "已中止：${error.cxMessage()}",
+                    error = error.cxMessage(),
+                )
+            },
+            runCourse = { course -> runCourseInBatch(course) },
+        )
+        courseJobs.clear()
+        val states = CxTaskStatus.state.value.courses
+        val total = states.size
+        val okCount = states.count {
+            it.error == null && it.incomplete == null && !it.message.startsWith("已取消")
+        }
+        val text = when {
+            states.isEmpty() -> "已结束"
+            states.all { it.message.startsWith("已取消") } -> "已取消"
+            okCount == total -> "批量完成：$total 门课程全部通过"
+            else -> "批量结束：$okCount/$total 门全部通过，其余见进度页"
+        }
+        Log.i(TAG, "batch finish total=$total ok=$okCount text=$text")
+        CxTaskStatus.finishAll(text)
+        notify(text, final = true)
+        finishStudyForeground()
+    }
+
+    /** 单门课在批次里的执行与收尾；异常只落在本课状态上。 */
+    private suspend fun runCourseInBatch(course: CxCourse) {
+        CxTaskStatus.updateCourse(course.courseId) {
+            it.copy(phase = "扫描章节", running = true, message = "正在扫描章节")
+        }
+        val gateway = studyGateway()
+        val progressBefore = progressForCourse(course)
+        try {
+            val summary = CxStudyEngine(gateway).run(course) { event ->
+                handleCourseEvent(course.courseId, event)
+            }
+            val error = summary.fatalError
+            val missed = summary.missedChapters
+            val missedText = if (missed.size <= 3) {
+                missed.joinToString("、")
+            } else {
+                missed.take(3).joinToString("、") + " 等 ${missed.size} 章"
+            }
+            val text = when {
+                error != null && missed.isNotEmpty() ->
+                    "部分失败：通过 ${summary.passed}/${summary.total}，$missedText 未取到（未计入完成）；重扫中止：$error"
+
+                error != null -> "已中止：$error"
+                summary.cancelled -> "已取消"
+                missed.isNotEmpty() ->
+                    "部分失败：通过 ${summary.passed}/${summary.total}，$missedText 未取到，未计入完成"
+
+                summary.total == 0 -> "没有未通过的任务点"
+                summary.allPassed -> "完成：${summary.total} 个任务点全部通过"
+                else -> "结束：通过 ${summary.passed}/${summary.total}，未通过 ${summary.failed}"
+            }
+            Log.i(
+                TAG,
+                "course done course=${course.name} total=${summary.total} passed=${summary.passed} " +
+                    "failed=${summary.failed} missed=${missed.size} error=$error text=$text",
+            )
+            writeProgressFromBrush(course, summary, error, missed.size, progressBefore)
+            if (CompletionRules.cxStudyCompleted(
+                    total = summary.total,
+                    passed = summary.passed,
+                    allPassed = summary.allPassed,
+                    fatalError = error,
+                    missedCount = missed.size,
+                    cancelled = summary.cancelled,
+                )
+            ) {
+                RecentFeatureStore.get(applicationContext).recordCompletion(
+                    RecentCompletionSummary.CX_STUDY_DONE,
+                    metric = summary.passed,
+                    source = RecentCompletionSource.AUTO,
+                )
+            }
+            CxTaskStatus.finishCourse(
+                courseId = course.courseId,
+                message = text,
+                error = error,
+                incomplete = missed.takeIf { it.isNotEmpty() }?.let { "${it.size} 章未取到" },
+            )
+        } catch (e: CancellationException) {
+            CxTaskStatus.finishCourse(course.courseId, "已取消")
+            throw e
+        } catch (e: Throwable) {
+            CxTaskStatus.finishCourse(
+                courseId = course.courseId,
+                message = "已中止：${e.cxMessage()}",
+                error = e.cxMessage(),
+            )
+        } finally {
+            snapshots.clearCourse(SnapshotKind.CX_STUDY.value, course.courseId)
+            notify(batchNoticeText())
+        }
+    }
+
+    /** 批次内某门课的事件 → 该课状态；聚合字段由 CxTaskStatus 同步。 */
+    private fun handleCourseEvent(courseId: String, event: CxStudyEvent) {
+        when (event) {
+            is CxStudyEvent.Scanned -> {
+                val text = buildString {
+                    append("待刷 ${event.total} 个任务点")
+                    if (event.videoCount > 0 || event.audioCount > 0) {
+                        append("（视频 ${event.videoCount} / 音频 ${event.audioCount}）")
+                    }
+                    if (event.missedChapters.isNotEmpty()) {
+                        append("，${event.missedChapters.size} 章未取到")
+                    }
+                }
+                CxTaskStatus.updateCourse(courseId) {
+                    it.copy(
+                        phase = if (event.round == 1) "第 1 轮" else "第 2 轮重刷",
+                        total = event.total,
+                        currentIndex = 0,
+                        message = text,
+                    )
+                }
+            }
+
+            is CxStudyEvent.TaskStarted -> CxTaskStatus.updateCourse(courseId) {
+                it.copy(
+                    phase = if (event.round == 1) "第 1 轮" else "第 2 轮重刷",
+                    currentIndex = event.index,
+                    total = event.total,
+                    currentTask = event.task.card.displayName,
+                    position = 0,
+                    duration = 0,
+                )
+            }
+
+            is CxStudyEvent.TaskProgress -> CxTaskStatus.updateCourse(courseId) {
+                it.copy(
+                    currentIndex = event.index,
+                    total = event.total,
+                    position = event.progress.position,
+                    duration = event.progress.duration,
+                )
+            }
+
+            is CxStudyEvent.TaskFinished -> CxTaskStatus.updateCourse(courseId) {
+                it.copy(message = event.message)
+            }
+
+            is CxStudyEvent.Relogin -> CxTaskStatus.updateCourse(courseId) {
+                it.copy(message = event.reason)
+            }
+
+            is CxStudyEvent.Finished -> Unit
+        }
+        notify(batchNoticeText())
+    }
+
+    private fun batchStaggerMs(index: Int): Long =
+        BatchStagger.delayMs(index, kotlin.random.Random.nextLong(0, BatchStagger.JITTER_MS + 1))
+
+    /** 通知文案：多课程时汇总「正在刷 N/8 门」并带焦点课进度。 */
+    private fun batchNoticeText(): String {
+        val state = CxTaskStatus.state.value
+        if (state.courses.isEmpty()) return state.message
+        val running = state.courses.count { it.running }
+        val focus = state.courses.firstOrNull { it.running } ?: return "正在刷 $running/${CxTaskStatus.MAX_SLOTS} 门"
+        return "正在刷 $running/${CxTaskStatus.MAX_SLOTS} 门 · ${focus.name} ${focus.currentIndex}/${focus.total}"
     }
 
     /**
@@ -517,6 +812,32 @@ private fun persistStudySnapshot(state: CxTaskState) {
  */
 private fun persistRecoverySnapshot(state: CxTaskState) {
     if (!state.running) return
+    if (state.courses.isNotEmpty()) {
+        // 多课程：每门正在跑的课各写一条，按 courseId 节流，互不影响。
+        val byId = studyCourses.associateBy { it.courseId }
+        state.courses.filter { it.running }.forEach { run ->
+            val course = byId[run.courseId] ?: return@forEach
+            snapshots.saveCourseThrottled(
+                TaskSnapshot(
+                    kind = SnapshotKind.CX_STUDY.value,
+                    savedAt = System.currentTimeMillis(),
+                    courseId = course.courseId,
+                    clazzId = course.clazzId,
+                    personId = course.personId,
+                    courseName = course.name,
+                    teacher = course.teacher,
+                    coverUrl = course.coverUrl,
+                    link = course.link,
+                    itemId = "",
+                    currentIndex = run.currentIndex,
+                    total = run.total,
+                    currentName = run.currentTask,
+                    message = run.message,
+                ),
+            )
+        }
+        return
+    }
     val course = studyCourse ?: return
     snapshots.saveThrottled(
         TaskSnapshot(
@@ -555,6 +876,23 @@ private fun saveInitialRecoverySnapshot(course: CxCourse, onlyJobid: String?) {
     )
 }
 
+/** 多课程批次开始：逐课写一条初始快照（courseId 独立 key）。 */
+private fun saveInitialCourseSnapshot(course: CxCourse) {
+    snapshots.writeCourse(
+        TaskSnapshot(
+            kind = SnapshotKind.CX_STUDY.value,
+            savedAt = System.currentTimeMillis(),
+            courseId = course.courseId,
+            clazzId = course.clazzId,
+            personId = course.personId,
+            courseName = course.name,
+            teacher = course.teacher,
+            coverUrl = course.coverUrl,
+            link = course.link,
+        ),
+    )
+}
+
 private fun snapshotCourse(snapshot: TaskSnapshot): CxCourse? =
     snapshot.courseId.takeIf { it.isNotBlank() }?.let {
         CxCourse(
@@ -573,7 +911,14 @@ private fun snapshotCourse(snapshot: TaskSnapshot): CxCourse? =
  * 否则清掉断点并发一次说明，避免断点一直挂着或反复重试。
  */
 private fun restorePendingStudy(loggedIn: Boolean): Boolean {
-    val snapshot = snapshots.read(SnapshotKind.CX_STUDY.value) ?: return false
+    val kind = SnapshotKind.CX_STUDY.value
+    // 多课程断点优先：逐课快照，恢复全部未完成的 ≤8 门。
+    val courseSnapshots = snapshots.readCourses(kind)
+    if (courseSnapshots.isNotEmpty()) {
+        return restoreBatch(courseSnapshots, kind, loggedIn)
+    }
+
+    val snapshot = snapshots.read(kind) ?: return false
     val decision = TaskSnapshotPolicy.decide(
         snapshot = snapshot,
         autoResumeEnabled = recovery.autoResumeEnabled,
@@ -587,13 +932,15 @@ private fun restorePendingStudy(loggedIn: Boolean): Boolean {
         else -> null
     }
     if (reason != null || course == null) {
-        snapshots.clear(SnapshotKind.CX_STUDY.value)
+        snapshots.clear(kind)
         notifyStudyNotResumed(snapshot, reason ?: "断点不完整")
         return false
     }
 
     studyCourse = course
     studyOnlyJobid = snapshot.itemId.takeIf { it.isNotBlank() }
+    studyCourses.clear()
+    courseJobs.clear()
     val generation = ++studyGeneration
     startForegroundNotification("${course.name} · 恢复中")
     job = scope.launch {
@@ -608,11 +955,83 @@ private fun restorePendingStudy(loggedIn: Boolean): Boolean {
         } finally {
             wakeLock.release()
             if (generation == studyGeneration && !CxTaskStatus.state.value.running) {
-                snapshots.clear(SnapshotKind.CX_STUDY.value)
+                snapshots.clear(kind)
             }
         }
     }
     Log.i(TAG, "study restored course=${course.name} jobid=${snapshot.itemId}")
+    return true
+}
+
+/**
+ * 逐课断点恢复：跳过过期/自动恢复关闭/信息不全的课，其余 ≤8 门按同一套
+ * 错峰并发重跑；恢复到一半失败的单课由 runCourseInBatch 记错，不影响其它。
+ */
+private fun restoreBatch(
+    courseSnapshots: List<TaskSnapshot>,
+    kind: String,
+    loggedIn: Boolean,
+): Boolean {
+    if (!loggedIn) {
+        courseSnapshots.forEach { snapshots.clearCourse(kind, it.courseId) }
+        notifyStudyNotResumed(courseSnapshots.first(), "未登录学习通")
+        return false
+    }
+    val now = System.currentTimeMillis()
+    val restore = mutableListOf<CxCourse>()
+    var dropReason: String? = null
+    courseSnapshots.forEach { snapshot ->
+        val decision = TaskSnapshotPolicy.decide(
+            snapshot = snapshot,
+            autoResumeEnabled = recovery.autoResumeEnabled,
+            now = now,
+        )
+        val course = snapshotCourse(snapshot)
+        when {
+            decision != ResumeDecision.RESUME -> {
+                if (dropReason == null) dropReason = TaskSnapshotPolicy.reasonOf(decision)
+                snapshots.clearCourse(kind, snapshot.courseId)
+            }
+
+            course == null -> {
+                if (dropReason == null) dropReason = "断点缺少课程信息"
+                snapshots.clearCourse(kind, snapshot.courseId)
+            }
+
+            else -> restore += course
+        }
+    }
+    if (restore.isEmpty()) {
+        notifyStudyNotResumed(courseSnapshots.first(), dropReason ?: "断点不完整")
+        return false
+    }
+
+    val picked = restore.take(CxTaskStatus.MAX_SLOTS)
+    studyCourse = null
+    studyOnlyJobid = null
+    studyCourses.clear()
+    studyCourses += picked
+    courseJobs.clear()
+    val generation = ++studyGeneration
+    startForegroundNotification("正在恢复 ${picked.size} 门课程")
+    job = scope.launch {
+        val wakeLock = BrushWakeLock.create(this@CxTaskService, WAKE_LOCK_TAG)
+        if (wakeLock.acquire()) {
+            Log.i(TAG, "wake lock acquired (batch restore)")
+        } else {
+            Log.w(TAG, "wake lock unavailable (batch restore)")
+        }
+        try {
+            runBatch(picked)
+        } finally {
+            wakeLock.release()
+            if (generation == studyGeneration && !CxTaskStatus.state.value.running) {
+                snapshots.clear(kind)
+                snapshots.clearAllCourses(kind)
+            }
+        }
+    }
+    Log.i(TAG, "batch restored courses=${picked.size}")
     return true
 }
 
@@ -931,7 +1350,13 @@ private fun handleEvent(event: CxStudyEvent) {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("学习通 · ${state.courseName.ifEmpty { "刷课" }}")
+            .setContentTitle(
+                if (state.courses.size > 1) {
+                    "学习通 · 刷课 ${state.courses.count { it.running }}/${CxTaskStatus.MAX_SLOTS} 门"
+                } else {
+                    "学习通 · ${state.courseName.ifEmpty { "刷课" }}"
+                },
+            )
             .setContentText(text)
             .setOnlyAlertOnce(true)
             .setOngoing(state.running)
@@ -989,6 +1414,26 @@ private fun handleEvent(event: CxStudyEvent) {
         )
     }
 
+    /** 批量意图里按并行数组还原课程清单（只带标识，不含任何会话信息）。 */
+    private fun coursesFrom(intent: Intent): List<CxCourse> {
+        val ids = intent.getStringArrayListExtra(EXTRA_COURSE_IDS) ?: return emptyList()
+        val clazz = intent.getStringArrayListExtra(EXTRA_CLAZZ_IDS) ?: emptyList<String>()
+        val persons = intent.getStringArrayListExtra(EXTRA_PERSON_IDS) ?: emptyList<String>()
+        val names = intent.getStringArrayListExtra(EXTRA_COURSE_NAMES) ?: emptyList<String>()
+        return ids.mapIndexedNotNull { index, id ->
+            val courseId = id.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+            CxCourse(
+                courseId = courseId,
+                clazzId = clazz.getOrNull(index).orEmpty(),
+                personId = persons.getOrNull(index).orEmpty(),
+                name = names.getOrNull(index).orEmpty().ifEmpty { "学习通课程" },
+                teacher = "",
+                coverUrl = "",
+                link = "",
+            )
+        }
+    }
+
     private fun courseFrom(intent: Intent): CxCourse? {
         val courseId = intent.getStringExtra(EXTRA_COURSE_ID) ?: return null
         return CxCourse(
@@ -1021,7 +1466,10 @@ private fun handleEvent(event: CxStudyEvent) {
 
         const val ACTION_START_STUDY = "com.sdmu.guanlitong.cx.START_STUDY"
         const val ACTION_START_TASK = "com.sdmu.guanlitong.cx.START_TASK"
+        const val ACTION_START_MULTI = "com.sdmu.guanlitong.cx.START_MULTI"
         const val ACTION_CANCEL = "com.sdmu.guanlitong.cx.CANCEL"
+        const val ACTION_CANCEL_COURSE = "com.sdmu.guanlitong.cx.CANCEL_COURSE"
+        const val ACTION_RESTORE_STUDY = "com.sdmu.guanlitong.cx.RESTORE_STUDY"
         const val ACTION_START_SIGN = "com.sdmu.guanlitong.cx.START_SIGN"
         const val ACTION_STOP_SIGN = "com.sdmu.guanlitong.cx.STOP_SIGN"
 
@@ -1034,6 +1482,10 @@ private fun handleEvent(event: CxStudyEvent) {
         private const val EXTRA_PERSON_ID = "personId"
         private const val EXTRA_COURSE_NAME = "courseName"
         private const val EXTRA_JOBID = "jobid"
+        private const val EXTRA_COURSE_IDS = "courseIds"
+        private const val EXTRA_CLAZZ_IDS = "clazzIds"
+        private const val EXTRA_PERSON_IDS = "personIds"
+        private const val EXTRA_COURSE_NAMES = "courseNames"
 
         /** @param jobid 非空时只刷这个任务点。 */
         fun startStudy(context: Context, course: CxCourse, jobid: String? = null) {
@@ -1047,9 +1499,36 @@ private fun handleEvent(event: CxStudyEvent) {
             context.startForegroundService(intent)
         }
 
+        /** 最多 8 门课并发刷；重复 courseId 自动去重，超出部分截断。 */
+        fun startMulti(context: Context, courses: List<CxCourse>) {
+            val picked = courses.distinctBy { it.courseId }.take(CxTaskStatus.MAX_SLOTS)
+            if (picked.isEmpty()) return
+            val intent = Intent(context, CxTaskService::class.java)
+                .setAction(ACTION_START_MULTI)
+                .putStringArrayListExtra(EXTRA_COURSE_IDS, ArrayList(picked.map { it.courseId }))
+                .putStringArrayListExtra(EXTRA_CLAZZ_IDS, ArrayList(picked.map { it.clazzId }))
+                .putStringArrayListExtra(EXTRA_PERSON_IDS, ArrayList(picked.map { it.personId }))
+                .putStringArrayListExtra(EXTRA_COURSE_NAMES, ArrayList(picked.map { it.name }))
+            context.startForegroundService(intent)
+        }
+
+        /** 只取消某一门课，其余课程继续。 */
+        fun cancelCourse(context: Context, courseId: String) {
+            val intent = Intent(context, CxTaskService::class.java)
+                .setAction(ACTION_CANCEL_COURSE)
+                .putExtra(EXTRA_COURSE_ID, courseId)
+            context.startService(intent)
+        }
+
         fun cancel(context: Context) {
             val intent = Intent(context, CxTaskService::class.java).setAction(ACTION_CANCEL)
             context.startService(intent)
+        }
+
+        /** 划掉任务/闹钟兜底后请求恢复刷课断点（服务内会再判断登录态与是否已在跑）。 */
+        fun startStudyRestore(context: Context) {
+            val intent = Intent(context, CxTaskService::class.java).setAction(ACTION_RESTORE_STUDY)
+            context.startForegroundService(intent)
         }
 
         /** 开启自动签到后调用；开关关闭时调 [stopSign]。 */

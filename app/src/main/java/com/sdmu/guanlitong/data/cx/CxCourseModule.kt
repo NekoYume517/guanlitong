@@ -1,7 +1,6 @@
 package com.sdmu.guanlitong.data.cx
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PlayLesson
 import androidx.compose.material.icons.outlined.Quiz
@@ -28,8 +27,7 @@ data class CxCourseModule(
 /**
  * 课程功能页的模块列表，顺序即展示顺序。
  *
- * 章节刷课与资料已接入；作业等学习通侧能力还没对接，先如实标成未接入，
- * 等对应数据层与页面落地后再把 target 填上。
+ * 章节刷课、资料与自测已接入；暂不展示作业等未接入模块，只保留真实可用的入口。
  */
 val cxCourseModules: List<CxCourseModule> = listOf(
     CxCourseModule(
@@ -45,13 +43,6 @@ val cxCourseModules: List<CxCourseModule> = listOf(
         description = "课程资料与课件",
         icon = Icons.Outlined.Description,
         target = CxPage.Materials,
-    ),
-    CxCourseModule(
-        id = "works",
-        title = "作业",
-        description = "课程作业与提交",
-        icon = Icons.Outlined.Assignment,
-        target = null,
     ),
     CxCourseModule(
         id = "selftest",

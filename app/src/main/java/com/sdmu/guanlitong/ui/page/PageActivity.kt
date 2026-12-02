@@ -16,7 +16,9 @@ import androidx.compose.ui.platform.LocalContext
 import com.sdmu.guanlitong.data.AppRepository
 import com.sdmu.guanlitong.ui.AppForeground
 import com.sdmu.guanlitong.ui.isForegroundActivity
+import com.sdmu.guanlitong.service.BrushOverlayManager
 import com.sdmu.guanlitong.ui.components.BrushBallHost
+import com.sdmu.guanlitong.ui.components.BrushBallOpenGuard
 import com.sdmu.guanlitong.ui.components.StudyBallPresence
 import com.sdmu.guanlitong.ui.zhs.ZhsReloginDialog
 import com.sdmu.guanlitong.ui.components.brushTaskRoute
@@ -51,8 +53,12 @@ class PageActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        StudyBallPresence.attach(this)
         AppForeground.attach(this)
+        // 只有整个 App 从后台回来才恢复全局悬浮窗；应用内切换 Activity 不恢复。
+        if (AppForeground.consumeReturnedFromBackground()) {
+            BrushOverlayManager.onAppForeground(this)
+        }
+        StudyBallPresence.attach(this)
     }
 
     override fun onPause() {
@@ -94,7 +100,14 @@ private fun PageBody(route: String) {
             content()
             BrushBallHost(
                 onOpenTask = { task ->
-                    brushTaskRoute(activity, task)?.let { PageActivity.start(activity, it) }
+                    val target = brushTaskRoute(activity, task)
+                    // 已经在同一个任务页（同路径，忽略 query）：再点球什么都不做，避免无限叠页。
+                    if (target != null &&
+                        !BrushBallOpenGuard.isSamePage(route, target) &&
+                        BrushBallOpenGuard.allow(android.os.SystemClock.uptimeMillis())
+                    ) {
+                        PageActivity.start(activity, target)
+                    }
                 },
             )
         }

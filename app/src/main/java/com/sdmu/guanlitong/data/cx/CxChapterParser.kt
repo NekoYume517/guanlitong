@@ -63,6 +63,9 @@ object CxChapterParser {
 
         val defaults = marg.optJSONObject("defaults")
         val reportUrl = defaults?.optString("reportUrl").orEmpty()
+        // 作业/章节测验取题接口需要 defaults 里的 ktoken 与 knowledgeid。
+        val ktoken = defaults?.optString("ktoken").orEmpty()
+        val knowledgeid = defaults?.optString("knowledgeid").orEmpty()
         val attachments = marg.optJSONArray("attachments")
         if (attachments == null || attachments.length() == 0) {
             return CxChapterPage(emptyList(), studyEnc)
@@ -92,6 +95,9 @@ object CxChapterParser {
                         ends = intOf(att, "ends"),
                         otherInfo = att.optString("otherInfo"),
                         reportUrl = reportUrl,
+                        enc = att.optString("enc"),
+                        ktoken = ktoken,
+                        knowledgeid = knowledgeid,
                     ),
                 )
             }

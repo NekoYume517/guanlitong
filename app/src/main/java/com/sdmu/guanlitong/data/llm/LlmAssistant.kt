@@ -40,6 +40,7 @@ object LlmAssistant {
         configId: String? = null,
         temperature: Double? = null,
         maxTokens: Int? = null,
+        source: String = LlmUsageStats.DEFAULT_SOURCE,
     ): Flow<LlmStreamEvent> {
         val appContext = context.applicationContext
         return flow {
@@ -91,6 +92,7 @@ object LlmAssistant {
                                 output = usage.outputTokens,
                                 model = config.model,
                                 configId = config.id,
+                                source = source,
                             )
                         }
                     }
@@ -106,6 +108,7 @@ object LlmAssistant {
         configId: String? = null,
         temperature: Double? = null,
         maxTokens: Int? = null,
+        source: String = LlmUsageStats.DEFAULT_SOURCE,
     ): Flow<LlmStreamEvent> = stream(
         context = context,
         messages = listOf(LlmMessage(role = "user", text = prompt)),
@@ -113,6 +116,7 @@ object LlmAssistant {
         configId = configId,
         temperature = temperature,
         maxTokens = maxTokens,
+        source = source,
     )
 
     /** 非流式便捷入口：消费整个流并聚合增量文本。 */
@@ -123,6 +127,7 @@ object LlmAssistant {
         configId: String? = null,
         temperature: Double? = null,
         maxTokens: Int? = null,
+        source: String = LlmUsageStats.DEFAULT_SOURCE,
     ): LlmAssistantResult {
         val events = stream(
             context = context,
@@ -131,6 +136,7 @@ object LlmAssistant {
             configId = configId,
             temperature = temperature,
             maxTokens = maxTokens,
+            source = source,
         ).toList()
         return collectText(events)
     }

@@ -88,6 +88,7 @@ import com.sdmu.guanlitong.service.CxTaskService
 import com.sdmu.guanlitong.ui.account.AccountScreen
 import com.sdmu.guanlitong.ui.account.GrabLoginCard
 import com.sdmu.guanlitong.ui.components.BrushBallHost
+import com.sdmu.guanlitong.ui.components.BrushBallOpenGuard
 import com.sdmu.guanlitong.ui.components.brushTaskRoute
 import com.sdmu.guanlitong.ui.cx.CxKeepAliveGuideDialog
 import com.sdmu.guanlitong.ui.cx.CxStudyBallPreview
@@ -562,7 +563,12 @@ fun AppRoot(repository: AppRepository) {
                 // 统一宿主：只有当前 resume 的 Activity 渲染这个球，PageActivity 也会挂同一个。
                 BrushBallHost(
                     onOpenTask = { task ->
-                        brushTaskRoute(context, task)?.let(::goForward)
+                        // 连点防抖；根页是否已在任务页由 goForward 的 600ms 同路由去重兜底。
+                        brushTaskRoute(context, task)?.let { target ->
+                            if (BrushBallOpenGuard.allow(android.os.SystemClock.uptimeMillis())) {
+                                goForward(target)
+                            }
+                        }
                     },
                     bottomAvoid = ballBottomAvoid,
                 )

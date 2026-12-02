@@ -28,7 +28,10 @@ import com.sdmu.guanlitong.data.SportsyunPage
 import com.sdmu.guanlitong.data.ZhsPage
 import com.sdmu.guanlitong.data.cx.CxCourse
 import com.sdmu.guanlitong.data.cx.CxCourseIndex
+import com.sdmu.guanlitong.data.cx.CxNoticeEntity
+import com.sdmu.guanlitong.data.cx.CxNoticeStore
 import com.sdmu.guanlitong.data.cx.CxRepository
+import com.sdmu.guanlitong.data.cx.signAccountKey
 import com.sdmu.guanlitong.data.cx.CxSelfTestRepository
 import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.data.cx.CxCredStore
@@ -55,7 +58,9 @@ import com.sdmu.guanlitong.ui.cx.CxCourseDetailScreen
 import com.sdmu.guanlitong.ui.cx.CxCourseHomeScreen
 import com.sdmu.guanlitong.ui.cx.CxCoursesScreen
 import com.sdmu.guanlitong.ui.cx.CxGestureSignScreen
+import com.sdmu.guanlitong.ui.cx.CxInboxDetailScreen
 import com.sdmu.guanlitong.ui.cx.CxInboxScreen
+import com.sdmu.guanlitong.ui.navigation.CxInboxDetailRequests
 import com.sdmu.guanlitong.ui.cx.CxMaterialsScreen
 import com.sdmu.guanlitong.ui.cx.CxSelfTestAnswerScreen
 import com.sdmu.guanlitong.ui.cx.CxSelfTestCaptchaDialog
@@ -116,6 +121,7 @@ import com.sdmu.guanlitong.ui.zhs.ZhsBrushProgressScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsChaptersScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsCourseHomeScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsCoursesScreen
+import com.sdmu.guanlitong.ui.zhs.ZhsQaAnswerScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsQaScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsReportScreen
 import kotlinx.coroutines.launch
@@ -577,19 +583,27 @@ fun CxPageRoute(page: CxPage, nav: PageNavigator) {
         nav.open(Routes.cxCourseHome(course.courseId, course.clazzId))
     }
     val openWork = { url: String, title: String -> nav.open(Routes.cxWork(WorkRequests.put(url, title))) }
+    // 收件箱详情改为独立 Activity：整条通知只进内存句柄，路由只带一次性 key。
+    val openInboxDetail = { notice: CxNoticeEntity, courseName: String, activeName: String ->
+        val handle = CxInboxDetailRequests.put(
+            CxInboxDetailRequests.Payload(notice, courseName, activeName),
+        )
+        nav.open(Routes.cxInboxDetail(handle))
+    }
     when (page) {
         CxPage.Courses, CxPage.CourseDetail, CxPage.Materials, CxPage.SelfTest ->
             CxCoursesScreen(
             onBack = { nav.back() },
             onOpenAccount = { nav.open(Routes.account("cx")) },
             onOpenCourse = openCourse,
+            onOpenStudy = { nav.open(Routes.CX_STUDY) },
         )
         CxPage.Sign -> CxSignScreen(
             onBack = { nav.back() },
             onOpenAccount = { nav.open(Routes.account("cx")) },
             onOpenSettings = { nav.open(Routes.cx(CxPage.SignSettings)) },
             onOpenCourse = openCourse,
-            onOpenWork = openWork,
+            onOpenNotice = openInboxDetail,
             onOpenGesture = { activeId, courseId, classId, courseName, activeName ->
                 val handle = GestureSignRequests.put(courseName, activeName)
                 nav.open(Routes.cxGesture(activeId, courseId, classId, handle))
@@ -599,13 +613,50 @@ fun CxPageRoute(page: CxPage, nav: PageNavigator) {
         CxPage.Inbox -> CxInboxScreen(
             onBack = { nav.back() },
             onOpenAccount = { nav.open(Routes.account("cx")) },
-            onOpenWork = openWork,
+            onOpenNotice = openInboxDetail,
             onOpenGesture = { activeId, courseId, classId, courseName, activeName ->
                 val handle = GestureSignRequests.put(courseName, activeName)
                 nav.open(Routes.cxGesture(activeId, courseId, classId, handle))
             },
         )
     }
+}
+
+/** 收件箱详情独立页：优先从本地库按 id 取最新通知，签到页临时通知用快照兜底。 */
+@Composable
+fun CxInboxDetailPage(handle: String, nav: PageNavigator) {
+    val payload = CxInboxDetailRequests.peek(handle)
+    if (payload == null) {
+        LaunchedEffect(handle) { nav.replace(Routes.cx(CxPage.Inbox)) }
+        return
+    }
+    ReleasePayloadOnDestroy(handle) { CxInboxDetailRequests.remove(handle) }
+    val context = LocalContext.current
+    val session = remember(context) { CxCredStore(context.applicationContext).session }
+    val accountKey = remember(session) { session?.let(::signAccountKey).orEmpty() }
+    val notice = remember(payload, accountKey) {
+        val stored = if (accountKey.isBlank()) {
+            emptyList()
+        } else {
+            CxNoticeStore(context.applicationContext).notices(accountKey)
+        }
+        stored.firstOrNull { it.id == payload.snapshot.id } ?: payload.snapshot
+    }
+    CxInboxDetailScreen(
+        notice = notice,
+        courseName = payload.courseName,
+        activeName = payload.activeName,
+        onBack = {
+            // 详情里可能刚手动签到：通知父列表回来重扫一次。
+            CxInboxDetailRequests.notifyParentChanged()
+            nav.back()
+        },
+        onOpenWork = { url, title -> nav.open(Routes.cxWork(WorkRequests.put(url, title))) },
+        onOpenGesture = { activeId, courseId, classId, courseName, activeName ->
+            val gestureHandle = GestureSignRequests.put(courseName, activeName)
+            nav.open(Routes.cxGesture(activeId, courseId, classId, gestureHandle))
+        },
+    )
 }
 
 @Composable
@@ -897,6 +948,34 @@ fun ZhsCourseQaPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
         course = course,
         onBack = { nav.back() },
         onOpenAccount = { nav.open(Routes.account(ZhsRepository.SERVICE_ID)) },
+        onOpenQuestion = { question ->
+            nav.open(Routes.zhsCourseQaAnswer(courseId, recruitId, question.id))
+        },
+    )
+}
+
+/**
+ * 知到问答回答详情：独立二级页，返回交给系统栈。
+ *
+ * 问题正文由回答接口带回（[com.sdmu.guanlitong.data.zhs.ZhsAnswerPage.questionContent]），
+ * 路由只需要课程与问题的稳定 ID；课程对象仍从缓存恢复，取不到回问题列表。
+ */
+@Composable
+fun ZhsCourseQaAnswerPage(
+    courseId: Long,
+    recruitId: Long,
+    questionId: String,
+    nav: PageNavigator,
+) {
+    val course = ZhsCourseCache.peek(pageContext(nav).zhsAccount, courseId, recruitId)
+    if (course == null) {
+        LaunchedEffect(courseId, recruitId) { nav.replace(Routes.zhsCourseQa(courseId, recruitId)) }
+        return
+    }
+    ZhsQaAnswerScreen(
+        course = course,
+        questionId = questionId,
+        onBack = { nav.back() },
     )
 }
 

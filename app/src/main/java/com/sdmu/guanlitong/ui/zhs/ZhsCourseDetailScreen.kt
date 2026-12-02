@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -103,6 +104,8 @@ import com.sdmu.guanlitong.data.zhs.zhsMessage
 import com.sdmu.guanlitong.data.llm.LlmAssistant
 import com.sdmu.guanlitong.data.llm.LlmStreamEvent
 import com.sdmu.guanlitong.ui.cx.CxColdStartLoading
+import com.sdmu.guanlitong.ui.navigation.Routes
+import com.sdmu.guanlitong.ui.page.PageActivity
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -138,17 +141,6 @@ internal class QaState {
     var expired by mutableStateOf(false)
     var pending by mutableStateOf(true)
     var retryKey by mutableIntStateOf(0)
-
-    var open by mutableStateOf<ZhsQuestion?>(null)
-    var answers by mutableStateOf<ZhsAnswerPage?>(null)
-    var answersLoading by mutableStateOf(false)
-    var answersError by mutableStateOf<String?>(null)
-    var answersKey by mutableIntStateOf(0)
-
-    var draft by mutableStateOf("")
-    var submitting by mutableStateOf(false)
-    var submitError by mutableStateOf<String?>(null)
-    var submitNotice by mutableStateOf<String?>(null)
 
     // 网页同款：顶部「提问 / AI」入口与折叠表单。
     var askFormOpen by mutableStateOf(false)
@@ -187,20 +179,10 @@ internal class QaState {
     var aiQuestionNotice by mutableStateOf<String?>(null)
     var aiQuestionJob: Job? = null
 
-    var aiAnswerLoading by mutableStateOf(false)
-    var aiAnswerError by mutableStateOf<String?>(null)
-    var aiAnswerJob: Job? = null
-
     fun cancelAiQuestion() {
         aiQuestionJob?.cancel()
         aiQuestionJob = null
         aiQuestionLoading = false
-    }
-
-    fun cancelAiAnswer() {
-        aiAnswerJob?.cancel()
-        aiAnswerJob = null
-        aiAnswerLoading = false
     }
 
     fun switchMode(newestMode: Boolean) {
@@ -211,29 +193,6 @@ internal class QaState {
         expired = false
         pending = true
         retryKey++
-    }
-
-    fun openQuestion(question: ZhsQuestion) {
-        open = question
-        answers = null
-        answersError = null
-        draft = ""
-        submitError = null
-        submitNotice = null
-        cancelAiAnswer()
-        aiAnswerError = null
-        answersKey++
-    }
-
-    fun closeQuestion() {
-        cancelAiAnswer()
-        open = null
-        answers = null
-        answersError = null
-        draft = ""
-        submitError = null
-        submitNotice = null
-        aiAnswerError = null
     }
 
     fun retry() {
@@ -1269,15 +1228,11 @@ internal fun QaContent(
     repo: ZhsRepository,
     qa: QaState,
     onOpenAccount: () -> Unit,
+    onOpenQuestion: (ZhsQuestion) -> Unit,
     bottomPadding: Dp,
 ) {
     AutoLoadQuestions(qa) { repo.questions(course, qa.newest).questions }
-    val open = qa.open
-    if (open != null) {
-        AnswerContent(course, repo, qa, open, bottomPadding)
-    } else {
-        QuestionList(course, repo, qa, onOpenAccount, bottomPadding)
-    }
+    QuestionList(course, repo, qa, onOpenAccount, onOpenQuestion, bottomPadding)
 }
 
 @Composable
@@ -1286,9 +1241,16 @@ private fun QuestionList(
     repo: ZhsRepository,
     qa: QaState,
     onOpenAccount: () -> Unit,
+    onOpenQuestion: (ZhsQuestion) -> Unit,
     bottomPadding: Dp,
 ) {
     val questions = qa.questions
+    val listState = rememberLazyListState()
+    // 切换排序等于换一批问题，回到顶部；从回答详情返回时本页仍在任务栈里，位置自然保留。
+    fun switchOrder(newest: Boolean) {
+        qa.switchMode(newest)
+        listState.requestScrollToItem(0)
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
@@ -1299,12 +1261,12 @@ private fun QuestionList(
         ) {
             FilterChip(
                 selected = !qa.newest,
-                onClick = { qa.switchMode(false) },
+                onClick = { switchOrder(false) },
                 label = { Text("最热") },
             )
             FilterChip(
                 selected = qa.newest,
-                onClick = { qa.switchMode(true) },
+                onClick = { switchOrder(true) },
                 label = { Text("最新") },
             )
             TextButton(onClick = { qa.askFormOpen = !qa.askFormOpen }) { Text("提问") }
@@ -1342,6 +1304,7 @@ private fun QuestionList(
             )
 
             else -> LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -1361,7 +1324,7 @@ private fun QuestionList(
                     }
                 }
                 itemsIndexed(questions, key = { _, q -> q.id }) { index, question ->
-                    QuestionCard(index + 1, question) { qa.openQuestion(question) }
+                    QuestionCard(index + 1, question) { onOpenQuestion(question) }
                 }
             }
         }
@@ -1667,6 +1630,9 @@ private fun AiDialog(course: ZhsCourse, repo: ZhsRepository, qa: QaState) {
                         label = { Text("最新") },
                     )
                 }
+                if (!LlmAssistant.hasConfiguredModel(context)) {
+                    LlmSetupAction(LlmAssistant.NO_CONFIG_MESSAGE)
+                }
                 qa.aiConfigError?.let { message ->
                     Text(
                         message,
@@ -1780,6 +1746,7 @@ private suspend fun aiGenerateQuestion(
         system = ZhsQaAi.QUESTION_SYSTEM,
         temperature = 0.7,
         maxTokens = 1_024,
+        source = "知到问答",
     ).collect { event ->
         when (event) {
             is LlmStreamEvent.TextDelta -> ZhsQaAi.appendableDelta(event.text)?.let {
@@ -1814,6 +1781,7 @@ private suspend fun aiGenerateAnswer(
         system = ZhsQaAi.ANSWER_SYSTEM,
         temperature = 0.5,
         maxTokens = 2_048,
+        source = "知到问答",
     ).collect { event ->
         when (event) {
             is LlmStreamEvent.TextDelta -> ZhsQaAi.appendableDelta(event.text)?.let {
@@ -1924,13 +1892,15 @@ private fun QuestionCard(index: Int, question: ZhsQuestion, onClick: () -> Unit)
     }
 }
 
+/** 回答详情页的正文：加载回答、AI 回答草稿与发布。返回由所在 Activity/顶栏负责。 */
 @Composable
-private fun AnswerContent(
+internal fun AnswerContent(
     course: ZhsCourse,
     repo: ZhsRepository,
-    qa: QaState,
-    question: ZhsQuestion,
+    questionId: String,
+    qa: QaAnswerState,
     bottomPadding: Dp,
+    topPadding: Dp = 0.dp,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -1940,6 +1910,11 @@ private fun AnswerContent(
         if (qa.aiAnswerLoading) return
         if (!LlmAssistant.hasConfiguredModel(context)) {
             qa.aiAnswerError = LlmAssistant.NO_CONFIG_MESSAGE
+            return
+        }
+        val questionText = qa.answers?.questionContent?.takeIf { it.isNotBlank() }
+        if (questionText == null) {
+            qa.aiAnswerError = "问题内容还没加载好，请稍后重试"
             return
         }
         qa.cancelAiAnswer()
@@ -1955,13 +1930,13 @@ private fun AnswerContent(
                     context = context,
                     prompt = ZhsQaAi.answerPrompt(
                         courseName = course.name,
-                        question = qa.answers?.questionContent?.takeIf { it.isNotBlank() }
-                            ?: question.content,
+                        question = questionText,
                         existingAnswers = contextAnswers,
                     ),
                     system = ZhsQaAi.ANSWER_SYSTEM,
                     temperature = 0.5,
                     maxTokens = 2_048,
+                    source = "知到问答",
                 ).collect { event ->
                     when (event) {
                         is LlmStreamEvent.TextDelta -> ZhsQaAi.appendableDelta(event.text)?.let { qa.draft += it }
@@ -1989,7 +1964,7 @@ private fun AnswerContent(
                 qa.submitting = true
                 qa.submitError = null
                 try {
-                    repo.submitAnswer(course, question.id, text)
+                    repo.submitAnswer(course, questionId, text)
                     qa.draft = ""
                     qa.submitNotice = "AI 回答已发布"
                     qa.answersKey++
@@ -2012,12 +1987,12 @@ private fun AnswerContent(
         }
     }
 
-    LaunchedEffect(question.id, qa.answersKey, authGeneration) {
+    LaunchedEffect(questionId, qa.answersKey, authGeneration) {
         qa.answersLoading = true
         qa.answersError = null
         val generationAtStart = authGeneration
         try {
-            qa.answers = repo.answers(course, question.id)
+            qa.answers = repo.answers(course, questionId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -2032,21 +2007,15 @@ private fun AnswerContent(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = qa::closeQuestion) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回问答列表")
-            }
-            TextButton(onClick = { qa.answersKey++ }) { Text("刷新回答") }
-        }
+    Column(Modifier.fillMaxSize().imePadding()) {
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 4.dp + topPadding,
+                bottom = 4.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "question") {
@@ -2064,19 +2033,12 @@ private fun AnswerContent(
                     ) {
                         Text(
                             qa.answers?.questionContent?.takeIf { it.isNotBlank() }
-                                ?: question.content,
+                                ?: "正在读取问题…",
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (question.asker.isNotBlank()) {
-                                Text(
-                                    question.asker,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                        qa.answers?.let { page ->
                             Text(
-                                "${question.answerCount} 个回答",
+                                "${page.answers.size} 个回答",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -2134,7 +2096,7 @@ private fun AnswerContent(
                             qa.submitError = null
                             qa.submitNotice = null
                             try {
-                                repo.submitAnswer(course, question.id, text)
+                                repo.submitAnswer(course, questionId, text)
                                 qa.draft = ""
                                 qa.submitNotice = "回答已提交"
                                 qa.answersKey++
@@ -2199,9 +2161,25 @@ private fun AnswerCard(answer: ZhsAnswer) {
     }
 }
 
+/** 未配置模型时的引导：一句说明 + 直接打开大模型设置页的按钮。 */
+@Composable
+private fun LlmSetupAction(message: String) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        TextButton(onClick = { PageActivity.start(context, Routes.llmSettings()) }) {
+            Text("去配置大模型 API")
+        }
+    }
+}
+
 @Composable
 private fun AnswerComposer(
-    qa: QaState,
+    qa: QaAnswerState,
     enabled: Boolean,
     onAiAnswer: () -> Unit,
     onSubmit: () -> Unit,
@@ -2228,12 +2206,16 @@ private fun AnswerComposer(
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        qa.aiAnswerError?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+        qa.aiAnswerError?.let { message ->
+            if (message == LlmAssistant.NO_CONFIG_MESSAGE) {
+                LlmSetupAction(message)
+            } else {
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
         qa.submitNotice?.let {
             Text(

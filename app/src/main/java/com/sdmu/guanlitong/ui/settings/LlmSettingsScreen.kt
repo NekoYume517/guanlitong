@@ -71,7 +71,12 @@ import com.sdmu.guanlitong.data.llm.LlmConfigPolicy
 import com.sdmu.guanlitong.data.llm.LlmConfigStore
 import com.sdmu.guanlitong.data.llm.LlmModelCatalog
 import com.sdmu.guanlitong.data.llm.LlmProviders
+import com.sdmu.guanlitong.data.llm.OpenCodeUsage
+import com.sdmu.guanlitong.data.llm.OpenCodeUsageApi
+import com.sdmu.guanlitong.data.llm.OpenCodeUsageResult
 import com.sdmu.guanlitong.data.llm.LlmUsageDay
+import com.sdmu.guanlitong.data.llm.LlmUsageSourceTotal
+import com.sdmu.guanlitong.data.llm.LlmUsageStats
 import com.sdmu.guanlitong.data.llm.LlmUsageStore
 import com.sdmu.guanlitong.data.llm.formatMoney
 import com.sdmu.guanlitong.ui.navigation.Routes
@@ -101,11 +106,17 @@ fun LlmSettingsScreen(
     val usageStore = remember(context) { LlmUsageStore(context) }
     val configs = remember { mutableStateListOf<LlmConfig>() }
     var usageDays by remember { mutableStateOf<List<LlmUsageDay>>(emptyList()) }
+    var usageSourceTotals by remember { mutableStateOf<List<LlmUsageSourceTotal>>(emptyList()) }
+    var usageDailyBySource by remember {
+        mutableStateOf<Map<String, List<LlmUsageDay>>>(emptyMap())
+    }
     var accountLoggedIn by remember { mutableStateOf(false) }
     var selectedConfigId by remember { mutableStateOf<String?>(null) }
     var configsVersion by remember { mutableIntStateOf(0) }
     var configBalance by remember { mutableStateOf<ConfigBalance?>(null) }
     var configBalanceLoading by remember { mutableStateOf(false) }
+    var configUsage by remember { mutableStateOf<OpenCodeUsage?>(null) }
+    var configUsageLoading by remember { mutableStateOf(false) }
 
     fun reload() {
         configs.clear()
@@ -115,6 +126,8 @@ fun LlmSettingsScreen(
         configsVersion += 1
         accountLoggedIn = accountStore.token() != null
         usageDays = usageStore.dailyTotals(7)
+        usageSourceTotals = usageStore.sourceTotals(7)
+        usageDailyBySource = usageStore.dailyBySource(7)
     }
 
     LaunchedEffect(Unit) { reload() }
@@ -186,6 +199,21 @@ fun LlmSettingsScreen(
         configBalanceLoading = false
     }
 
+    // 选中的 OpenCode Go 配置自动查一次限额；失败静默，不影响 DeepSeek 的余额逻辑。
+    LaunchedEffect(selectedConfigId, configsVersion) {
+        val config = configs.firstOrNull { it.id == selectedConfigId }
+        configUsage = null
+        configUsageLoading = false
+        if (config == null || !isOpenCodeConfig(config)) return@LaunchedEffect
+        val key = store.apiKeyOf(config.id) ?: return@LaunchedEffect
+        configUsageLoading = true
+        when (val result = OpenCodeUsageApi.query(config.baseUrl, key)) {
+            is OpenCodeUsageResult.Success -> configUsage = result.usage
+            is OpenCodeUsageResult.Failure -> Unit
+        }
+        configUsageLoading = false
+    }
+
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -219,6 +247,7 @@ fun LlmSettingsScreen(
                 item(key = config.id) {
                     val selected = config.id == selectedConfigId
                     val deepSeek = isDeepSeekConfig(config)
+                    val openCode = isOpenCodeConfig(config)
                     val selectedBalance = if (selected && deepSeek) configBalance else null
                     val balanceLine = when {
                         selected && deepSeek && configBalanceLoading -> "余额 查询中…"
@@ -226,12 +255,16 @@ fun LlmSettingsScreen(
                             append("余额 ").append(selectedBalance.total)
                             selectedBalance.bonus?.let { append(" · 赠送 ").append(it) }
                         }
+                        selected && openCode && configUsageLoading -> "限额 查询中…"
+                        selected && openCode -> configUsage?.let(::openCodeSummaryLine)
                         else -> null
                     }
                     ConfigCard(
                         config = config,
                         selected = selected,
                         balanceText = balanceLine,
+                        balanceIsError = selected && openCode &&
+                            configUsage?.hasLimitedMeter == true,
                         onClick = {
                             PageActivity.start(context, Routes.llmEditorEdit(config.id))
                         },
@@ -250,18 +283,37 @@ fun LlmSettingsScreen(
             }
 
             item {
-                UsageStatsCard(days = usageDays)
+                UsageStatsCard(
+                    days = usageDays,
+                    sourceTotals = usageSourceTotals,
+                    dailyBySource = usageDailyBySource,
+                )
             }
         }
     }
 }
 
+/** 折线图上的一个来源：名称、窗口合计与每日合计 token。 */
+private data class SourceLine(
+    val label: String,
+    val input: Long,
+    val output: Long,
+    val daily: List<Long>,
+) {
+    val total: Long get() = input + output
+}
+
 /**
- * 最近 7 天用量：顶部是今日与合计，下面在 Canvas 上手绘输入/输出两条折线。
+ * 最近 7 天用量：顶部仍是今日与合计；折线图每个来源一条线
+ * （最多 5 条，超出合并为「其他」），下方是图例与按来源的明细。
  * 无记录时只显示一行空态，不画空坐标系。
  */
 @Composable
-private fun UsageStatsCard(days: List<LlmUsageDay>) {
+private fun UsageStatsCard(
+    days: List<LlmUsageDay>,
+    sourceTotals: List<LlmUsageSourceTotal>,
+    dailyBySource: Map<String, List<LlmUsageDay>>,
+) {
     val today = days.lastOrNull()
     val totalInput = days.sumOf { it.input }
     val totalOutput = days.sumOf { it.output }
@@ -307,25 +359,126 @@ private fun UsageStatsCard(days: List<LlmUsageDay>) {
                     )
                 }
             } else {
+                val palette = sourceLineColors()
+                val lines = buildSourceLines(sourceTotals, dailyBySource)
                 UsageLineChart(
                     days = days,
+                    lines = lines,
+                    colors = palette,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(168.dp),
                 )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    UsageLegendDot(MaterialTheme.colorScheme.primary, "输入")
-                    UsageLegendDot(MaterialTheme.colorScheme.tertiary, "输出")
+                Spacer(Modifier.height(12.dp))
+                SourceLegend(lines = lines, colors = palette)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "近 7 天按来源",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                SourceTotalList(lines = lines, colors = palette)
+            }
+        }
+    }
+}
+
+/** 主题色系里的 5 种线色，与来源顺序一一对应；来源超过 5 个时由「其他」合并。 */
+@Composable
+private fun sourceLineColors(): List<Color> = listOf(
+    MaterialTheme.colorScheme.primary,
+    MaterialTheme.colorScheme.tertiary,
+    MaterialTheme.colorScheme.secondary,
+    MaterialTheme.colorScheme.error,
+    MaterialTheme.colorScheme.outline,
+)
+
+/**
+ * 把来源合计与每日序列整理成图上的线：最多 [maxSources] 条。
+ * 超出时保留合计最高的前几条，其余（含已有的「其他」）合并成一条「其他」。
+ */
+private fun buildSourceLines(
+    sourceTotals: List<LlmUsageSourceTotal>,
+    dailyBySource: Map<String, List<LlmUsageDay>>,
+    maxSources: Int = 5,
+): List<SourceLine> {
+    val sorted = sourceTotals.sortedWith(
+        compareByDescending<LlmUsageSourceTotal> { it.total }.thenBy { it.source },
+    )
+    fun toLine(total: LlmUsageSourceTotal): SourceLine = SourceLine(
+        label = total.source,
+        input = total.input,
+        output = total.output,
+        daily = dailyBySource[total.source].orEmpty().map { it.total },
+    )
+    if (sorted.size <= maxSources) return sorted.map(::toLine)
+
+    // 前 maxSources-1 条直接保留；若其中已有「其他」，并进下面的合并桶避免重名。
+    val kept = sorted.take(maxSources - 1)
+        .filterNot { it.source == LlmUsageStats.DEFAULT_SOURCE }
+    val merged = sorted.filter { total ->
+        total.source == LlmUsageStats.DEFAULT_SOURCE || kept.none { it === total }
+    }
+    val seriesLength = merged.maxOfOrNull { dailyBySource[it.source]?.size ?: 0 } ?: 0
+    val mergedLine = SourceLine(
+        label = LlmUsageStats.DEFAULT_SOURCE,
+        input = merged.sumOf { it.input },
+        output = merged.sumOf { it.output },
+        daily = List(seriesLength) { index ->
+            merged.sumOf { total ->
+                dailyBySource[total.source]?.getOrNull(index)?.total ?: 0L
+            }
+        },
+    )
+    return kept.map(::toLine) + mergedLine
+}
+
+@Composable
+private fun SourceLegend(lines: List<SourceLine>, colors: List<Color>) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        lines.indices.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { index ->
+                    UsageLegendDot(
+                        color = colors[index % colors.size],
+                        label = lines[index].label,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** 来源明细：每行一个来源，按合计降序；最多 5 行，由 [buildSourceLines] 收敛。 */
+@Composable
+private fun SourceTotalList(lines: List<SourceLine>, colors: List<Color>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        lines.forEachIndexed { index, line ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(colors[index % colors.size]),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "${line.label} · 近 7 天 输入 ${formatTokenCount(line.input)} / " +
+                        "输出 ${formatTokenCount(line.output)} / 合计 ${formatTokenCount(line.total)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun UsageLegendDot(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun UsageLegendDot(color: Color, label: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
                 .size(8.dp)
@@ -337,15 +490,20 @@ private fun UsageLegendDot(color: Color, label: String) {
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** 双折线图：横轴日期、纵轴 token；三条水平刻度（0 / 中值 / 上限）与数值标签。 */
+/** 多来源折线图：横轴日期、纵轴 token；每个来源一条线，三条水平刻度（0 / 中值 / 上限）。 */
 @Composable
-private fun UsageLineChart(days: List<LlmUsageDay>, modifier: Modifier = Modifier) {
-    val inputColor = MaterialTheme.colorScheme.primary
-    val outputColor = MaterialTheme.colorScheme.tertiary
+private fun UsageLineChart(
+    days: List<LlmUsageDay>,
+    lines: List<SourceLine>,
+    colors: List<Color>,
+    modifier: Modifier = Modifier,
+) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -357,7 +515,7 @@ private fun UsageLineChart(days: List<LlmUsageDay>, modifier: Modifier = Modifie
         val bottom = 20.dp.toPx()
         val plotWidth = (size.width - left - right).coerceAtLeast(1f)
         val plotHeight = (size.height - top - bottom).coerceAtLeast(1f)
-        val maxValue = days.maxOf { maxOf(it.input, it.output) }.coerceAtLeast(1L)
+        val maxValue = lines.flatMap { it.daily }.maxOrNull()?.coerceAtLeast(1L) ?: 1L
         val niceMax = niceTokenMax(maxValue)
 
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -418,8 +576,10 @@ private fun UsageLineChart(days: List<LlmUsageDay>, modifier: Modifier = Modifie
             }
         }
 
-        drawSeries(days.map { it.input }, inputColor)
-        drawSeries(days.map { it.output }, outputColor)
+        lines.forEachIndexed { index, line ->
+            val values = days.indices.map { line.daily.getOrElse(it) { 0L } }
+            drawSeries(values, colors[index % colors.size])
+        }
 
         // 横轴日期：每个点正下方居中。
         val dateBaseline = size.height - 4.dp.toPx()
@@ -473,6 +633,7 @@ private fun ConfigCard(
     config: LlmConfig,
     selected: Boolean,
     balanceText: String?,
+    balanceIsError: Boolean = false,
     onClick: () -> Unit,
     onSelect: () -> Unit,
 ) {
@@ -549,7 +710,11 @@ private fun ConfigCard(
                     Text(
                         text = line,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (balanceIsError) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -592,6 +757,21 @@ private data class ConfigBalance(val total: String, val bonus: String? = null)
 private fun isDeepSeekConfig(config: LlmConfig): Boolean =
     config.providerId == LlmProviders.DEEPSEEK_ID ||
         config.baseUrl.contains("deepseek", ignoreCase = true)
+
+/** 预设为 OpenCode Go，或自定义地址落在 opencode.ai 上。 */
+private fun isOpenCodeConfig(config: LlmConfig): Boolean =
+    config.providerId == LlmProviders.OPENCODE_GO_ID ||
+        OpenCodeUsageApi.isOpenCodeBaseUrl(config.baseUrl)
+
+/** 卡片副标题：「限额 5h 4% · 周 35% · 月 33%」。 */
+private fun openCodeSummaryLine(usage: OpenCodeUsage): String {
+    val parts = buildList {
+        usage.rolling?.let { add("5h ${it.percent}%") }
+        usage.weekly?.let { add("周 ${it.percent}%") }
+        usage.monthly?.let { add("月 ${it.percent}%") }
+    }
+    return if (parts.isEmpty()) "限额" else "限额 " + parts.joinToString(" · ")
+}
 
 /** 厂商圆形首字母标记：列表与编辑页共用。 */
 @Composable

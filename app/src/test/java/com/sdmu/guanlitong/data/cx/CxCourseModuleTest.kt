@@ -2,7 +2,6 @@ package com.sdmu.guanlitong.data.cx
 
 import com.sdmu.guanlitong.data.CxPage
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,10 +12,10 @@ class CxCourseModuleTest {
     @Test
     fun moduleListStartsWithChaptersAndHasExpectedOrder() {
         assertEquals(
-            listOf("chapters", "materials", "works", "selftest"),
+            listOf("chapters", "materials", "selftest"),
             cxCourseModules.map { it.id },
         )
-        assertEquals(listOf("章节刷课", "资料", "作业", "自测"), cxCourseModules.map { it.title })
+        assertEquals(listOf("章节刷课", "资料", "自测"), cxCourseModules.map { it.title })
     }
 
     @Test
@@ -47,10 +46,9 @@ class CxCourseModuleTest {
     }
 
     @Test
-    fun worksIsStillExplicitlyDisabled() {
-        val works = cxCourseModules.first { it.id == "works" }
-        assertFalse(works.available)
-        assertNull(works.target)
+    fun everyModuleIsActuallyAvailable() {
+        assertTrue(cxCourseModules.all { it.available })
+        assertTrue(cxCourseModules.none { it.id == "works" })
     }
 
     @Test
@@ -58,7 +56,6 @@ class CxCourseModuleTest {
         assertEquals(CxPage.CourseDetail, cxCourseModuleTarget("chapters"))
         assertEquals(CxPage.Materials, cxCourseModuleTarget("materials"))
         assertEquals(CxPage.SelfTest, cxCourseModuleTarget("selftest"))
-        assertNull(cxCourseModuleTarget("works"))
         assertNull(cxCourseModuleTarget("not-a-module"))
     }
 }

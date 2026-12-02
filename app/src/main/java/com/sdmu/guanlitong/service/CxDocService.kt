@@ -125,6 +125,7 @@ class CxDocService : Service() {
         CxDocTaskStatus.start(args.toCourse(), args.toItem(), args.speed, pageNum = 0)
         snapshots.write(snapshotOf(args, resume = null))
         startForegroundNotification("${args.docName} · 准备中")
+        BrushOverlayManager.ensureStarted(this)
         job?.cancel()
         job = launchDoc(args, resume = null, generation = generation)
     }
@@ -165,6 +166,7 @@ class CxDocService : Service() {
         )
         CxDocTaskStatus.start(args.toCourse(), args.toItem(), args.speed, pageNum = 0)
         startForegroundNotification("${args.docName} · 恢复中")
+        BrushOverlayManager.ensureStarted(this)
         job = launchDoc(args, resume = resume, generation = generation)
         Log.i(TAG, "doc restored file=${args.docName} beat=${resume.beat} height=${resume.height}")
         return START_STICKY

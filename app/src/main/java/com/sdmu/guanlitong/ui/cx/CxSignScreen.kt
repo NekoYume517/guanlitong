@@ -24,7 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +33,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +68,7 @@ import com.sdmu.guanlitong.data.cx.cxSignPageState
 import com.sdmu.guanlitong.data.cx.signAccountKey
 import com.sdmu.guanlitong.data.cx.successfulCheckinIds
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.ui.navigation.CxInboxDetailRequests
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -92,7 +95,7 @@ fun CxSignScreen(
     onOpenAccount: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCourse: (CxCourse) -> Unit,
-    onOpenWork: (actionUrl: String, title: String) -> Unit,
+    onOpenNotice: (notice: CxNoticeEntity, courseName: String, activeName: String) -> Unit,
     onOpenGesture: (
         activeId: String,
         courseId: String,
@@ -123,8 +126,6 @@ fun CxSignScreen(
     var pageMessage by remember { mutableStateOf<String?>(null) }
     var restriction by remember { mutableStateOf<CxSignRestriction?>(null) }
     var openingCourse by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<CxNoticeEntity?>(null) }
-    var selectedSign by remember { mutableStateOf<CxOpenSign?>(null) }
 
     fun reloadLocalState() {
         val settings = store.settings()
@@ -247,21 +248,10 @@ fun CxSignScreen(
         }
     }
 
-    val current = selected
-    if (current != null) {
-        CxInboxDetailScreen(
-            notice = current,
-            courseName = selectedSign?.courseName.orEmpty(),
-            activeName = selectedSign?.activeName.orEmpty(),
-            onBack = {
-                selected = null
-                selectedSign = null
-                scan()
-            },
-            onOpenWork = onOpenWork,
-            onOpenGesture = onOpenGesture,
-        )
-        return
+    // 详情是独立 Activity：返回时通过版本号触发一次重扫，刚手签的活动会从进行中消失。
+    val detailVersion by CxInboxDetailRequests.version.collectAsState()
+    LaunchedEffect(detailVersion) {
+        if (detailVersion > 0) scan()
     }
 
     val state = cxSignPageState(
@@ -273,10 +263,13 @@ fun CxSignScreen(
         historyCount = history.size,
     )
 
+    // 大标题在滚动时平滑收进标准标题栏；签到列表从顶栏下方滚过。
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
+            LargeFlexibleTopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = { Text("签到") },
                 subtitle = { Text("学习通") },
                 navigationIcon = {
@@ -356,8 +349,11 @@ fun CxSignScreen(
                                         sign.activeName,
                                     )
                                 } else {
-                                    selectedSign = sign
-                                    selected = sign.asInboxNotice(accountKey)
+                                    onOpenNotice(
+                                        sign.asInboxNotice(accountKey),
+                                        sign.courseName,
+                                        sign.activeName,
+                                    )
                                 }
                             },
                             onExpire = { recordEnded(sign) },

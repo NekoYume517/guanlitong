@@ -38,7 +38,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -62,9 +62,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -82,6 +85,7 @@ import com.sdmu.guanlitong.data.cx.CxSelfTestDraftStore
 import com.sdmu.guanlitong.data.cx.CxSelfTestQType
 import com.sdmu.guanlitong.data.cx.CxSelfTestQuestion
 import com.sdmu.guanlitong.data.cx.CxSelfTestRepository
+import com.sdmu.guanlitong.data.cx.CxSelfTestSettings
 import com.sdmu.guanlitong.data.cx.CxSelfTestStreamState
 import com.sdmu.guanlitong.data.cx.CxSelfTestSubmitResult
 import com.sdmu.guanlitong.data.cx.answerSheetStatuses
@@ -97,6 +101,8 @@ import com.sdmu.guanlitong.data.llm.LlmAssistant
 import com.sdmu.guanlitong.data.llm.LlmAssistantResult
 import com.sdmu.guanlitong.data.llm.LlmMessage
 import com.sdmu.guanlitong.data.llm.LlmStreamEvent
+import com.sdmu.guanlitong.ui.navigation.Routes
+import com.sdmu.guanlitong.ui.page.PageActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -123,6 +129,13 @@ fun CxSelfTestAnswerScreen(
     val context = LocalContext.current
     val repository = remember(context) { CxSelfTestRepository(CxRepository(context.applicationContext)) }
     val draftStore = remember(context) { CxSelfTestDraftStore(context.applicationContext) }
+    val settings = remember(context) { CxSelfTestSettings(context.applicationContext) }
+    var explainEnabled by remember(page) { mutableStateOf(settings.explanationEnabled()) }
+    // 大模型配置状态：从设置页返回时在 ON_RESUME 重新读取，避免拿旧状态。
+    var modelConfigured by remember(page) { mutableStateOf(LlmAssistant.hasConfiguredModel(context)) }
+    var showConfigDialog by remember(page) { mutableStateOf(false) }
+    // 底部设置区实际高度：答题卡浮球按它上移，避免盖住「生成解析」开关。
+    var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val questions = page.questions
     var savedPage by rememberSaveable(page) { mutableIntStateOf(0) }
@@ -179,6 +192,10 @@ fun CxSelfTestAnswerScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(page) {
         val observer = LifecycleEventObserver { _, event ->
+            // 从「大模型 API」设置页返回后重新判断，开关可再次开启。
+            if (event == Lifecycle.Event.ON_RESUME) {
+                modelConfigured = LlmAssistant.hasConfiguredModel(context)
+            }
             if (event == Lifecycle.Event.ON_STOP && draftEnabled) {
                 draftStore.save(
                     page.courseId,
@@ -228,6 +245,7 @@ fun CxSelfTestAnswerScreen(
                 messages = listOf(LlmMessage(role = "user", text = prompt)),
                 system = "你是答题助手，只输出简短解析，不输出其它内容。",
                 temperature = 0.2,
+                source = "学习通自测",
             )
         ) {
             is LlmAssistantResult.Success -> r.text.trim()
@@ -237,11 +255,17 @@ fun CxSelfTestAnswerScreen(
 
     suspend fun runAi(index: Int, overwrite: Boolean) {
         if (aiRunningIndex != null) return
+        if (!LlmAssistant.hasConfiguredModel(context)) {
+            modelConfigured = false
+            showConfigDialog = true
+            return
+        }
         val question = questions.getOrNull(index) ?: return
         aiRunningIndex = index
         aiErrors.remove(index)
         thinking[index] = ""
-        explanations[index] = ""
+        // 关闭「生成解析」时不动已有解析，只填答案。
+        if (explainEnabled) explanations[index] = ""
         val state = arrayOf(CxSelfTestStreamState())
         try {
             LlmAssistant.stream(
@@ -249,6 +273,7 @@ fun CxSelfTestAnswerScreen(
                 messages = listOf(LlmMessage(role = "user", text = CxSelfTestAi.prompt(question))),
                 system = CxSelfTestAi.SYSTEM_PROMPT,
                 temperature = 0.0,
+                source = "学习通自测",
             ).collect { event ->
                 when (event) {
                     is LlmStreamEvent.TextDelta ->
@@ -267,7 +292,9 @@ fun CxSelfTestAnswerScreen(
                 if (overwrite || answers[index].isNullOrBlank()) {
                     syncFillFromAnswer(index, normalized.answer)
                 }
-                explanations[index] = askExplanation(question, normalized.answer)
+                if (explainEnabled) {
+                    explanations[index] = askExplanation(question, normalized.answer)
+                }
             } else {
                 aiErrors[index] = normalized.message
             }
@@ -322,10 +349,13 @@ fun CxSelfTestAnswerScreen(
         }
     }
 
+    // 大标题在滚动时平滑收进标准标题栏；当前题目的纵向滚动驱动折叠，横向翻页不触发。
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
+            LargeFlexibleTopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = { Text("模拟测验") },
                 subtitle = { Text(course.name) },
                 navigationIcon = {
@@ -388,6 +418,11 @@ fun CxSelfTestAnswerScreen(
                     )
                 }
 
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { bottomControlsHeightPx = it.size.height },
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -397,24 +432,68 @@ fun CxSelfTestAnswerScreen(
                     Switch(
                         checked = autoMode,
                         onCheckedChange = { on ->
-                            autoMode = on
-                            if (on) startAuto() else autoJob?.cancel()
+                            if (on && !LlmAssistant.hasConfiguredModel(context)) {
+                                modelConfigured = false
+                                showConfigDialog = true
+                            } else {
+                                autoMode = on
+                                if (on) startAuto() else autoJob?.cancel()
+                            }
                         },
                     )
                     Spacer(Modifier.width(8.dp))
                     Text("AI 自动作答", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.weight(1f))
-                    if (submitting) Text("正在交卷…", style = MaterialTheme.typography.bodySmall)
+                    if (submitting) {
+                        Text("正在交卷…", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("生成解析", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.width(4.dp))
+                    Switch(
+                        checked = explainEnabled,
+                        onCheckedChange = { on ->
+                            explainEnabled = on
+                            settings.setExplanationEnabled(on)
+                        },
+                    )
+                }
+
+                // 未配置模型时给一个直达设置页的入口；从设置页返回后 ON_RESUME 重新判断。
+                if (!modelConfigured) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "还没有配置大模型 API",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = {
+                            PageActivity.start(context, Routes.llmSettings())
+                        }) { Text("去配置大模型 API") }
+                    }
+                }
                 }
             }
 
             // 右下角悬浮球：显示已答/总数，点开答题卡。
+            // 底边上移到底部设置区之上，避免挡住「生成解析」开关和未配置模型时的设置按钮。
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(20.dp)
+                    .padding(
+                        end = 20.dp,
+                        bottom = with(LocalDensity.current) {
+                            bottomControlsHeightPx.toDp()
+                        } + 12.dp,
+                    )
                     .size(66.dp)
                     .clip(CircleShape)
                     .clickable { sheetOpen = true },
@@ -496,6 +575,23 @@ fun CxSelfTestAnswerScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmRefresh = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showConfigDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showConfigDialog = false },
+            title = { Text("需要配置大模型") },
+            text = { Text(LlmAssistant.NO_CONFIG_MESSAGE) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showConfigDialog = false
+                    PageActivity.start(context, Routes.llmSettings())
+                }) { Text("去配置大模型 API") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfigDialog = false }) { Text("取消") }
             },
         )
     }

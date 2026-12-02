@@ -12,20 +12,43 @@ enum class StudyBallSide { NONE, LEFT, RIGHT }
 object StudyBallDock {
 
     /**
-     * 松手时距离哪条边足够近。
-     *
-     * @param x 球体当前的左边界。
-     * @param ballWidth 完整胶囊的宽度。
-     * @param thresholdPx 吸附阈值（24–40dp 换算成 px）。
+     * 松手是否吸附。与 [sideForRelease] 同一规则：只有越界超过控件宽度 1/3 才吸附，
+     * 普通靠边保持原位置。[thresholdPx] 仅为旧调用方保留，不再参与判定。
      */
-    fun sideFor(x: Float, ballWidth: Float, parentWidth: Float, thresholdPx: Float): StudyBallSide {
-        val maxX = (parentWidth - ballWidth).coerceAtLeast(0f)
-        if (maxX <= 0f) return StudyBallSide.NONE
+    @Suppress("UNUSED_PARAMETER")
+    fun sideFor(x: Float, ballWidth: Float, parentWidth: Float, thresholdPx: Float): StudyBallSide =
+        sideForRelease(x, ballWidth, parentWidth)
+
+    /**
+     * 松手吸附规则：允许球体拖出屏幕边缘，只有越界超过控件宽度的 1/3 才吸附；
+     * 未超过就停在松手位置（再由 [clampDragX] 保留一条可见边，保证能拖回来）。
+     */
+    fun sideForRelease(x: Float, ballWidth: Float, parentWidth: Float): StudyBallSide {
+        if (ballWidth <= 0f) return StudyBallSide.NONE
+        val snapDistance = ballWidth / 3f
+        val overhangLeft = -x
+        val overhangRight = x + ballWidth - parentWidth
         return when {
-            x <= thresholdPx -> StudyBallSide.LEFT
-            x >= maxX - thresholdPx -> StudyBallSide.RIGHT
+            overhangLeft > snapDistance -> StudyBallSide.LEFT
+            overhangRight > snapDistance -> StudyBallSide.RIGHT
             else -> StudyBallSide.NONE
         }
+    }
+
+    /** 拖出屏幕时至少保留的可见宽度（取把手宽度与控件宽度的较小者）。 */
+    fun minVisiblePx(ballWidth: Float, handleWidthPx: Float): Float =
+        minOf(ballWidth, handleWidthPx).coerceAtLeast(0f)
+
+    /** 拖动/未吸附时允许的 x 范围：两端都可以露出屏幕，但保留最小可见宽度。 */
+    fun clampDragX(
+        x: Float,
+        ballWidth: Float,
+        parentWidth: Float,
+        minVisiblePx: Float,
+    ): Float {
+        val minX = -(ballWidth - minVisiblePx).coerceAtLeast(0f)
+        val maxX = (parentWidth - minVisiblePx).coerceAtLeast(minX)
+        return x.coerceIn(minX, maxX)
     }
 
     /** 贴边后胶囊应有的 x（半球自己另行贴边渲染）。 */
@@ -74,7 +97,7 @@ object StudyBallDock {
     fun clampY(y: Float, ballHeight: Float, parentHeight: Float, bottomAvoidPx: Float): Float =
         y.coerceIn(0f, (parentHeight - ballHeight - bottomAvoidPx).coerceAtLeast(0f))
 
-    /** 拖拽中的一次摆位：x/y 都钳制在可用区域内。 */
+    /** 拖拽中的一次摆位：允许越出左右屏幕边，但保留最小可见宽度。 */
     fun placement(
         x: Float,
         y: Float,
@@ -83,8 +106,9 @@ object StudyBallDock {
         parentWidth: Float,
         parentHeight: Float,
         bottomAvoidPx: Float,
+        minVisiblePx: Float = 24f,
     ): Pair<Float, Float> = Pair(
-        clampX(x, ballWidth, parentWidth),
+        clampDragX(x, ballWidth, parentWidth, minVisiblePx),
         clampY(y, ballHeight, parentHeight, bottomAvoidPx),
     )
 }

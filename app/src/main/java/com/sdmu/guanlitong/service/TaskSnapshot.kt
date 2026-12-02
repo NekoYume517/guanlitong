@@ -45,6 +45,19 @@ enum class SnapshotKind(val value: String) {
     ZHS_STUDY("zhs.study"),
 }
 
+/**
+ * 快照落盘 key：单任务仍用旧的单 key（兼容历史断点）；多课程并发时每门课一条，
+ * key 多一级 courseId，互不覆盖。
+ */
+object TaskSnapshotKeys {
+    fun single(kind: String): String = "snapshot.$kind"
+
+    fun course(kind: String, courseId: String): String = "snapshot.$kind.$courseId"
+
+    /** 某类任务全部逐课 key 的前缀（不含旧单 key，因为旧 key 没有结尾的点）。 */
+    fun coursePrefix(kind: String): String = "snapshot.$kind."
+}
+
 /** 是否恢复、以及不恢复的原因；原因要能原样说给用户。 */
 enum class ResumeDecision {
     RESUME,

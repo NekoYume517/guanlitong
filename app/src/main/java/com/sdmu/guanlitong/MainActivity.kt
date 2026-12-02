@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import com.sdmu.guanlitong.data.SessionKeeper
 import com.sdmu.guanlitong.data.srun.SrunAutoAuthMonitor
 import com.sdmu.guanlitong.data.srun.SrunAutoResult
+import com.sdmu.guanlitong.service.BrushOverlayManager
 import com.sdmu.guanlitong.service.SrunAutoNotifier
 import com.sdmu.guanlitong.ui.AppForeground
 import com.sdmu.guanlitong.ui.AppRoot
@@ -47,6 +48,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppForeground.attach(this)
+        // 只有整个 App 从后台回来才恢复全局悬浮窗；应用内切换 Activity 不恢复。
+        if (AppForeground.consumeReturnedFromBackground()) {
+            BrushOverlayManager.onAppForeground(this)
+        }
         // 刷课浮球只挂在当前前台的 Activity 上，避免新旧页交接时出现两个球。
         StudyBallPresence.attach(this)
         refreshDesktopWidgets(this)

@@ -107,6 +107,52 @@ class CxWorkApi(
         outcome
     }
 
+    /**
+     * 章节任务点里的作业/章节测验提交：对照参考项目 `study_work`，
+     * POST 到 `mooc-ans/work/addStudentWorkNew`，带 `answertype{qid}` 与 `pyFlag=""`（提交）。
+     * 题目页由 [fetchDetail] 取回，参数与答案字段规则与普通作业一致。
+     */
+    suspend fun submitTaskPoint(
+        detail: CxWorkDetail,
+        answers: Map<String, List<String>>,
+    ): CxWorkResult = withContext(Dispatchers.IO) {
+        if (detail.questions.isEmpty()) {
+            return@withContext CxWorkResult(false, "没有可提交的题目")
+        }
+        val form = LinkedHashMap(detail.submitParams)
+        for (question in detail.questions) {
+            val values = answers[question.id].orEmpty().map { it.trim() }
+            if (values.none { it.isNotBlank() }) continue
+            if (values.size > 1) {
+                values.forEachIndexed { index, value ->
+                    form["answerEditor${question.id}${index + 1}"] = value
+                }
+            }
+            form["answer${question.id}"] = values.firstOrNull().orEmpty()
+            form["answertype${question.id}"] = question.typeCode
+        }
+        form["answerwqbid"] = detail.questions.joinToString(",") { it.id } + ","
+        // 空字符串 = 直接提交；"1" = 仅保存。任务点要算完成，必须提交。
+        form["pyFlag"] = ""
+
+        val referer = detail.doworkUrl.ifBlank { DEFAULT_REFERER }
+        val (status, body) = api.postForm(WORK_TASK_SUBMIT_URL, form, referer)
+
+        when {
+            status == 202 || (status == 200 && ("验证码" in body || "processVerify" in body)) ->
+                throw CxException("学习通要求验证，请稍后再试", CX_CODE_RISK)
+
+            status == HTTP_UNAUTHORIZED ||
+                status == HTTP_MOVED_PERM ||
+                status == HTTP_MOVED_TEMP ->
+                throw CxException(AUTH_LOST, CX_CODE_AUTH)
+        }
+
+        val outcome = parseSubmitResult(status, body)
+        Log.d(TAG, "任务点提交 status=$status success=${outcome.success}")
+        outcome
+    }
+
     private fun parseSubmitResult(status: Int, body: String): CxWorkResult {
         val json = runCatching { JSONObject(body) }.getOrNull()
             ?: runCatching { JSONObject(body.substringAfter('(', "").substringBeforeLast(')')) }.getOrNull()
@@ -150,6 +196,8 @@ class CxWorkApi(
             "https://notice.chaoxing.com/res/pc/mobileHtml/html/inbox.html"
         const val SUBMIT_REFERER =
             "https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/dowork"
+        const val WORK_TASK_SUBMIT_URL =
+            "https://mooc1.chaoxing.com/mooc-ans/work/addStudentWorkNew"
         private const val TAG = "CxWorkApi"
         private const val AUTH_LOST = "登录已失效，请重新登录"
         private const val HTTP_OK = 200

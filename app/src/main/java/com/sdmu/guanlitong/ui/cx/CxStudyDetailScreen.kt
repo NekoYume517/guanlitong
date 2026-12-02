@@ -20,20 +20,24 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.cx.cxFormatDuration
+import com.sdmu.guanlitong.service.CxCourseRunState
 import com.sdmu.guanlitong.service.CxTaskService
 import com.sdmu.guanlitong.service.CxTaskState
 import com.sdmu.guanlitong.service.CxTaskStatus
@@ -41,22 +45,32 @@ import com.sdmu.guanlitong.service.CxTaskStatus
 /**
  * 刷课详情页：只读 [CxTaskStatus] 的实时状态，不发任何网络请求。
  *
- * 运行中展示课程名、阶段（第 1 轮 / 第 2 轮重刷）、当前/总任务点、当前任务点名称、
- * 任务点内进度与百分比；结束后如实展示服务写回的 message，并把 fatalError
- * （中止）与 incomplete（有章节没取到，结果不可信）单独标出来，不把「部分失败」
- * 包装成成功。底部「取消刷课」直接委托 [CxTaskService.cancel]。
+ * 单课程时沿用原来的「课程名 + 阶段 + 当前任务点」卡片；多课程并发时固定展示
+ * 8 个槽位（运行槽显示课程名/百分比/当前任务点并可单独取消，空槽灰色「空闲」），
+ * 底部「取消全部」。结束后的终态如实展示 message 与错误，不把部分失败包装成成功。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CxStudyDetailScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val state by CxTaskStatus.state.collectAsState()
+    val multi = state.courses.isNotEmpty()
+    val runningCount = state.courses.count { it.running }
 
+    // 大标题在滚动时平滑收进标准标题栏；刷课进度随垂直滚动从顶栏下方滚过。
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
+            LargeFlexibleTopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = { Text("刷课详情") },
-                subtitle = { Text(state.courseName.ifBlank { "学习通" }) },
+                subtitle = {
+                    Text(
+                        if (multi) "正在刷 $runningCount/${CxTaskStatus.MAX_SLOTS} 门"
+                        else state.courseName.ifBlank { "学习通" },
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
@@ -81,7 +95,13 @@ fun CxStudyDetailScreen(onBack: () -> Unit) {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (state.running) RunningCard(state) else ResultCard(state)
+                CxOverlaySwitchCard()
+
+                if (multi) {
+                    BatchSlots(state)
+                } else {
+                    if (state.running) RunningCard(state) else ResultCard(state)
+                }
             }
 
             Surface(
@@ -100,11 +120,133 @@ fun CxStudyDetailScreen(onBack: () -> Unit) {
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Text("取消刷课", modifier = Modifier.padding(start = 6.dp))
+                    Text(
+                        if (multi) "取消全部" else "取消刷课",
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
                 }
             }
         }
     }
+}
+
+/** 固定 8 槽：运行/完成/取消/空闲都占位，用户一眼看到「N/8」。 */
+@Composable
+private fun BatchSlots(state: CxTaskState) {
+    val bySlot = state.courses.associateBy { it.slot }
+    Text(
+        "正在刷 ${state.courses.count { it.running }}/${CxTaskStatus.MAX_SLOTS} 门",
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    for (slot in 0 until CxTaskStatus.MAX_SLOTS) {
+        CourseSlotRow(slot = slot, course = bySlot[slot])
+    }
+}
+
+@Composable
+private fun CourseSlotRow(slot: Int, course: CxCourseRunState?) {
+    val context = LocalContext.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (course == null) {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        ),
+    ) {
+        if (course == null) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "槽位 ${slot + 1}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "空闲",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
+            return@Card
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    course.name.ifBlank { "学习通课程" },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "${course.percent}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            LinearProgressIndicator(
+                progress = { course.percent / 100f },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    slotStatusText(course),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (course.error != null || course.incomplete != null) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (course.running) {
+                    TextButton(onClick = { CxTaskService.cancelCourse(context, course.courseId) }) {
+                        Text("取消")
+                    }
+                }
+            }
+            if (course.duration > 0 && course.running) {
+                Text(
+                    "${cxFormatDuration(course.position)}/${cxFormatDuration(course.duration)}" +
+                        " · ${course.taskPercent}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun slotStatusText(course: CxCourseRunState): String = when {
+    course.error != null && course.incomplete != null ->
+        "${course.message.ifBlank { "部分失败" }}（${course.incomplete}）"
+
+    course.error != null -> course.message.ifBlank { "已中止：${course.error}" }
+    course.running -> {
+        val task = course.currentTask.ifBlank { course.phase.ifBlank { "正在准备" } }
+        "${course.currentIndex}/${course.total} · $task"
+    }
+    course.message.startsWith("已取消") -> "已取消"
+    course.finished -> course.message.ifBlank { "已结束" }
+    else -> course.message.ifBlank { "准备中" }
 }
 
 @Composable

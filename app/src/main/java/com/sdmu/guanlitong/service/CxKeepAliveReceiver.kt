@@ -38,6 +38,26 @@ class CxKeepAliveReceiver : BroadcastReceiver() {
             return
         }
 
+        // 刷课断点恢复与签到开关无关：白名单内、有断点且没在跑时，借这次唤醒追加一次。
+        if (loggedIn) {
+            val studyPending = try {
+                BatteryOptimization.isIgnored(appContext) &&
+                    StudyRecovery.hasPending(appContext) &&
+                    !CxTaskStatus.state.value.running
+            } catch (e: Throwable) {
+                Log.w(TAG, "study pending check failed ($action)", e)
+                false
+            }
+            if (studyPending) {
+                try {
+                    CxTaskService.startStudyRestore(appContext)
+                    Log.i(TAG, "study restore requested ($action)")
+                } catch (e: Throwable) {
+                    Log.w(TAG, "study restore failed ($action)", e)
+                }
+            }
+        }
+
         if (!loggedIn || !monitorEnabled) {
             Log.i(TAG, "keep-alive disabled (loggedIn=$loggedIn, monitor=$monitorEnabled)")
             // 登录失效或用户关掉总开关：不再唤醒，等 App 下次打开/重新登录再恢复。

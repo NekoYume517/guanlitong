@@ -32,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -76,6 +77,10 @@ import com.sdmu.guanlitong.data.llm.LlmModelsApi
 import com.sdmu.guanlitong.data.llm.LlmModelsResult
 import com.sdmu.guanlitong.data.llm.LlmProvider
 import com.sdmu.guanlitong.data.llm.LlmProviders
+import com.sdmu.guanlitong.data.llm.OpenCodeUsage
+import com.sdmu.guanlitong.data.llm.OpenCodeUsageApi
+import com.sdmu.guanlitong.data.llm.OpenCodeUsageMeter
+import com.sdmu.guanlitong.data.llm.OpenCodeUsageResult
 import com.sdmu.guanlitong.data.llm.formatMoney
 import com.sdmu.guanlitong.data.llm.headersToText
 import com.sdmu.guanlitong.data.llm.newOpenCodeSessionId
@@ -88,6 +93,10 @@ import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * 大模型配置的全屏添加/编辑页。由 [LlmSettingsScreen] 通过 PageActivity 打开：
@@ -177,6 +186,7 @@ fun LlmEditorScreen(
     var fetchFailed by remember { mutableStateOf(false) }
     var modelMenuOpen by remember { mutableStateOf(false) }
     var balance by remember { mutableStateOf<LlmBalance?>(null) }
+    var openCodeUsage by remember { mutableStateOf<OpenCodeUsage?>(null) }
     var balanceError by remember { mutableStateOf<String?>(null) }
     var balanceLoading by remember { mutableStateOf(false) }
     var errors by remember { mutableStateOf(LlmFieldErrors()) }
@@ -237,6 +247,9 @@ fun LlmEditorScreen(
     // 余额接口目前只有 DeepSeek 提供；自定义厂商填 DeepSeek 地址时同样适用。
     val isDeepSeek = selectedProvider?.id == LlmProviders.DEEPSEEK_ID ||
         baseUrl.contains("deepseek", ignoreCase = true)
+    // OpenCode Go 的余额入口改为限额查询：预设或自定义地址命中 opencode.ai 都适用。
+    val isOpenCode = selectedProvider?.id == LlmProviders.OPENCODE_GO_ID ||
+        OpenCodeUsageApi.isOpenCodeBaseUrl(baseUrl)
 
     fun selectProvider(provider: LlmProvider?) {
         selectedProvider = provider
@@ -259,6 +272,7 @@ fun LlmEditorScreen(
         accountError = null
         modelMenuOpen = false
         balance = null
+        openCodeUsage = null
         balanceError = null
     }
 
@@ -365,6 +379,29 @@ fun LlmEditorScreen(
         }
 
         val key = apiKey.trim().ifBlank { storedKey }
+        if (isOpenCode) {
+            if (key.isBlank()) {
+                balanceError = "请先填写 API Key"
+                return
+            }
+            balanceError = null
+            balanceLoading = true
+            scope.launch {
+                when (val result = OpenCodeUsageApi.query(baseUrl, key)) {
+                    is OpenCodeUsageResult.Success -> {
+                        openCodeUsage = result.usage
+                        balanceError = null
+                    }
+                    is OpenCodeUsageResult.Failure -> {
+                        openCodeUsage = null
+                        balanceError = result.message
+                    }
+                }
+                balanceLoading = false
+            }
+            return
+        }
+
         if (key.isBlank()) {
             balanceError = "请先填写 API Key"
             return
@@ -750,7 +787,7 @@ fun LlmEditorScreen(
                 }
             }
 
-            if (isDeepSeek) {
+            if (isDeepSeek || isOpenCode) {
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
@@ -766,38 +803,49 @@ fun LlmEditorScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        text = "余额",
+                                        text = if (isOpenCode) "限额" else "余额",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = balance?.let { formatBalanceTotal(it) } ?: "未查询",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    balance?.let { current ->
-                                        val details = buildList {
-                                            formatMoney(current.currency, current.toppedUp)?.let {
-                                                add("充值余额 $it")
-                                            }
-                                            formatMoney(current.currency, current.granted)?.let {
-                                                add("赠送余额 $it")
-                                            }
-                                        }
-                                        if (details.isNotEmpty()) {
+                                    if (isOpenCode) {
+                                        if (openCodeUsage == null) {
+                                            Spacer(Modifier.height(2.dp))
                                             Text(
-                                                text = details.joinToString(" · "),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.outline,
+                                                text = "未查询",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
                                             )
                                         }
-                                        if (!current.isAvailable) {
-                                            Text(
-                                                text = "当前不可用",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.error,
-                                            )
+                                    } else {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = balance?.let { formatBalanceTotal(it) } ?: "未查询",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        balance?.let { current ->
+                                            val details = buildList {
+                                                formatMoney(current.currency, current.toppedUp)?.let {
+                                                    add("充值余额 $it")
+                                                }
+                                                formatMoney(current.currency, current.granted)?.let {
+                                                    add("赠送余额 $it")
+                                                }
+                                            }
+                                            if (details.isNotEmpty()) {
+                                                Text(
+                                                    text = details.joinToString(" · "),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.outline,
+                                                )
+                                            }
+                                            if (!current.isAvailable) {
+                                                Text(
+                                                    text = "当前不可用",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -805,7 +853,29 @@ fun LlmEditorScreen(
                                     onClick = ::queryBalance,
                                     enabled = !balanceLoading,
                                 ) {
-                                    Text(if (balanceLoading) "查询中…" else "查询余额")
+                                    Text(
+                                        when {
+                                            balanceLoading -> "查询中…"
+                                            isOpenCode -> "查询限额"
+                                            else -> "查询余额"
+                                        },
+                                    )
+                                }
+                            }
+                            if (isOpenCode) {
+                                openCodeUsage?.let { usage ->
+                                    Column(
+                                        modifier = Modifier.padding(top = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        listOfNotNull(
+                                            usage.rolling,
+                                            usage.weekly,
+                                            usage.monthly,
+                                        ).forEach { meter ->
+                                            OpenCodeMeterRow(meter)
+                                        }
+                                    }
                                 }
                             }
                             balanceError?.let {
@@ -1049,6 +1119,58 @@ private fun ProviderPill(
             )
         }
     }
+}
+
+/** OpenCode Go 单个额度窗口：标签 + 百分比 + 进度条 + 本地重置时间。 */
+@Composable
+private fun OpenCodeMeterRow(meter: OpenCodeUsageMeter) {
+    val limited = meter.status.isNotBlank() && !meter.status.equals("ok", ignoreCase = true)
+    val accent = if (limited) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = meter.label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = buildString {
+                    append(meter.percent).append('%')
+                    if (limited) append(" · ").append(meter.status)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        LinearProgressIndicator(
+            progress = { meter.percent / 100f },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp),
+            color = accent,
+        )
+        openCodeResetLabel(meter.resetsAt)?.let { label ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        }
+    }
+}
+
+/** ISO8601 转本地「MM-dd HH:mm 重置」；解析失败返回 null，不显示。 */
+private fun openCodeResetLabel(resetsAt: String?): String? {
+    val raw = resetsAt?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val instant = runCatching { Instant.parse(raw) }
+        .recoverCatching { OffsetDateTime.parse(raw).toInstant() }
+        .getOrNull() ?: return null
+    val local = instant.atZone(ZoneId.systemDefault())
+    return local.format(DateTimeFormatter.ofPattern("MM-dd HH:mm")) + " 重置"
 }
 
 /** 余额统一两位小数；非法金额不展示。 */
