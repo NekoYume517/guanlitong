@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.service.BrushTaskRegistry
 import com.sdmu.guanlitong.service.BrushTaskSnapshot
+import kotlinx.coroutines.launch
 
 /**
  * 多任务刷课球（学习通 / 知到共用）：
@@ -49,6 +51,16 @@ fun BrushTaskBall(
     if (tasks.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // 选中任务后先播完收起动画再跳转，避免 sheet 被瞬时移除。
+    val selectTask: (BrushTaskSnapshot) -> Unit = { task ->
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            if (!sheetState.isVisible) {
+                expanded = false
+                onOpenTask(task)
+            }
+        }
+    }
     val direct = BrushTaskRegistry.directTarget(tasks)
     val top = tasks.first()
     StudyBall(
@@ -83,10 +95,7 @@ fun BrushTaskBall(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 tasks.forEach { task ->
-                    TaskRow(task) {
-                        expanded = false
-                        onOpenTask(task)
-                    }
+                    TaskRow(task) { selectTask(task) }
                 }
             }
         }

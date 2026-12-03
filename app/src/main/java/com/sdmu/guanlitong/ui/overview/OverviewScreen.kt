@@ -212,6 +212,13 @@ fun OverviewScreen(
     var containerOrigin by remember { mutableStateOf(Offset.Zero) }
     val currentContainerOrigin by rememberUpdatedState(containerOrigin)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // 「完成」/添加小组件等程序化关闭：先播完收起动画再移除面板。
+    val dismissGallery: () -> Unit = {
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            if (!sheetState.isVisible) galleryOpen = false
+        }
+    }
     val drag = remember { DashboardDragState() }
     val previewMotion = remember { PreviewMotionState() }
     var highlightId by remember { mutableStateOf<String?>(null) }
@@ -229,12 +236,16 @@ fun OverviewScreen(
         if (highlightId == id) highlightId = null
     }
 
-    // 点一下预览：关掉面板，把新组件追加到底部并高亮。
+    // 点一下预览：先播完收起动画，再把新组件追加到底部并高亮。
     val addWidget: (WidgetDescriptor, WidgetSize) -> Unit = { descriptor, size ->
-        val added = dashboard.add(descriptor, size)
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        galleryOpen = false
-        highlightId = added.id
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            if (!sheetState.isVisible) {
+                val added = dashboard.add(descriptor, size)
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                galleryOpen = false
+                highlightId = added.id
+            }
+        }
     }
 
     Box(
@@ -560,7 +571,7 @@ fun OverviewScreen(
                 accounts = accounts,
                 jwxtSource = jwxtSource,
                 onAdd = addWidget,
-                onDismiss = { galleryOpen = false },
+                onDismiss = dismissGallery,
             )
         }
     }

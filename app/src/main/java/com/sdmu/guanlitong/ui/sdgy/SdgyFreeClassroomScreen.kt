@@ -564,7 +564,15 @@ private fun FilterSheet(context: SdgyFreeClassroomContext, date: LocalDate, less
                         onApply: (LocalDate, Set<Int>, String) -> Unit) {
     var selectedLessons by remember { mutableStateOf(lessons) }
     var selectedBuilding by remember { mutableStateOf(building) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // 「选择日期」「查询」等程序化关闭：先播完收起动画再交给父级移除面板。
+    fun hideThen(action: () -> Unit) {
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            if (!sheetState.isVisible) action()
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("筛选", style = MaterialTheme.typography.titleLarge)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -572,7 +580,7 @@ private fun FilterSheet(context: SdgyFreeClassroomContext, date: LocalDate, less
                     Text("日期", style = MaterialTheme.typography.labelLarge)
                     Text(displayDate(date.toString()), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = onDate) { Text("选择日期") }
+                TextButton(onClick = { hideThen(onDate) }) { Text("选择日期") }
             }
             Text("节次（可多选）", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -595,7 +603,7 @@ private fun FilterSheet(context: SdgyFreeClassroomContext, date: LocalDate, less
                     }
                 }
             }
-            Button(onClick = { onApply(date, selectedLessons, selectedBuilding) },
+            Button(onClick = { hideThen { onApply(date, selectedLessons, selectedBuilding) } },
                 modifier = Modifier.fillMaxWidth(), enabled = selectedLessons.isNotEmpty()) {
                 Text("查询")
             }

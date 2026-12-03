@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +78,7 @@ import com.sdmu.guanlitong.data.zhs.ZhsProgressStore
 import com.sdmu.guanlitong.data.zhs.ZhsSessionStore
 import com.sdmu.guanlitong.widget.CampusZone
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
 /**
@@ -258,6 +260,16 @@ internal fun SmartNowWidget(
     val featuresById = remember { smartNowFeatures().associateBy { it.id } }
     var showAll by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // 选中事项后先播完收起动画，再移除面板并打开功能。
+    val openFromSheet: (ServiceFeature) -> Unit = { feature ->
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            if (!sheetState.isVisible) {
+                showAll = false
+                onOpenFeature(feature)
+            }
+        }
+    }
     val rows = remember(shown, featuresById) {
         shown.mapNotNull { suggestion ->
             if (suggestion.kind == SmartNowKind.MORE) {
@@ -316,10 +328,7 @@ internal fun SmartNowWidget(
                         SmartNowRow(
                             suggestion = suggestion,
                             icon = feature.icon,
-                            onClick = {
-                                showAll = false
-                                onOpenFeature(feature)
-                            },
+                            onClick = { openFromSheet(feature) },
                         )
                     }
                 }

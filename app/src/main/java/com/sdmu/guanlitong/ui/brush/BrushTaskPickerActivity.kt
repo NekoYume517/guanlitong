@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.MainActivity
@@ -29,6 +30,7 @@ import com.sdmu.guanlitong.ui.components.TaskRow
 import com.sdmu.guanlitong.ui.components.brushTaskRoute
 import com.sdmu.guanlitong.ui.page.PageActivity
 import com.sdmu.guanlitong.ui.theme.GuanLiTongTheme
+import kotlinx.coroutines.launch
 
 /**
  * 系统悬浮窗在「多个进行中任务」时打开这条透明 Activity，用底部 sheet 列出任务。
@@ -79,6 +81,13 @@ private fun PickerSheet(onOpen: (BrushTaskSnapshot) -> Unit, onDismiss: () -> Un
         return
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // 点任务后先播完收起动画再离开，避免 sheet 被瞬时移除。
+    val selectTask: (BrushTaskSnapshot) -> Unit = { task ->
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            if (!sheetState.isVisible) onOpen(task)
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             Modifier
@@ -91,7 +100,7 @@ private fun PickerSheet(onOpen: (BrushTaskSnapshot) -> Unit, onDismiss: () -> Un
                 style = MaterialTheme.typography.titleMedium,
             )
             tasks.forEach { task ->
-                TaskRow(task) { onOpen(task) }
+                TaskRow(task) { selectTask(task) }
             }
         }
     }

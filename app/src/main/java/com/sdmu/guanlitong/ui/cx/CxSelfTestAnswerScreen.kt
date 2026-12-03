@@ -227,6 +227,8 @@ fun CxSelfTestAnswerScreen(
     var autoJob by remember(page) { mutableStateOf<Job?>(null) }
     var aiRunningIndex by remember(page) { mutableStateOf<Int?>(null) }
     var sheetOpen by remember(page) { mutableStateOf(false) }
+    // 状态提到 if 之外，关闭后保持 Hidden，下次展开才有进入动画。
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var submitting by remember(page) { mutableStateOf(false) }
     var confirmSubmit by remember(page) { mutableStateOf(false) }
     var result by remember(page) { mutableStateOf<CxSelfTestSubmitResult?>(null) }
@@ -523,15 +525,20 @@ fun CxSelfTestAnswerScreen(
     if (sheetOpen) {
         ModalBottomSheet(
             onDismissRequest = { sheetOpen = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = sheetState,
         ) {
             AnswerSheet(
                 questions = questions,
                 currentIndex = pagerState.currentPage,
                 answeredIndexes = answeredIndexes(),
                 onJump = { index ->
-                    sheetOpen = false
-                    scope.launch { pagerState.animateScrollToPage(index) }
+                    // 跳题前先播完收起动画，再移除面板并滚动到目标页。
+                    scope.launch { sheetState.hide() }.invokeOnCompletion {
+                        if (!sheetState.isVisible) {
+                            sheetOpen = false
+                            scope.launch { pagerState.animateScrollToPage(index) }
+                        }
+                    }
                 },
             )
         }

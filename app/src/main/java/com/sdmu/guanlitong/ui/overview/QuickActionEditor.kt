@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +66,7 @@ import com.sdmu.guanlitong.data.ServiceFeature
 import com.sdmu.guanlitong.data.sdgy.SdgyAppGroup
 import androidx.compose.runtime.key
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableRow
@@ -110,6 +112,13 @@ fun QuickActionEditorSheet(
     var awaitingSettle by remember(widgetId) { mutableStateOf(false) }
     var pendingDismiss by remember(widgetId) { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // 「完成」等程序化关闭也要先播完收起动画，再交给父级移除面板。
+    val dismissSheet: () -> Unit = {
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            if (!sheetState.isVisible) onDismiss()
+        }
+    }
     val haptics = LocalHapticFeedback.current
     val features = ids.mapNotNull { id ->
         FeatureCatalog.byId(id) ?: selectedFeatures.firstOrNull { it.id == id }
@@ -145,7 +154,7 @@ fun QuickActionEditorSheet(
         if (!pendingDismiss) return@LaunchedEffect
         // onSettle 会把 awaitingSettle 置回 false 并重启本效果；最多等 800ms 兜底。
         if (awaitingSettle) delay(800)
-        onDismiss()
+        dismissSheet()
     }
 
     ModalBottomSheet(

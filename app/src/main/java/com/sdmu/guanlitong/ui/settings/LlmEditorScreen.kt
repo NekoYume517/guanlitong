@@ -1,6 +1,7 @@
 package com.sdmu.guanlitong.ui.settings
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -34,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -41,6 +44,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -1051,71 +1055,129 @@ private fun MissingConfigPane(onBack: () -> Unit, modifier: Modifier = Modifier)
     }
 }
 
-/** 新增时的厂商选择：横向紧凑胶囊，预设 + 自定义，默认选中 DeepSeek。 */
+/** 供应商选择：单个入口（默认 DeepSeek），点击弹出底部面板切换。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProviderChoices(selected: LlmProvider?, onSelect: (LlmProvider?) -> Unit) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(vertical = 2.dp),
-    ) {
-        items(LlmProviders.presets, key = { it.id }) { provider ->
-            ProviderPill(
-                selected = selected?.id == provider.id,
-                mark = provider.displayName.take(1).uppercase(),
-                title = if (provider.id == LlmProviders.DEEPSEEK_ACCOUNT_ID) {
-                    "DeepSeek 官方账号"
-                } else {
-                    provider.displayName
-                },
-                onClick = { onSelect(provider) },
-            )
+    var sheetOpen by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+
+    // 选中后先播完收起动画再移除，否则面板会被瞬时销毁；状态回到 Hidden，下次展开才有进入动画。
+    val dismissAndSelect: (LlmProvider?) -> Unit = { provider ->
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            if (!sheetState.isVisible) {
+                sheetOpen = false
+                onSelect(provider)
+            }
         }
-        item(key = "custom") {
-            ProviderPill(
-                selected = selected == null,
-                mark = "自",
-                title = "自定义厂商",
-                onClick = { onSelect(null) },
-            )
+    }
+
+    Card(
+        onClick = { sheetOpen = true },
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProviderMark(providerMark(selected), size = 34.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "供应商",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = providerTitle(selected),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(Icons.Outlined.ArrowDropDown, contentDescription = "切换供应商")
+        }
+    }
+
+    if (sheetOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { sheetOpen = false },
+            sheetState = sheetState,
+        ) {
+            Column(Modifier.padding(bottom = 24.dp)) {
+                Text(
+                    text = "选择供应商",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                )
+                LlmProviders.presets.forEach { provider ->
+                    ProviderOptionRow(
+                        mark = providerMark(provider),
+                        title = providerTitle(provider),
+                        selected = selected?.id == provider.id,
+                        onClick = { dismissAndSelect(provider) },
+                    )
+                }
+                ProviderOptionRow(
+                    mark = "自",
+                    title = "自定义厂商",
+                    selected = selected == null,
+                    onClick = { dismissAndSelect(null) },
+                )
+            }
         }
     }
 }
 
+/** 预设的展示名：官方账号统一叫「DeepSeek 官方账号」。 */
+private fun providerTitle(provider: LlmProvider?): String = when {
+    provider == null -> "自定义厂商"
+    provider.id == LlmProviders.DEEPSEEK_ACCOUNT_ID -> "DeepSeek 官方账号"
+    else -> provider.displayName
+}
+
+/** 圆形首字母：DeepSeek 系列统一 D，其余取名称首字。 */
+private fun providerMark(provider: LlmProvider?): String = when (provider?.id) {
+    null -> "自"
+    LlmProviders.DEEPSEEK_ID, LlmProviders.DEEPSEEK_ACCOUNT_ID -> "D"
+    else -> provider.displayName.take(1).uppercase()
+}
+
 @Composable
-private fun ProviderPill(
-    selected: Boolean,
+private fun ProviderOptionRow(
     mark: String,
     title: String,
+    selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
-        ),
-        border = if (selected) {
-            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-        } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        },
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ProviderMark(mark, size = 24.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        ProviderMark(mark, size = 40.dp)
+        Spacer(Modifier.width(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Outlined.Check,
+                contentDescription = "已选择",
+                tint = MaterialTheme.colorScheme.primary,
             )
         }
     }

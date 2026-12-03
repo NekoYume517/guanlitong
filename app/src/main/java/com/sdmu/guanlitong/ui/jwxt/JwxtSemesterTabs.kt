@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.jwxt.JwxtSemesters
 import com.sdmu.guanlitong.data.jwxt.SelectOption
+import kotlinx.coroutines.launch
 
 /**
  * 教务页面的学期选择控件：左侧当前选择，右侧日历图标，整块可点，弹出底部选择面板。
@@ -62,6 +64,18 @@ internal fun JwxtSemesterTabs(
 ) {
     if (!JwxtSemesters.shouldShow(options, showAllWhenEmpty)) return
     var open by remember { mutableStateOf(false) }
+    // 状态提到 if 之外，关闭后保持 Hidden，下次展开才有进入动画。
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // 选中后先播完收起动画再移除并回调，避免面板被瞬时销毁。
+    val selectAndClose: (String) -> Unit = { value ->
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            if (!sheetState.isVisible) {
+                open = false
+                onSelect(value)
+            }
+        }
+    }
     val current = JwxtSemesters.selectedDisplay(selected, options, allLabel)
     val sheetOptions = JwxtSemesters.sheetOptions(options, currentKey, allIsCurrent)
     val groups = JwxtSemesters.groupByYear(sheetOptions)
@@ -97,7 +111,7 @@ internal fun JwxtSemesterTabs(
     if (open) {
         ModalBottomSheet(
             onDismissRequest = { open = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = sheetState,
         ) {
             Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
                 Text(
@@ -113,7 +127,7 @@ internal fun JwxtSemesterTabs(
                                 label = allLabel,
                                 selected = selected.isBlank(),
                                 isCurrent = false,
-                                onClick = { onSelect(JwxtSemesters.ALL); open = false },
+                                onClick = { selectAndClose(JwxtSemesters.ALL) },
                             )
                         }
                     }
@@ -135,7 +149,7 @@ internal fun JwxtSemesterTabs(
                                 selected = selected == option.value ||
                                     (allIsCurrent && selected.isBlank() && isCurrent),
                                 isCurrent = isCurrent,
-                                onClick = { onSelect(clickValue); open = false },
+                                onClick = { selectAndClose(clickValue) },
                             )
                         }
                     }
