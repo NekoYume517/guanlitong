@@ -54,17 +54,21 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +95,7 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import kotlinx.coroutines.flow.first
 import com.sdmu.guanlitong.data.sdgy.SdgyClassmate
 import com.sdmu.guanlitong.data.sdgy.SdgyCourseSupplement
 import com.sdmu.guanlitong.data.sdgy.SdgyRepository
@@ -757,37 +762,126 @@ private fun WeekSelector(
     currentWeek: Int,
     onSelect: (Int) -> Unit,
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(selectedWeek) {
-        if (selectedWeek in 1..weeks.size) {
-            listState.animateScrollToItem((selectedWeek - 1).coerceAtLeast(0))
+    // 首帧直接从选中周附近开始布局，避免列表从第 0 项一路滑过来。
+    // LazyListState 没有「居中锚点」配置，只有 initialFirstVisibleItemIndex/Offset；
+    // 后者是像素偏移，首帧前拿不到项宽与视口宽，算不出精确的居中偏移，所以居中留到下面首帧补齐。
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (selectedWeek - 1).coerceAtLeast(0),
+    )
+    // 只在本页面实例内记录「首帧是否已就位」。用 remember 而非 rememberSaveable：
+    // 旋转/重建后会重新走一次无动画定位（列表状态本身由 rememberSaveable 恢复），
+    // 若用 rememberSaveable 则会停在「已就位」，重建时对恢复出来的位置再做一次可见的动画滑动。
+    var positionedOnce by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedWeek, weeks.size) {
+        val index = (selectedWeek - 1).coerceAtLeast(0)
+        if (index !in weeks.indices) return@LaunchedEffect
+
+        // 等 LazyRow 完成首次测量：视口宽度和项尺寸都来自 layoutInfo，
+        // 未测量时先返回，由 snapshotFlow 在下一次 layout 后继续，不用固定 delay。
+        val layoutInfo = snapshotFlow { listState.layoutInfo }
+            .first { info ->
+                info.totalItemsCount > 0 &&
+                    info.viewportEndOffset - info.viewportStartOffset > 0
+            }
+        val viewport = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+        if (viewport <= 0) return@LaunchedEffect
+
+        // 选中项可见时直接取实际宽度；不可见就先滚到起始边，再读一次测量结果。
+        var itemSize = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size
+        if (itemSize == null) {
+            if (positionedOnce) {
+                listState.animateScrollToItem(index)
+            } else {
+                listState.scrollToItem(index)
+            }
+            itemSize = listState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.index == index }?.size
+        }
+        val size = itemSize ?: return@LaunchedEffect
+
+        // 居中算法：scrollOffset 表示内容向前滚动的像素数，首项起始边位置 = -scrollOffset，
+        // 所以正值会把项推出起始边（LazyRow 中即向左滑出）。要让项中心对齐视口中心，
+        // 项起始边应落在 (viewport - size) / 2 处，因此 scrollOffset = -(viewport - size) / 2
+        // = (size - viewport) / 2。项比视口还宽时该值为正，项会略微向左露出，可接受。
+        // 首尾周滚到内容尽头会被 LazyList 自动夹住，不做额外补位。
+        val centeredOffset = (size - viewport) / 2
+        if (positionedOnce) {
+            listState.animateScrollToItem(index, scrollOffset = centeredOffset)
+        } else {
+            // 首帧：无动画直接定位到中间，之后选中周变化才走动画。
+            listState.scrollToItem(index, scrollOffset = centeredOffset)
+            positionedOnce = true
         }
     }
 
-    LazyRow(
-        state = listState,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        itemsIndexed(weeks) { index, week ->
-            val number = index + 1
-            FilterChip(
-                selected = number == selectedWeek,
-                onClick = { onSelect(number) },
-                label = {
-                    Text(week.zs.ifBlank { number.toString() } + " 周")
-                },
-                leadingIcon = if (number == currentWeek) {
-                    {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
-                } else {
-                    null
-                },
+    // 这一排所在的父容器是 Scaffold 默认背景（Column 没有自绘背景），淡出色取 background，
+    // 与周围同色才不会出现一条明显色带。derivedStateOf 让滚动标志只在真正翻转时触发重组。
+    val canScrollBackward by remember { derivedStateOf { listState.canScrollBackward } }
+    val canScrollForward by remember { derivedStateOf { listState.canScrollForward } }
+    val fadeColor = MaterialTheme.colorScheme.background
+
+    Box {
+        LazyRow(
+            state = listState,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(weeks) { index, week ->
+                val number = index + 1
+                FilterChip(
+                    selected = number == selectedWeek,
+                    onClick = { onSelect(number) },
+                    label = {
+                        Text(week.zs.ifBlank { number.toString() } + " 周")
+                    },
+                    leadingIcon = if (number == currentWeek) {
+                        {
+                            Box(
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+        // 边缘淡出提示：只有还能往那一侧滑时才画对应一侧的渐变，滑到头就消失。
+        // 用 matchParentSize 覆盖整条（在 verticalScroll 里 fillMaxHeight 会退化为 0，不能用），
+        // 只在两侧各画一条窄渐变；纯 draw 不注册任何 pointerInput，不拦截触摸。
+        if (canScrollBackward || canScrollForward) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val fadeWidth = 28.dp.toPx().coerceAtMost(size.width / 2f)
+                        if (canScrollBackward) {
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    0f to fadeColor,
+                                    1f to Color.Transparent,
+                                    startX = 0f,
+                                    endX = fadeWidth,
+                                ),
+                                size = Size(fadeWidth, size.height),
+                            )
+                        }
+                        if (canScrollForward) {
+                            val left = size.width - fadeWidth
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    0f to Color.Transparent,
+                                    1f to fadeColor,
+                                    startX = left,
+                                    endX = size.width,
+                                ),
+                                topLeft = Offset(left, 0f),
+                                size = Size(fadeWidth, size.height),
+                            )
+                        }
+                    },
             )
         }
     }
