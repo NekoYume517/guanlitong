@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -21,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.sdgy.SdgyPasswordResetProtocol
+import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 import kotlinx.coroutines.launch
 
 /**
@@ -101,7 +101,7 @@ internal fun SdgyPasswordResetDialog(
                 }
                 if (submitting) {
                     Spacer(Modifier.height(12.dp))
-                    CircularProgressIndicator()
+                    ExpressiveLoading()
                 }
             }
         },

@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.update.UpdateCheckError
 import com.sdmu.guanlitong.data.update.UpdateClient
 import com.sdmu.guanlitong.data.update.UpdateInfo
+import com.sdmu.guanlitong.ui.components.WavyProgress
 import java.io.File
 
 /** 更新流程的状态；AppRoot 持有，对话框和「我的」页共用。 */
@@ -119,9 +119,10 @@ fun UpdateDialog(
                 title = { Text("正在下载 ${state.info.version}") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        LinearProgressIndicator(
+                        WavyProgress(
                             progress = { fraction },
                             modifier = Modifier.fillMaxWidth(),
+                            waving = true,
                         )
                         Text(
                             text = if (total > 0) {

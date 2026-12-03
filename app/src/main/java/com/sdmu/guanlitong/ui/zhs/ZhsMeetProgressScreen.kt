@@ -16,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.zhs.ZhsMeetTaskController
 import com.sdmu.guanlitong.data.zhs.ZhsMeetTaskState
+import com.sdmu.guanlitong.ui.components.WavyProgress
 
 /**
  * 见面课刷时长的进度页（通知点进来的落地页）。
@@ -117,9 +117,10 @@ private fun MeetSummaryCard(state: ZhsMeetTaskState) {
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(state.title, style = MaterialTheme.typography.titleMedium)
-            LinearProgressIndicator(
+            WavyProgress(
                 progress = { state.fraction },
                 modifier = Modifier.fillMaxWidth(),
+                waving = state.running,
             )
             Text(
                 "${state.doneMinutes}/${state.totalMinutes} 分钟 · ${state.speedLabel}",

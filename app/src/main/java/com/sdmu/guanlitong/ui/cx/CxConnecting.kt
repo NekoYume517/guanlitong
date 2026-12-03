@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 import kotlinx.coroutines.delay
 
 /** 超过这么多秒还没拿到第一份数据，就认为网络慢，换成「正在重试」并给出重试出口。 */
@@ -51,7 +51,7 @@ fun CxColdStartLoading(
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator()
+            ExpressiveLoading()
             Spacer(Modifier.height(16.dp))
             Text(
                 "$text…已 $seconds 秒",

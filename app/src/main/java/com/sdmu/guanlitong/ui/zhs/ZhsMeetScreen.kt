@@ -24,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -60,6 +59,7 @@ import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.ZhsSession
 import com.sdmu.guanlitong.data.zhs.ZhsSessionStore
 import com.sdmu.guanlitong.service.ZhsMeetTaskService
+import com.sdmu.guanlitong.ui.components.WavyProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -274,9 +274,10 @@ fun ZhsMeetScreen(
                     )) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(running.title, style = MaterialTheme.typography.titleSmall)
-                            LinearProgressIndicator(
+                            WavyProgress(
                                 progress = { running.fraction },
                                 modifier = Modifier.fillMaxWidth(),
+                                waving = running.running,
                             )
                             Text(
                                 "${running.doneMinutes}/${running.totalMinutes} 分钟 · ${running.message}",
@@ -331,9 +332,10 @@ fun ZhsMeetScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             if (item.totalMinutes > 0) {
-                                LinearProgressIndicator(
+                                WavyProgress(
                                     progress = { item.percent / 100f },
                                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    waving = false,
                                 )
                             }
                         }

@@ -106,6 +106,7 @@ import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import com.sdmu.guanlitong.data.jwxt.SelectionCourse
 import com.sdmu.guanlitong.data.jwxt.SelectionStatus
 import com.sdmu.guanlitong.data.jwxt.TeachingClass
+import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 import com.sdmu.guanlitong.ui.format.formatDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -223,7 +224,7 @@ internal fun LoginRequired(
 @Composable
 internal fun LoadingBox(modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+        ExpressiveLoading()
     }
 }
 

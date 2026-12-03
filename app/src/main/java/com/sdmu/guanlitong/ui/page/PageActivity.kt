@@ -1,7 +1,9 @@
 package com.sdmu.guanlitong.ui.page
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.sdmu.guanlitong.R
 import com.sdmu.guanlitong.data.AppRepository
 import com.sdmu.guanlitong.ui.AppForeground
 import com.sdmu.guanlitong.ui.isForegroundActivity
@@ -37,6 +40,7 @@ class PageActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        setupWindowTransitions()
         // 系统可能在新进程直接恢复栈顶全屏页，不能依赖 MainActivity 已启动。
         PageRepositoryHolder.get(applicationContext)
         val route = intent.getStringExtra(EXTRA_ROUTE)
@@ -67,6 +71,35 @@ class PageActivity : ComponentActivity() {
         super.onPause()
     }
 
+    /**
+     * 配置本 Activity 的窗口转场（API 34+）。
+     * 打开与关闭两个方向都设，避免只进不出：OPEN 在本页被打开时生效，
+     * CLOSE 在本页关闭（finish）时生效。
+     */
+    private fun setupWindowTransitions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(
+                Activity.OVERRIDE_TRANSITION_OPEN,
+                R.anim.page_open_enter,
+                R.anim.page_open_exit,
+            )
+            overrideActivityTransition(
+                Activity.OVERRIDE_TRANSITION_CLOSE,
+                R.anim.page_close_enter,
+                R.anim.page_close_exit,
+            )
+        }
+    }
+
+    /** 低版本（API < 34）的关闭转场回退：在 finish 之后用 overridePendingTransition 补上。 */
+    @Suppress("DEPRECATION")
+    override fun finish() {
+        super.finish()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overridePendingTransition(R.anim.page_close_enter, R.anim.page_close_exit)
+        }
+    }
+
     companion object {
         const val EXTRA_ROUTE = "page_route"
 
@@ -76,6 +109,21 @@ class PageActivity : ComponentActivity() {
         /** 打开全屏页面：新实例入 task 栈，系统负责返回。 */
         fun start(context: Context, route: String) {
             context.startActivity(intent(context, route))
+            applyOpenTransition(context)
+        }
+
+        /**
+         * 低版本（API < 34）的打开转场回退：在 startActivity 之后由发起方 Activity 调用。
+         * API 34+ 由目标页自身的 OVERRIDE_TRANSITION_OPEN 处理，这里不再重复设置。
+         */
+        @Suppress("DEPRECATION")
+        private fun applyOpenTransition(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                (context as? Activity)?.overridePendingTransition(
+                    R.anim.page_open_enter,
+                    R.anim.page_open_exit,
+                )
+            }
         }
 
         /** 显式业务替换：当前页用新页替换自己，返回不再回到已失效的页面。 */

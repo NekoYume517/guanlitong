@@ -18,7 +18,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
@@ -41,6 +40,7 @@ import com.sdmu.guanlitong.service.CxCourseRunState
 import com.sdmu.guanlitong.service.CxTaskService
 import com.sdmu.guanlitong.service.CxTaskState
 import com.sdmu.guanlitong.service.CxTaskStatus
+import com.sdmu.guanlitong.ui.components.WavyProgress
 
 /**
  * 刷课详情页：只读 [CxTaskStatus] 的实时状态，不发任何网络请求。
@@ -200,9 +200,10 @@ private fun CourseSlotRow(slot: Int, course: CxCourseRunState?) {
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            LinearProgressIndicator(
+            WavyProgress(
                 progress = { course.percent / 100f },
                 modifier = Modifier.fillMaxWidth(),
+                waving = course.running,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -284,9 +285,10 @@ private fun RunningCard(state: CxTaskState) {
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
-            LinearProgressIndicator(
+            WavyProgress(
                 progress = { state.overallPercent / 100f },
                 modifier = Modifier.fillMaxWidth(),
+                waving = state.running,
             )
 
             Text(
@@ -307,9 +309,10 @@ private fun RunningCard(state: CxTaskState) {
                         " · ${state.taskPercent}%",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                LinearProgressIndicator(
+                WavyProgress(
                     progress = { state.taskPercent / 100f },
                     modifier = Modifier.fillMaxWidth(),
+                    waving = state.running,
                 )
             } else {
                 Text(

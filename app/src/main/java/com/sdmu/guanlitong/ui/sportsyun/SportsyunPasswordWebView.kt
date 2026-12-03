@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +35,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.sdmu.guanlitong.data.sportsyun.SPORTSYUN_BASE_URL
 import com.sdmu.guanlitong.data.sportsyun.SPORTSYUN_PASSWORD_URL
 import com.sdmu.guanlitong.data.sportsyun.SportsyunSession
+import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 
 /** 只传会话 Cookie；网页的密码输入、提交和成功结果均由体测网站负责。 */
 @SuppressLint("SetJavaScriptEnabled")
@@ -172,6 +172,6 @@ internal fun SportsyunPasswordWebView(session: SportsyunSession?, modifier: Modi
                 }
             }
         }
-        if (progress == 0) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        if (progress == 0) ExpressiveLoading(Modifier.align(Alignment.Center))
     }
 }

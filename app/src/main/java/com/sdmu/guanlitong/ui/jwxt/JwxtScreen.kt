@@ -40,7 +40,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -96,6 +95,7 @@ import com.sdmu.guanlitong.data.sdgy.SdgyClassmate
 import com.sdmu.guanlitong.data.sdgy.SdgyCourseSupplement
 import com.sdmu.guanlitong.data.sdgy.SdgyRepository
 import com.sdmu.guanlitong.data.sdgy.SdgyTimetableSource
+import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.format.formatMonthDayTime
 import com.sdmu.guanlitong.ui.format.semesterText
@@ -426,7 +426,7 @@ fun JwxtScreen(
 private fun LoadingView() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator()
+            ExpressiveLoading()
             Spacer(Modifier.height(16.dp))
             Text(
                 text = "正在加载课表…",

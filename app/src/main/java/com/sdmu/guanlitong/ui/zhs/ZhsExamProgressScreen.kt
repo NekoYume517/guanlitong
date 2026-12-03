@@ -20,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.zhs.ZhsExamTaskController
 import com.sdmu.guanlitong.data.zhs.ZhsExamTaskProgress
 import com.sdmu.guanlitong.data.zhs.ZhsExamTaskState
+import com.sdmu.guanlitong.ui.components.WavyProgress
 
 /**
  * 知到单元测试刷分的独立进度页：章节、轮次、分数、整卷大进度与本轮小进度。
@@ -163,7 +163,7 @@ private fun SummaryCard(state: ZhsExamTaskState) {
                 }
             }
             // 大进度：整卷得分 / 满分。
-            LinearProgressIndicator(
+            WavyProgress(
                 progress = {
                     ZhsExamTaskProgress.fraction(
                         state.round, state.maxRounds, state.score, state.totalScore,
@@ -171,7 +171,8 @@ private fun SummaryCard(state: ZhsExamTaskState) {
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp),
+                    .height(10.dp),
+                waving = state.running,
             )
             // 小进度：本轮已处理题数 / 总题数。
             val answeredFraction = if (state.questionTotal > 0) {
@@ -184,11 +185,12 @@ private fun SummaryCard(state: ZhsExamTaskState) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            LinearProgressIndicator(
+            WavyProgress(
                 progress = { answeredFraction },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp),
+                    .height(10.dp),
+                waving = state.running,
             )
             Text(
                 state.message.ifBlank { "准备中" },

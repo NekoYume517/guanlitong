@@ -53,6 +53,7 @@ import com.sdmu.guanlitong.data.sportsyun.SportsyunRepository
 import com.sdmu.guanlitong.data.sportsyun.SportsyunScore
 import com.sdmu.guanlitong.data.sportsyun.SportsyunStandardTable
 import com.sdmu.guanlitong.data.sportsyun.SportsyunStandards
+import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.data.sportsyun.sportsyunMessage
 import kotlinx.coroutines.CancellationException
@@ -132,7 +133,7 @@ private fun <T> SportsyunDataScreen(
                 serviceId = "sportsyun",
             )
             state.loading && state.data == null -> Column(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator()
+                ExpressiveLoading()
                 Spacer(Modifier.height(12.dp))
                 Text("正在读取体测数据…")
             }

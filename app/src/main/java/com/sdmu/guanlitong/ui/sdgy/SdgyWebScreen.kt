@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +50,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.sdmu.guanlitong.BuildConfig
 import com.sdmu.guanlitong.data.sdgy.SdgyConst
 import com.sdmu.guanlitong.data.sdgy.SdgyWebAuth
+import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -177,7 +177,7 @@ fun SdgyWebScreen(
                 }
                 target == null -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        ExpressiveLoading()
                     }
                 }
                 else -> {

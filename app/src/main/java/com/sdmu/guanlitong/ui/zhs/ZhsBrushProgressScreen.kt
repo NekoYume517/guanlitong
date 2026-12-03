@@ -21,7 +21,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import com.sdmu.guanlitong.data.zhs.ZhsTaskMode
 import com.sdmu.guanlitong.data.zhs.ZhsTaskState
 import com.sdmu.guanlitong.data.zhs.formatClock
 import com.sdmu.guanlitong.data.zhs.formatSpan
+import com.sdmu.guanlitong.ui.components.WavyProgress
 
 /**
  * 定时刷课的独立实时页面，对照旧项目 `study-timer.js` 的运行中弹窗：
@@ -224,11 +224,12 @@ private fun SummaryCard(state: ZhsTaskState) {
                 )
             }
             if (state.target > 0) {
-                LinearProgressIndicator(
+                WavyProgress(
                     progress = { state.percent / 100f },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp),
+                        .height(10.dp),
+                    waving = state.running,
                 )
             }
             Row {
@@ -253,11 +254,12 @@ private fun SummaryCard(state: ZhsTaskState) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (state.running && state.currentProgress > 0) {
-                    LinearProgressIndicator(
+                    WavyProgress(
                         progress = { state.currentProgress / 100f },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp),
+                            .height(10.dp),
+                        waving = state.running,
                     )
                 }
             }
@@ -315,12 +317,13 @@ private fun LessonRow(lesson: ZhsLessonTask) {
                     },
                 )
             }
-            LinearProgressIndicator(
+            WavyProgress(
                 progress = { lesson.progress.coerceIn(0, 100) / 100f },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp)
-                    .height(4.dp),
+                    .height(10.dp),
+                waving = lesson.status == ZhsLessonStatus.RUNNING,
             )
             Row(Modifier.padding(top = 4.dp)) {
                 Text(

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +41,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.sdmu.guanlitong.data.sdgy.SdgyException
 import com.sdmu.guanlitong.data.sdgy.SdgyPasswordResetException
 import com.sdmu.guanlitong.data.sdgy.SdgyRepository
+import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 import kotlinx.coroutines.CancellationException
 import org.json.JSONException
 import java.io.IOException
@@ -86,7 +86,7 @@ fun rememberSdgyRepository(): SdgyRepository {
 fun SdgyLoading(text: String = "加载中…", modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator()
+            ExpressiveLoading()
             Spacer(Modifier.height(14.dp))
             Text(
                 text,

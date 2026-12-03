@@ -9,7 +9,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Switch
@@ -27,6 +26,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.AccountDefaults
+import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -136,7 +136,7 @@ internal fun SportsyunPasswordResetDialog(
                 }
                 if (submitting) {
                     Spacer(Modifier.height(12.dp))
-                    CircularProgressIndicator()
+                    ExpressiveLoading()
                 }
             }
         },
