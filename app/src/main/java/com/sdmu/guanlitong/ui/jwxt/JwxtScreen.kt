@@ -91,6 +91,10 @@ import com.sdmu.guanlitong.data.jwxt.Timetable
 import com.sdmu.guanlitong.data.jwxt.WeekInfo
 import com.sdmu.guanlitong.data.jwxt.ZcdParser
 import com.sdmu.guanlitong.data.jwxt.parseWeekStart
+import com.sdmu.guanlitong.data.rating.RatingCourseKey
+import com.sdmu.guanlitong.data.rating.RatingCourseTarget
+import com.sdmu.guanlitong.data.rating.RatingSource
+import com.sdmu.guanlitong.ui.rating.RatingSheet
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -138,6 +142,7 @@ fun JwxtScreen(
     rememberInitial: Boolean,
     onLoginSuccess: (username: String, password: String, remember: Boolean, cookies: String) -> Unit,
     onGrabLogin: () -> Unit,
+    onOpenAccount: () -> Unit,
     onBack: () -> Unit,
     onOpenWeb: () -> Unit,
     modifier: Modifier = Modifier,
@@ -157,6 +162,8 @@ fun JwxtScreen(
     var entryConsumed by rememberSaveable { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var showLogin by remember { mutableStateOf(false) }
+    // 评价目标只在当前页面实例内保存，sheet 关闭即丢弃。
+    var ratingTarget by remember { mutableStateOf<RatingCourseTarget?>(null) }
     // 空串表示跟随接口的当前学期；有值时为「学年|学期」代码，来自接口真实下拉。
     var semester by rememberSaveable { mutableStateOf("") }
     var semesterOptions by remember(access) { mutableStateOf<List<SelectOption>>(emptyList()) }
@@ -403,6 +410,8 @@ fun JwxtScreen(
                     onSelectSemester = { semester = it },
                     onRetry = { attempt++ },
                     onNativeLogin = openLogin,
+                    ratingSource = if (current.fromSdgy) RatingSource.Sdgy else RatingSource.Jwxt,
+                    onOpenRating = { ratingTarget = it },
                 )
             }
         }
@@ -422,6 +431,17 @@ fun JwxtScreen(
             onOpenWeb = {
                 showLogin = false
                 onOpenWeb()
+            },
+        )
+    }
+
+    ratingTarget?.let { target ->
+        RatingSheet(
+            target = target,
+            onDismiss = { ratingTarget = null },
+            onLogin = {
+                ratingTarget = null
+                onOpenAccount()
             },
         )
     }
@@ -521,6 +541,8 @@ private fun TimetableContent(
     onSelectSemester: (String) -> Unit,
     onRetry: () -> Unit,
     onNativeLogin: () -> Unit,
+    ratingSource: RatingSource,
+    onOpenRating: (RatingCourseTarget) -> Unit,
 ) {
     val hasWeeks = timetable.weeks.isNotEmpty()
     var selectedWeek by remember(timetable) {
@@ -631,6 +653,24 @@ private fun TimetableContent(
             jcTimes = timetable.jcTimes,
             week = if (selectedWeek > 0) selectedWeek else timetable.currentWeek,
             onDismiss = { detail = null },
+            onRate = {
+                detail = null
+                val teacher = RatingCourseKey.displayTeacher(course.teacher)
+                onOpenRating(
+                    RatingCourseTarget(
+                        courseKey = RatingCourseKey.courseKey(
+                            ratingSource,
+                            course.code,
+                            course.name,
+                            course.teacher,
+                        ),
+                        courseName = course.name,
+                        teacherName = teacher,
+                        semester = RatingCourseKey.serverSemester(timetable.xnm, timetable.xqm),
+                        source = ratingSource,
+                    )
+                )
+            },
         )
     }
 }
@@ -1164,6 +1204,7 @@ private fun CourseDetailDialog(
     jcTimes: Map<Int, JcTime>,
     week: Int,
     onDismiss: () -> Unit,
+    onRate: () -> Unit,
 ) {
     val context = LocalContext.current
     val repository = remember { SdgyRepository(context) }
@@ -1262,7 +1303,10 @@ private fun CourseDetailDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onRate) { Text("评价") }
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
         },
     )
 

@@ -28,6 +28,8 @@ object Routes {
     const val LLM_SETTINGS = "llm_settings"
     const val LLM_EDITOR = "llm_editor"
     const val DEEPSEEK_LOGIN = "deepseek_login"
+    const val RATING_HISTORY = "rating_history"
+    const val RATING_PRIVACY = "rating_privacy"
 
     /** 插件管理页：内部页，不进 decode/深链白名单。 */
     const val PLUGIN_MANAGER = "plugin_manager"
@@ -77,6 +79,10 @@ object Routes {
     fun accountManagement(): String = ACCOUNT_MANAGEMENT
 
     fun llmSettings(): String = LLM_SETTINGS
+
+    fun ratingHistory(): String = RATING_HISTORY
+
+    fun ratingPrivacy(): String = RATING_PRIVACY
 
     fun pluginManager(): String = PLUGIN_MANAGER
 

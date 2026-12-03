@@ -185,6 +185,7 @@ internal fun parseKbcxCourses(
             weeks = weeks.toSet(),
             weeksDesc = weeksDesc,
             rawWeeks = rawWeeks,
+            code = item.str("kch").ifBlank { item.str("kch_id") },
         )
     }
     return courses.sortedWith(compareBy({ it.dayOfWeek }, { it.startPeriod }, { it.name }))

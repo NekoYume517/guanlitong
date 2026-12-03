@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -77,6 +78,7 @@ fun MineScreen(
     onOpenAccountManagement: () -> Unit = {},
     onOpenLlmSettings: () -> Unit = {},
     onOpenPluginManager: () -> Unit = {},
+    onOpenRatingHistory: () -> Unit = {},
 ) {
     val accountServices = ServiceCatalog.accountServices
     // 账号入口只有一个，登录状态跟随当前教务数据来源显示。
@@ -103,6 +105,14 @@ fun MineScreen(
             SectionTitle(
                 text = "应用设置",
                 modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Outlined.RateReview,
+                title = "我的评价",
+                subtitle = "查看本期提交的课程评价，可修改或删除",
+                onClick = onOpenRatingHistory,
             )
         }
         item {

@@ -198,6 +198,7 @@ object SdgyTimetableSource {
                     // 真实文案等归并周次之后再生成。
                     weeksDesc = "",
                     rawWeeks = "",
+                    code = courseCode(o),
                 )
             }
         }
@@ -405,6 +406,12 @@ object SdgyTimetableSource {
         }
         return out
     }
+
+    /** 山管课程号字段与服务端适配器一致：kch 优先，其次 courseId / kmid / id。 */
+    private fun courseCode(o: JSONObject): String =
+        listOf("kch", "courseId", "kmid", "id")
+            .firstNotNullOfOrNull { key -> text(o, key).takeIf { it.isNotBlank() } }
+            .orEmpty()
 
     /** 服务端会把不存在的字段返回成字面量 "null"。 */
     private fun text(o: JSONObject, key: String): String {

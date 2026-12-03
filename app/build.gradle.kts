@@ -17,6 +17,19 @@ val releaseKeystore = Properties().apply {
 val hasReleaseKeystore = releaseKeystore.getProperty("storeFile")
     ?.let { rootProject.file(it).exists() } == true
 
+// 匿名课程评价服务地址：只从 local.properties 读，不把部署地址写进仓库。
+// 未配置（空串）时客户端显示「评价服务未配置」，不会崩。
+val localProperties = Properties().apply {
+    rootProject.file("local.properties")
+        .takeIf { it.exists() }
+        ?.inputStream()
+        ?.use { load(it) }
+}
+val ratingApiBase = localProperties.getProperty("rating.api.base", "").trim()
+val ratingApiBaseLiteral = ratingApiBase
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
 android {
     namespace = "com.sdmu.guanlitong"
     compileSdk = 37
@@ -28,6 +41,7 @@ android {
         targetSdk = 36
         versionCode = 24
         versionName = "1.6.2"
+        buildConfigField("String", "RATING_API_BASE", "\"$ratingApiBaseLiteral\"")
     }
 
     signingConfigs {
@@ -42,6 +56,14 @@ android {
     }
 
     buildTypes {
+        // 调试与发布共用同一张证书，方便覆盖安装与应用内更新；没有本地密钥时退回默认调试签名。
+        debug {
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
         release {
             isMinifyEnabled = false
             // 有本地密钥就用它；没有时（比如别人 clone 后直接构建）退回调试签名，

@@ -121,6 +121,7 @@ object JwxtCache {
                         put("weeks", JSONArray(course.weeks.sorted()))
                         put("weeksDesc", course.weeksDesc)
                         put("rawWeeks", course.rawWeeks)
+                        put("code", course.code)
                     })
                 }
             })
@@ -174,6 +175,7 @@ object JwxtCache {
                     }.orEmpty(),
                     weeksDesc = item.optString("weeksDesc"),
                     rawWeeks = item.optString("rawWeeks"),
+                    code = item.optString("code"),
                 )
             }
         }.orEmpty()

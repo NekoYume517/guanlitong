@@ -38,6 +38,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -71,6 +73,8 @@ import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import com.sdmu.guanlitong.data.jwxt.JwxtTeachingPlanCache
 import com.sdmu.guanlitong.data.jwxt.SessionRelogin
 import com.sdmu.guanlitong.data.pu.PuCredStore
+import com.sdmu.guanlitong.data.rating.RatingCourseTarget
+import com.sdmu.guanlitong.data.rating.RatingIdlePrompt
 import com.sdmu.guanlitong.data.sdgy.SdgySessionStore
 import com.sdmu.guanlitong.data.sportsyun.SportsyunRepository
 import com.sdmu.guanlitong.data.update.UpdateCheckError
@@ -101,14 +105,19 @@ import com.sdmu.guanlitong.ui.navigation.Routes
 import com.sdmu.guanlitong.ui.navigation.WebRequests
 import com.sdmu.guanlitong.ui.page.PageActivity
 import com.sdmu.guanlitong.ui.overview.OverviewScreen
+import com.sdmu.guanlitong.ui.rating.RatingIdleCard
+import com.sdmu.guanlitong.ui.rating.RatingSheet
 import com.sdmu.guanlitong.ui.update.UpdateDialog
 import com.sdmu.guanlitong.ui.update.UpdateState
 import com.sdmu.guanlitong.ui.update.shouldPromptAutoUpdate
 import com.sdmu.guanlitong.ui.update.updateCheckFailureMessage
 import com.sdmu.guanlitong.ui.zhs.ZhsReloginDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 主界面保留三个同级 Tab，其余全屏页面进入系统 Activity 栈。
@@ -177,6 +186,34 @@ fun AppRoot(repository: AppRepository) {
     // 引导不遮根底栏，与旧实现一致：引导本身没有底栏。
     val showBottomBar = isRootPage
     var rootBottomBarHeightPx by remember { mutableIntStateOf(0) }
+
+    // ── 评价空闲提示 ─────────────────────────────────────────
+    // 只在本 Activity 是前台时计时；任何触点都会重置 6 秒空闲计时。
+    val idleInteractionAt = remember { AtomicLong(android.os.SystemClock.uptimeMillis()) }
+    val foregroundForRating = isForegroundActivity()
+    var idleRatingTarget by remember { mutableStateOf<RatingCourseTarget?>(null) }
+    var ratingSheetTarget by remember { mutableStateOf<RatingCourseTarget?>(null) }
+
+    LaunchedEffect(foregroundForRating, ratingSheetTarget) {
+        if (!foregroundForRating || ratingSheetTarget != null) {
+            idleRatingTarget = null
+            return@LaunchedEffect
+        }
+        idleInteractionAt.set(android.os.SystemClock.uptimeMillis())
+        while (true) {
+            delay(1000)
+            if (android.os.SystemClock.uptimeMillis() - idleInteractionAt.get() < 6000) continue
+            val next = withContext(Dispatchers.IO) {
+                runCatching { RatingIdlePrompt.pick(context) }.getOrNull()
+            }
+            if (next != null) {
+                idleRatingTarget = next
+                return@LaunchedEffect
+            }
+            // 这会儿 ±30 分钟内没有课：继续等，下一次空闲再试。
+            delay(60_000)
+        }
+    }
     // 根 Tab 的 edge-to-edge 顶部安全区：状态栏 + 横向 displayCutout。
     // 二级页（教务/山管/账号/网页/详情）用自己的 Scaffold 处理状态栏，不再额外加；
     // 引导页已自行 statusBarsPadding。这里只作用于三个根 Tab。
@@ -475,7 +512,19 @@ fun AppRoot(repository: AppRepository) {
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
     ) {
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    // 只观察、不消费触摸：记录最后一次操作时间，供空闲提示计时。
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            idleInteractionAt.set(android.os.SystemClock.uptimeMillis())
+                        }
+                    }
+                },
+        ) {
             // NavHost 铺满全屏；底栏在它外面，页面转场时底栏不参与动画、不跳动。
             // 根 Tab 只在同一 Activity 内平滑切换，不触发首屏退出或额外的 Activity 动画。
             RootTabHost(
@@ -551,6 +600,7 @@ fun AppRoot(repository: AppRepository) {
                             CxCourseIndex.clear()
                             ZhsSessionStore(context).clear()
                             ZhsCourseCache.clear()
+                            com.sdmu.guanlitong.data.rating.RatingRepository(context).clearLocal()
                             // 清理本轮新增过的两个课程名片偏好（只清这两个文件，不动其它缓存）。
                             context.getSharedPreferences("cx_course_index", android.content.Context.MODE_PRIVATE)
                                 .edit().clear().apply()
@@ -570,6 +620,9 @@ fun AppRoot(repository: AppRepository) {
                         },
                         onOpenPluginManager = {
                             PageActivity.start(context, Routes.pluginManager())
+                        },
+                        onOpenRatingHistory = {
+                            PageActivity.start(context, Routes.ratingHistory())
                         },
                     )
                 }
@@ -628,6 +681,25 @@ fun AppRoot(repository: AppRepository) {
                 bottomAvoid = ballBottomAvoid,
             )
 
+            // 空闲提示卡：只在根页面、App 前台时出现，不自动弹全屏。
+            RatingIdleCard(
+                target = idleRatingTarget,
+                onDismiss = { idleRatingTarget = null },
+                onEvaluate = { target ->
+                    idleRatingTarget = null
+                    ratingSheetTarget = target
+                },
+                modifier = Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .padding(
+                        bottom = if (isRootPage) {
+                            with(density) { rootBottomBarHeightPx.toDp() } + 14.dp
+                        } else {
+                            24.dp
+                        },
+                    ),
+            )
+
             if (isForegroundActivity()) {
                 UpdateDialog(
                     state = updateState,
@@ -663,6 +735,22 @@ fun AppRoot(repository: AppRepository) {
                         },
                     )
                 }
+            }
+
+            ratingSheetTarget?.let { target ->
+                RatingSheet(
+                    target = target,
+                    onDismiss = { ratingSheetTarget = null },
+                    onLogin = {
+                        ratingSheetTarget = null
+                        val serviceId = if (SdgySessionStore(context).load()?.hasSession == true) {
+                            "sdgy"
+                        } else {
+                            "jwxt"
+                        }
+                        PageActivity.start(context, Routes.account(serviceId))
+                    },
+                )
             }
         }
     }

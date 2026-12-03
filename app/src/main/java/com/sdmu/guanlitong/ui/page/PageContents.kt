@@ -255,6 +255,20 @@ fun DeepSeekLoginPage(nav: PageNavigator) {
 }
 
 @Composable
+fun RatingHistoryPage(nav: PageNavigator) {
+    com.sdmu.guanlitong.ui.rating.RatingHistoryScreen(
+        onBack = { nav.back() },
+        onOpenAccount = { nav.open(Routes.accountManagement()) },
+        onOpenPrivacy = { nav.open(Routes.ratingPrivacy()) },
+    )
+}
+
+@Composable
+fun RatingPrivacyPage(nav: PageNavigator) {
+    com.sdmu.guanlitong.ui.rating.RatingPrivacyScreen(onBack = { nav.back() })
+}
+
+@Composable
 fun AccountPage(serviceId: String, returnAfterLogin: String?, nav: PageNavigator) {
     val ctx = pageContext(nav)
     val accounts by ctx.accounts.accounts.collectAsState()
@@ -427,6 +441,7 @@ fun JwxtPageRoute(page: JwxtPage, nav: PageNavigator) {
             rememberInitial = AccountDefaults.REMEMBER_PASSWORD,
             onLoginSuccess = saveJwxtLogin,
             onGrabLogin = openGrabLogin,
+            onOpenAccount = { nav.open(Routes.account("jwxt")) },
             onBack = { nav.back() },
             onOpenWeb = { nav.open(Routes.serviceWeb(webServiceId, handle = "", returnAfterLogin = true)) },
         )

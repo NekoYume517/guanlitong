@@ -34,6 +34,8 @@ data class Course(
     val weeks: Set<Int>,
     val weeksDesc: String,
     val rawWeeks: String,
+    /** 课程号（kch / kch_id）；没有时评价课程键回退到名称+教师。 */
+    val code: String = "",
 ) {
     val periodSpan: Int get() = (endPeriod - startPeriod + 1).coerceAtLeast(1)
 }
