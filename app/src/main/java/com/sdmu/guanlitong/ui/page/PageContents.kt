@@ -137,7 +137,6 @@ private class PageContext(val nav: PageNavigator) {
     val appContext get() = nav.context.applicationContext
     val repository get() = PageRepositoryHolder.get(appContext)
     val accounts get() = repository.accounts
-    val jwxtSource get() = repository.settings.jwxtSource.value
     val jwxtServiceUrl get() = repository.urlFor(ServiceCatalog.byId("jwxt")!!)
     val grabUrl get() = repository.urlFor(ServiceCatalog.byId("grab")!!)
 
@@ -230,9 +229,11 @@ fun OnboardingPage(nav: PageNavigator) {
 fun AccountManagementPage(nav: PageNavigator) {
     val ctx = pageContext(nav)
     val accounts by ctx.accounts.accounts.collectAsState()
+    // 数据来源是可观察状态：切换后本页要立即重组，不能只读一次 .value。
+    val jwxtSource by ctx.repository.settings.jwxtSource.collectAsState()
     AccountManagementScreen(
         accounts = accounts,
-        jwxtSource = ctx.jwxtSource,
+        jwxtSource = jwxtSource,
         onBack = { nav.back() },
         onOpenAccount = { nav.open(Routes.account(it.id)) },
     )
@@ -257,23 +258,30 @@ fun DeepSeekLoginPage(nav: PageNavigator) {
 fun AccountPage(serviceId: String, returnAfterLogin: String?, nav: PageNavigator) {
     val ctx = pageContext(nav)
     val accounts by ctx.accounts.accounts.collectAsState()
+    // 数据来源与地址都改为可观察：切换来源/改地址后本页立即重组，不用退出重进。
+    val jwxtSource by ctx.repository.settings.jwxtSource.collectAsState()
+    val urls by ctx.repository.settings.urls.collectAsState()
     val service = ServiceCatalog.byId(serviceId) ?: return
+    val serviceUrl = urls[service.id]?.takeIf { it.isNotBlank() } ?: service.defaultUrl
+    val grabUrl = ServiceCatalog.byId("grab")
+        ?.let { grab -> urls[grab.id]?.takeIf { it.isNotBlank() } ?: grab.defaultUrl }
+        .orEmpty()
     AccountScreen(
         service = service,
         account = accounts[service.id] ?: Account(serviceId = service.id),
-        serviceUrl = ctx.repository.urlFor(service),
+        serviceUrl = serviceUrl,
         store = ctx.accounts,
         onBack = { nav.back() },
         onOpenWeb = { nav.open(Routes.serviceWeb(service.id, handle = "")) },
         onOpenTimetable = if (service.id == "jwxt") {
             { nav.open(Routes.jwxt(JwxtPage.Timetable)) }
         } else null,
-        jwxtSource = ctx.jwxtSource,
+        jwxtSource = jwxtSource,
         onSelectJwxtSource = if (service.id == "jwxt") {
             { source: JwxtSource -> ctx.repository.settings.setJwxtSource(source) }
         } else null,
         grabAccount = accounts["grab"],
-        grabUrl = ctx.grabUrl,
+        grabUrl = grabUrl,
         onOpenSportsyunPassword = { nav.open(Routes.sportsyun(SportsyunPage.Password)) },
         onSportsyunLoginSuccess = {
             val target = com.sdmu.guanlitong.ui.navigation.NavPolicy.loginReturnTarget(
@@ -381,6 +389,11 @@ fun JwxtPageRoute(page: JwxtPage, nav: PageNavigator) {
     val accounts by ctx.accounts.accounts.collectAsState()
     var refreshToken by remember { mutableIntStateOf(0) }
     val access = ctx.rememberJwxtAccess()
+    // 抢课助手地址也是可观察设置：改地址后本页立即用新地址，不用退出重进。
+    val urls by ctx.repository.settings.urls.collectAsState()
+    val grabUrl = ServiceCatalog.byId("grab")
+        ?.let { grab -> urls[grab.id]?.takeIf { it.isNotBlank() } ?: grab.defaultUrl }
+        .orEmpty()
     val jwxtAccount = accounts["jwxt"] ?: Account(serviceId = "jwxt")
     val savedPassword = remember(jwxtAccount.username, jwxtAccount.hasPassword) {
         ctx.accounts.passwordOf("jwxt").orEmpty()
@@ -458,7 +471,7 @@ fun JwxtPageRoute(page: JwxtPage, nav: PageNavigator) {
             onOpenWeb = openWeb,
             grabLoginContent = {
                 GrabLoginCard(
-                    grabUrl = ctx.grabUrl,
+                    grabUrl = grabUrl,
                     account = accounts["grab"] ?: Account(serviceId = "grab"),
                     store = ctx.accounts,
                     onLoggedIn = { refreshToken++ },

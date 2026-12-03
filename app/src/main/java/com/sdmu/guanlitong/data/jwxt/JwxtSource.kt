@@ -2,15 +2,24 @@ package com.sdmu.guanlitong.data.jwxt
 
 import com.sdmu.guanlitong.data.CookieUtils
 
-/** 教务数据的来源：直连官方教务，或经自建抢课助手（sdmu-website-2）代查。 */
-enum class JwxtSource(val key: String, val label: String, val hint: String) {
+/**
+ * 教务数据的来源：直连官方教务，或经自建抢课助手（sdmu-website-2）代查。
+ *
+ * [key] 是持久化到设置里的来源标识（official / grab），只用于「当前选的是哪一路数据」；
+ * [serviceId] 才是账号在 [com.sdmu.guanlitong.data.AccountStore] 里的服务 id
+ * （官方教务的账号存于 "jwxt"，不是 "official"）。读取登录态、查账号时必须用 [serviceId]，
+ * 否则官方的账号永远查不到，页面会一直显示未登录。
+ */
+enum class JwxtSource(val key: String, val serviceId: String, val label: String, val hint: String) {
     Official(
         key = "official",
+        serviceId = "jwxt",
         label = "官方教务系统",
         hint = "用教务系统账号登录",
     ),
     Grab(
         key = "grab",
+        serviceId = "grab",
         label = "抢课助手",
         hint = "用抢课助手账号登录；要先在抢课助手里绑定教务账号。",
     ),

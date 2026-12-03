@@ -20,6 +20,7 @@ import com.sdmu.guanlitong.data.jwxt.JwxtCache
 import com.sdmu.guanlitong.data.jwxt.JwxtExamCache
 import com.sdmu.guanlitong.data.jwxt.JwxtGradesCache
 import com.sdmu.guanlitong.data.jwxt.JwxtSemesters
+import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import com.sdmu.guanlitong.data.jwxt.SessionRelogin
 import com.sdmu.guanlitong.data.jwxt.Timetable
 import com.sdmu.guanlitong.data.pu.PuActions
@@ -78,14 +79,16 @@ object CacheRefreshService {
         fun identity(): RefreshIdentity? {
             val a = access() ?: return null
             accounts.reload()
-            val account = accounts.accountOf(a.source.key)
+            // 账号按服务 id 存储：官方来源的账号在 "jwxt"，不能拿来源 key（"official"）去查。
+            val account = accounts.accountOf(a.source.serviceId)
             if (!account.loggedIn || a.client() == null) return null
+            // identity.source 仍用来源 key，桌面组件（SmartNowWidget）按 jwxtSource.key 读同一份考试缓存。
             return RefreshIdentity(a.source.key, a.origin, account.username)
         }
         fun loginUnavailable(): Boolean {
             val a = access() ?: return false
             accounts.reload()
-            return accounts.accountOf(a.source.key).loggedIn && a.client() == null
+            return accounts.accountOf(a.source.serviceId).loggedIn && a.client() == null
         }
         coordinator.register(object : CacheRefreshSource<Timetable> {
             override val key = TIMETABLE

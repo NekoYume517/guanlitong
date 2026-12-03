@@ -19,10 +19,8 @@ import kotlinx.coroutines.withContext
  */
 class SessionRelogin(private val accounts: AccountStore) {
 
-    fun serviceIdOf(source: JwxtSource): String = when (source) {
-        JwxtSource.Official -> "jwxt"
-        JwxtSource.Grab -> "grab"
-    }
+    /** 教务来源对应的账号服务 id：官方 → jwxt，抢课助手 → grab（与 [JwxtSource.serviceId] 一致）。 */
+    fun serviceIdOf(source: JwxtSource): String = source.serviceId
 
     /**
      * 打开 App 或进入教务功能时的补登录：只有本地会话已经没有了、但还留着密码时才尝试。

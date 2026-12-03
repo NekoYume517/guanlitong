@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.platform.LocalContext
@@ -1074,7 +1075,10 @@ private fun TeachingPlanDetailPane(
 
     Column(modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp),
+            // 二级详情页在 edge-to-edge 的 PageActivity 里自绘返回栏，必须自带状态栏 inset，
+            // 否则标题会和状态栏重叠；只给这一行加，下面滚动内容不重复加 padding。
+            Modifier.fillMaxWidth().statusBarsPadding()
+                .padding(start = 4.dp, end = 16.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
