@@ -1,5 +1,6 @@
 package com.sdmu.guanlitong.data.zhs
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
@@ -24,6 +25,9 @@ interface ZhsExamAiSink {
 
     /** 模型增量输出。 */
     fun onDelta(chunk: String)
+
+    /** 请求失败（含超时）。[message] 已去掉换行并截断，可直接展示。 */
+    fun onFailure(message: String) = Unit
 }
 
 /**
@@ -100,6 +104,8 @@ internal class ZhsExamBrush(
 
             // 每轮重置模型预算：一轮里只对有限道题问模型。
             var aiLeft = if (answerer == null) 0 else aiQuestionBudget
+            // 本轮连续失败次数：配置/网络坏了就提前把剩余题交给随机，避免每题空等超时。
+            var aiFailures = 0
             val plan = LinkedHashMap<ZhsExamQuestion, List<String>>()
             var kept = 0
             paper.questions.forEachIndexed { index, question ->
@@ -129,8 +135,21 @@ internal class ZhsExamBrush(
                         )
                         if (viaAi.isNotEmpty()) {
                             aiLeft--
+                            aiFailures = 0
                             viaAi
                         } else {
+                            aiFailures++
+                            if (aiFailures >= AI_FAILURE_LIMIT) {
+                                aiLeft = 0
+                                onProgress(
+                                    ZhsExamBrushProgress(
+                                        examTitle = item.title, round = round, maxRounds = maxRounds,
+                                        message = "AI 连续失败，本轮改用随机",
+                                        score = score, totalScore = paper.totalScore,
+                                        answered = index, questionTotal = questionTotal,
+                                    ),
+                                )
+                            }
                             randomPick(question, tried, current)
                         }
                     } else {
@@ -292,6 +311,7 @@ internal class ZhsExamBrush(
         val optionTexts = question.options.map { it.text }
         var output = StringBuilder()
         var lastEmit = 0L
+        var aiError: String? = null
         fun emit(
             message: String,
             prompt: String? = null,
@@ -303,7 +323,7 @@ internal class ZhsExamBrush(
                     message = message, score = score, totalScore = totalScore,
                     answered = answered, questionTotal = questionTotal,
                     aiQuestion = title, aiPrompt = prompt, aiOutput = output.toString(),
-                    aiOptions = optionTexts, aiChoice = choice,
+                    aiOptions = optionTexts, aiChoice = choice, aiError = aiError,
                 ),
             )
         }
@@ -320,11 +340,46 @@ internal class ZhsExamBrush(
                 lastEmit = now
                 emit("模型输出中…")
             }
+
+            override fun onFailure(message: String) {
+                aiError = ZhsExamAi.failureMessage(message).ifBlank { "模型返回错误" }
+                emit("AI 请求失败：$aiError，转随机")
+            }
         }
 
-        val picked = runCatching { picker.answer(question, tried, sink) }.getOrNull().orEmpty()
+        // 不用 runCatching：它会把 CancellationException 也吞掉，停止任务时取消不生效。
+        val picked = try {
+            picker.answer(question, tried, sink)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ZhsException) {
+            if (e.kind == ZhsErrorKind.EXPIRED) throw e
+            aiError = ZhsExamAi.failureMessage(e.zhsMessage())
+            emptyList()
+        } catch (e: Throwable) {
+            aiError = ZhsExamAi.failureMessage(e.zhsMessage())
+            emptyList()
+        }
         if (!valid(question, picked)) {
-            emit("模型没给出可用答案，转随机")
+            // 请求本身没失败却解析不出，就把模型原文（清洗后截断）带进进度，
+            // 让界面显示具体原因，而不是一律落到「未给出可用答案」。只用于展示，
+            // 不改变已判错组合避让、随机兜底与连续失败降级的既有行为。
+            val requestFailed = aiError != null
+            if (!requestFailed) {
+                val cleaned = ZhsExamAi.failureMessage(output.toString())
+                aiError = if (cleaned.isBlank()) {
+                    "模型输出为空"
+                } else {
+                    "模型输出无法解析：${cleaned.take(PARSE_PREVIEW_CHARS)}"
+                }
+            }
+            emit(
+                if (requestFailed) {
+                    "AI 请求失败：$aiError，转随机"
+                } else {
+                    "$aiError，转随机"
+                },
+            )
             return emptyList()
         }
         val texts = question.options.filter { it.id in picked }.map { it.text }.sorted()
@@ -438,6 +493,9 @@ internal class ZhsExamBrush(
         /** 一轮里最多问模型多少道题。 */
         const val MAX_AI_QUESTIONS = 30
 
+        /** 同一轮里 AI 连续失败这么多次，就把剩余题交给随机。 */
+        const val AI_FAILURE_LIMIT = 3
+
         /** 超过这个选项数就不做全组合枚举，改为抽样。 */
         const val ENUMERATE_LIMIT = 6
 
@@ -449,6 +507,9 @@ internal class ZhsExamBrush(
 
         /** 模型流式输出推给界面的最小间隔。 */
         const val AI_STREAM_THROTTLE_MS = 300L
+
+        /** 解析失败时，带进 aiError 的模型原文最大字数。 */
+        const val PARSE_PREVIEW_CHARS = 80
 
         /** 大量选项时的抽样次数。 */
         const val SAMPLE_ATTEMPTS = 24

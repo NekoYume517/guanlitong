@@ -45,6 +45,8 @@ data class ZhsExamTaskState(
     val aiOptions: List<String> = emptyList(),
     /** 模型这一次的最终选择（选项文本）；空表示还没出结果或已转随机。 */
     val aiChoice: List<String> = emptyList(),
+    /** 这次 AI 请求的失败原因（已截断）；空表示没有失败。 */
+    val aiError: String? = null,
     val message: String,
     /** 只保留最近 [ZhsExamTaskProgress.MAX_LOGS] 条；不含账号、Cookie 或完整 URL。 */
     val logs: List<String>,
@@ -241,6 +243,13 @@ object ZhsExamTaskController {
                 progress.aiChoice
             } else {
                 prev.aiChoice
+            },
+            // 新题开始时清空上一题的原因；同一题失败时带上本次原因；成功出选择后清空。
+            aiError = when {
+                progress.aiChoice.isNotEmpty() -> null
+                progress.aiQuestion != null && progress.aiQuestion != prev.aiQuestion ->
+                    progress.aiError
+                else -> progress.aiError ?: prev.aiError
             },
             message = progress.message,
             logs = ZhsExamTaskProgress.appendLog(prev.logs, progress.message),

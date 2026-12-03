@@ -288,9 +288,14 @@ private fun AiQuestionCard(state: ZhsExamTaskState) {
                 )
             } else {
                 Text(
-                    "AI 未给出可用答案，已转随机",
+                    state.aiError?.let { "AI 请求失败：$it，已转随机" }
+                        ?: "AI 未给出可用答案，已转随机",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (state.aiError != null) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
         }

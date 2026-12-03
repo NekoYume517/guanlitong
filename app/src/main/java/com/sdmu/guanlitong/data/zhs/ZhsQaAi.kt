@@ -1,5 +1,7 @@
 package com.sdmu.guanlitong.data.zhs
 
+import com.sdmu.guanlitong.data.llm.LlmAssistant
+
 /**
  * 知到问答的 AI 提示词与文本清洗（纯逻辑，可 JVM 单测）。
  *
@@ -91,34 +93,59 @@ object ZhsQaAi {
     }
 
     private val TERMINAL = setOf('？', '?', '。', '！', '!', '…', '.', '；', ';')
-    private val DANGLING = listOf("的", "与", "和", "在", "从", "以及", "是", "了", "对", "为", "或", "但", "而")
+    private val DANGLING = listOf(
+        "的", "与", "和", "在", "从", "以及", "是", "了", "对", "为", "或", "但", "而",
+        // 连接/引导词收尾同样是半句，不能因为「长度≥2 且纯中文」被当成完整短答。
+        "所以", "因为", "但是", "而且", "并且", "如果", "虽然", "由于", "随着", "因此",
+    )
+
+    /** 本身就是完整回答的极短答句，不能因为短、或结尾像悬空词就被判成半句。 */
+    private val COMPLETE_SHORT_ANSWERS = setOf(
+        "对", "是", "可以", "正确", "是的", "对的", "没错", "好的", "好", "行", "能",
+    )
 
     /**
      * 生成结果是否疑似被截断，不应直接发布。
      *
      * 推理模型会把 reasoning 计入 completion tokens，maxTokens 小时正文容易半句就
-     * finish；这里结合 stopReason 与文本形态兜底：显式 length、结尾悬空词、过短且
-     * 无终止标点，都按不完整处理。
+     * finish；这里结合 stopReason 与文本形态兜底：
+     * - 显式 length / max_tokens → 不完整；
+     * - 空文本 → 不完整；
+     * - 有终止标点 → 完整；
+     * - 已知的完整短答（「对」「正确」「可以」等）→ 完整；
+     * - 以悬空词收尾 → 不完整；
+     * - 长度 ≥ 2 且全是中文/数字 → 视为完整短答；
+     * - 其余过短文本 → 不完整。
      */
     fun looksIncomplete(text: String, stopReason: String? = null): Boolean {
         val stop = stopReason.orEmpty().lowercase()
         if (stop.contains("length") || stop.contains("max_tokens")) return true
         val value = text.trim()
         if (value.isEmpty()) return true
-        if (DANGLING.any { value.endsWith(it) }) return true
         if (value.last() in TERMINAL) return false
+        if (value in COMPLETE_SHORT_ANSWERS) return false
+        if (DANGLING.any { value.endsWith(it) }) return true
+        if (value.length >= 2 && value.all { it.isCjkOrDigit() }) return false
         return value.length < 6
     }
 
+    private fun Char.isCjkOrDigit(): Boolean =
+        code in 0x4E00..0x9FFF || isDigit()
+
     private val BR = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
     private val TAG = Regex("<[^>]+>")
+    private val MD_HEADING = Regex("""(?m)^[ \t]{0,3}#{1,6}[ \t]*""")
+    private val MD_BULLET = Regex("""(?m)^[ \t]*[-*+][ \t]+""")
+    private val MD_BOLD = Regex("""\*\*""")
+    private val MD_CODE = Regex("`+")
     private val INNER_SPACES = Regex("[ \\t]{2,}")
     private val BLANK_LINES = Regex("\n{3,}")
 
     /**
-     * 清洗 AI 或接口返回的文本：去 HTML 标签、常见实体、多余空白。
+     * 清洗 AI 或接口返回的文本：去 HTML 标签、常见实体、Markdown 标记、多余空白。
      *
-     * 知到页面没接 Markdown 渲染，这里把纯文本整理到可以直接放进编辑框/提交的形状。
+     * 知到页面没接 Markdown 渲染，这里把纯文本整理到可以直接放进编辑框/提交的形状：
+     * 行首 `#` 标题、`-`/`*` 列表标记与 `**`、反引号只去掉标记本身，保留正文。
      */
     fun clean(raw: String): String {
         var text = raw
@@ -130,6 +157,10 @@ object ZhsQaAi {
             .replace("&amp;", "&")
             .replace("&quot;", "\"")
             .replace("&#39;", "'")
+        text = MD_HEADING.replace(text, "")
+        text = MD_BOLD.replace(text, "")
+        text = MD_BULLET.replace(text, "")
+        text = MD_CODE.replace(text, "")
         text = text.replace(' ', ' ')
         text = text.replace("\r\n", "\n").replace('\r', '\n')
         text = text.lines()
@@ -138,5 +169,51 @@ object ZhsQaAi {
             .joinToString("\n")
         text = BLANK_LINES.replace(text, "\n\n")
         return text.trim()
+    }
+
+    /** 失败文案里最多保留的原始字符数，避免把整段服务端报错直接铺到界面上。 */
+    const val FAILURE_MESSAGE_MAX = 200
+
+    /**
+     * 把 [LlmStreamEvent.Failed] 的原始 message 转成用户能看懂的原因。
+     *
+     * 原始 message 可能来自不同厂商或底层连接，直接展示既难懂也可能很长；
+     * 这里按网络 / 超时 / HTTP 状态 / 未配置 / 其它分类，其它情况截断到
+     * [FAILURE_MESSAGE_MAX] 字并保留原文，空消息给兜底文案。
+     */
+    fun failureMessage(raw: String?): String {
+        val message = raw?.trim().orEmpty()
+        if (message.isEmpty()) return "AI 请求失败"
+        if (message == LlmAssistant.NO_CONFIG_MESSAGE || message.contains("模型配置")) {
+            return LlmAssistant.NO_CONFIG_MESSAGE
+        }
+        if (message.contains("超时") || message.contains("timeout", ignoreCase = true) ||
+            message.contains("timed out", ignoreCase = true)
+        ) {
+            return "AI 请求超时，请稍后重试"
+        }
+        val httpStatus = HTTP_STATUS.find(message)?.groupValues?.getOrNull(1)
+        if (httpStatus != null) {
+            return "AI 服务返回错误（HTTP $httpStatus），请稍后重试"
+        }
+        if (message.contains("无法连接") || message.contains("连接") || message.contains("网络")) {
+            return "网络连接失败，请检查网络后重试"
+        }
+        if (message.contains("Key", ignoreCase = true) || message.contains("密钥") ||
+            message.contains("未配置") || message.contains("鉴权") || message.contains("401")
+        ) {
+            return "AI 服务未配置或密钥无效，请检查大模型设置"
+        }
+        return truncate(message, FAILURE_MESSAGE_MAX)
+    }
+
+    private val HTTP_STATUS = Regex("""HTTP\s*(\d{3})""", RegexOption.IGNORE_CASE)
+
+    /** 超过 [max] 字时截断并加省略号，保留可读的开头。 */
+    fun truncate(text: String, max: Int = FAILURE_MESSAGE_MAX): String {
+        if (max <= 0) return ""
+        val value = text.trim()
+        if (value.length <= max) return value
+        return value.take(max - 1) + "…"
     }
 }

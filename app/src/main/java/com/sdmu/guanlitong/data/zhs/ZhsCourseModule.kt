@@ -5,10 +5,11 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.PlayLesson
 import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /** 知到课程功能页上的模块目标页。 */
-enum class ZhsCoursePage { Chapters, Homework, Report, Qa }
+enum class ZhsCoursePage { Chapters, Homework, Meet, Report, Qa }
 
 /**
  * 课程功能页上的一个模块入口。
@@ -42,6 +43,13 @@ val zhsCourseModules: List<ZhsCourseModule> = listOf(
         description = "单元测试列表、手动作答与自动刷分",
         icon = Icons.Outlined.Quiz,
         target = ZhsCoursePage.Homework,
+    ),
+    ZhsCourseModule(
+        id = "meet",
+        title = "见面课",
+        description = "回放刷时长，可选上报速度并预估耗时",
+        icon = Icons.Outlined.Videocam,
+        target = ZhsCoursePage.Meet,
     ),
     ZhsCourseModule(
         id = "report",

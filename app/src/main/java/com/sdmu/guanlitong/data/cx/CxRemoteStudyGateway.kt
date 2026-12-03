@@ -18,6 +18,8 @@ class CxRemoteStudyGateway(
     private val repo: CxRepository,
     /** 非空表示开启「章节任务点 AI」：扫描时纳入作业/章节测验，刷课时用 AI 取题提交。 */
     private val workAnswerer: CxWorkAnswerer? = null,
+    /** 详情页扫描结果的共享缓存；命中即复用，避免同一门课刚看完又整门重扫。 */
+    private val cache: CxCourseCache = CxCourseCache.shared,
 ) : CxStudyGateway {
 
     private var cachedCookieKey: Int = 0
@@ -28,7 +30,32 @@ class CxRemoteStudyGateway(
 
     override suspend fun scan(course: CxCourse): CxScanResult =
         withNetworkRetry("scan ${course.name}") {
-            repo.withSession { session -> scan(course, studyFor(session)) }
+            repo.withSession { session ->
+                val key = CxCourseCache.keyOf(session, course)
+                val cached = cache.getFresh(key)
+                val studyCourse = cached?.course
+                // 详情页刚扫完且结果完整：直接复用，跳过 courseDetail/chapterTree/逐章请求。
+                // 读取即消费——后面第二轮重扫和详情页再进入都必须拿新数据。
+                if (cached != null &&
+                    studyCourse != null &&
+                    cached.groups.none { group -> group.children.any { it.error != null } }
+                ) {
+                    cache.invalidate(key)
+                    val tasks = studyTasksFromGroups(
+                        groups = cached.groups,
+                        course = studyCourse,
+                        includeWork = workAnswerer != null,
+                    )
+                    Log.i(
+                        TAG,
+                        "scan reuse cache course=${course.name} " +
+                            "chapters=${cached.groups.sumOf { it.children.size }} tasks=${tasks.size}",
+                    )
+                    CxScanResult(tasks)
+                } else {
+                    scan(course, studyFor(session))
+                }
+            }
         }
 
     override suspend fun brush(
@@ -152,5 +179,32 @@ class CxRemoteStudyGateway(
 
         /** 作业/章节测验页面的 Referer，与参考项目保持一致。 */
         const val WORK_REFERER = "https://mooc1.chaoxing.com/"
+    }
+}
+
+/**
+ * 把详情页缓存里的章节内容还原成刷课队列：章节顺序不变，任务点过滤口径与完整
+ * 扫描完全一致（[pendingStudyTasks]），每项都带上所属章节 id 与课程上下文。
+ *
+ * 纯函数、不碰网络：缓存命中路径靠它跳过逐章请求，也便于单测。
+ */
+internal fun studyTasksFromGroups(
+    groups: List<CxChapterContent>,
+    course: CxStudyCourse,
+    includeWork: Boolean,
+): List<CxStudyTask> = buildList {
+    groups.forEach { group ->
+        group.children.forEach { child ->
+            child.cards.pendingStudyTasks(includeWork).forEach { card ->
+                add(
+                    CxStudyTask(
+                        course = course,
+                        chapterId = child.chapterId.ifBlank { card.chapterId },
+                        chapterName = child.name,
+                        card = card,
+                    ),
+                )
+            }
+        }
     }
 }

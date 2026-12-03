@@ -18,6 +18,9 @@ enum class BrushTaskSource(val label: String) {
 
     /** 知到单元测试刷分。 */
     ZHS_EXAM("知到"),
+
+    /** 知到见面课回放刷时长。 */
+    ZHS_MEET("知到"),
 }
 
 /**
@@ -29,6 +32,7 @@ object BrushTaskRoutes {
     const val CX_MATERIAL = "cx.material"
     const val ZHS_STUDY = "zhs.study"
     const val ZHS_EXAM = "zhs.exam"
+    const val ZHS_MEET = "zhs.meet"
 }
 
 /**

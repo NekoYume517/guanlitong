@@ -73,6 +73,8 @@ import com.sdmu.guanlitong.data.jwxt.SessionRelogin
 import com.sdmu.guanlitong.data.pu.PuCredStore
 import com.sdmu.guanlitong.data.sdgy.SdgySessionStore
 import com.sdmu.guanlitong.data.sportsyun.SportsyunRepository
+import com.sdmu.guanlitong.data.update.UpdateCheckError
+import com.sdmu.guanlitong.data.update.UpdateCheckResult
 import com.sdmu.guanlitong.data.update.UpdateClient
 import com.sdmu.guanlitong.data.update.UpdateInfo
 import com.sdmu.guanlitong.data.update.UpdatePrefs
@@ -101,6 +103,8 @@ import com.sdmu.guanlitong.ui.page.PageActivity
 import com.sdmu.guanlitong.ui.overview.OverviewScreen
 import com.sdmu.guanlitong.ui.update.UpdateDialog
 import com.sdmu.guanlitong.ui.update.UpdateState
+import com.sdmu.guanlitong.ui.update.shouldPromptAutoUpdate
+import com.sdmu.guanlitong.ui.update.updateCheckFailureMessage
 import com.sdmu.guanlitong.ui.zhs.ZhsReloginDialog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -193,49 +197,107 @@ fun AppRoot(repository: AppRepository) {
     val currentVersion = BuildConfig.VERSION_NAME
     val updateScope = rememberCoroutineScope()
     var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+    var checkJob by remember { mutableStateOf<Job?>(null) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
+    // 请求序号：旧请求完成后不再写回状态，避免关闭弹窗后又被旧结果弹出来。
+    var checkGeneration by remember { mutableIntStateOf(0) }
+    var downloadGeneration by remember { mutableIntStateOf(0) }
+    var dismissedVersion by remember { mutableStateOf<String?>(null) }
+    // 用户本次进程内主动关过一次更新弹窗后，自动检查不再打扰。
+    var autoUpdateSuppressed by remember { mutableStateOf(false) }
     var keepAliveGuideVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         ZhsAuthCenter.bindProvider(ZhsStoredAccountProvider(appContext))
     }
 
-    fun checkForUpdate(showUpToDate: Boolean) {
+    fun checkForUpdate(showUpToDate: Boolean, auto: Boolean = false) {
         if (updateState is UpdateState.Downloading) return
-        updateState = UpdateState.Checking
-        updateScope.launch {
-            val result = runCatching { UpdateClient.fetchLatest() }
+        // 自动检查不抢用户正在进行的检查，也不覆盖已经弹出的结果。
+        if (auto && updateState != UpdateState.Idle) return
+        checkJob?.cancel()
+        val generation = ++checkGeneration
+        if (!auto || updateState is UpdateState.Idle) {
+            updateState = UpdateState.Checking
+        }
+        checkJob = updateScope.launch {
+            // 手动检查超过 8 秒仍无结果时先给超时反馈；旧请求返回后按序号丢弃。
+            val watchdog = if (auto) null else launch {
+                delay(8_000)
+                if (generation == checkGeneration && updateState is UpdateState.Checking) {
+                    checkGeneration++
+                    updateState = UpdateState.Failed(
+                        updateCheckFailureMessage(UpdateCheckError.TIMEOUT),
+                        kind = UpdateCheckError.TIMEOUT,
+                    )
+                }
+            }
+            val result = UpdateClient.fetchLatest()
+            watchdog?.cancel()
+            if (generation != checkGeneration) return@launch
             UpdatePrefs.markChecked(context)
-            val info = result.getOrNull()
-            updateState = when {
-                result.isFailure -> UpdateState.Failed("请检查网络后重试")
-                info == null -> UpdateState.Failed("暂时没有可安装的新版本")
-                UpdateClient.isNewer(info.version, currentVersion) -> UpdateState.Available(info)
-                showUpToDate -> UpdateState.UpToDate
-                else -> UpdateState.Idle
+            updateState = when (result) {
+                is UpdateCheckResult.Failure -> if (auto) {
+                    UpdateState.Idle
+                } else {
+                    UpdateState.Failed(updateCheckFailureMessage(result.kind), kind = result.kind)
+                }
+                is UpdateCheckResult.Success -> {
+                    val info = result.info
+                    when {
+                        info == null -> if (auto) {
+                            UpdateState.Idle
+                        } else {
+                            UpdateState.Failed(
+                                updateCheckFailureMessage(UpdateCheckError.NO_RELEASE),
+                                kind = UpdateCheckError.NO_RELEASE,
+                            )
+                        }
+                        UpdateClient.isNewer(info.version, currentVersion) -> {
+                            if (auto &&
+                                (autoUpdateSuppressed || !shouldPromptAutoUpdate(info.version, dismissedVersion))
+                            ) {
+                                UpdateState.Idle
+                            } else {
+                                UpdateState.Available(info)
+                            }
+                        }
+                        showUpToDate -> UpdateState.UpToDate
+                        else -> UpdateState.Idle
+                    }
+                }
             }
         }
     }
 
     fun downloadUpdate(info: UpdateInfo) {
         downloadJob?.cancel()
+        val generation = ++downloadGeneration
         updateState = UpdateState.Downloading(info, 0, info.apkSize)
         var lastPercent = -1
         downloadJob = updateScope.launch {
             try {
                 val apk = UpdateClient.download(context, info) { downloaded, total ->
+                    // 用户取消后旧下载的回调不得再把进度写回界面。
+                    if (generation != downloadGeneration) return@download
                     val percent = if (total > 0) ((downloaded * 100) / total).toInt() else 0
                     if (percent != lastPercent) {
                         lastPercent = percent
                         updateState = UpdateState.Downloading(info, downloaded, total)
                     }
                 }
+                if (generation != downloadGeneration) return@launch
                 val needsPermission = !UpdateClient.canInstall(context)
                 updateState = UpdateState.Ready(info, apk, needsPermission)
                 if (!needsPermission) UpdateClient.install(context, apk)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                updateState = UpdateState.Failed("请检查网络后重试", downloadFailure = true)
+                if (generation != downloadGeneration) return@launch
+                updateState = UpdateState.Failed(
+                    "下载失败，请检查网络后重试",
+                    downloadFailure = true,
+                    kind = UpdateCheckError.NETWORK,
+                )
             }
         }
     }
@@ -253,11 +315,8 @@ fun AppRoot(repository: AppRepository) {
     LaunchedEffect(Unit) {
         if (!UpdatePrefs.shouldAutoCheck(context)) return@LaunchedEffect
         delay(1200)
-        val info = runCatching { UpdateClient.fetchLatest() }.getOrNull()
-        UpdatePrefs.markChecked(context)
-        if (info != null && UpdateClient.isNewer(info.version, currentVersion)) {
-            updateState = UpdateState.Available(info)
-        }
+        // 自动检查只更新行内状态；失败静默，是否弹窗由 checkForUpdate 内部策略决定。
+        checkForUpdate(showUpToDate = false, auto = true)
     }
 
     LaunchedEffect(jwxtSource, jwxtServiceUrl, grabUrl) {
@@ -575,8 +634,16 @@ fun AppRoot(repository: AppRepository) {
                     onDownload = { (updateState as? UpdateState.Available)?.let { downloadUpdate(it.info) } },
                     onInstall = ::installUpdate,
                     onRetry = { checkForUpdate(showUpToDate = true) },
+                    onOpenReleases = { UpdateClient.openReleasesPage(context) },
                     onDismiss = {
-                        if (updateState is UpdateState.Downloading) downloadJob?.cancel()
+                        checkJob?.cancel()
+                        downloadJob?.cancel()
+                        checkGeneration++
+                        downloadGeneration++
+                        autoUpdateSuppressed = true
+                        (updateState as? UpdateState.Available)?.info?.version?.let { dismissedVersion = it }
+                        (updateState as? UpdateState.Downloading)?.info?.version?.let { dismissedVersion = it }
+                        (updateState as? UpdateState.Ready)?.info?.version?.let { dismissedVersion = it }
                         updateState = UpdateState.Idle
                     },
                 )

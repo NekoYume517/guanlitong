@@ -205,6 +205,16 @@
                 android:value="知到课程刷课后台任务与进度通知" />
         </service>
 
+        <!-- 知到见面课回放刷时长的前台服务：进程内跑上报，离开页面/锁屏继续。 -->
+        <service
+            android:name=".service.ZhsMeetTaskService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="知到见面课回放刷时长后台任务与进度通知" />
+        </service>
+
         <!-- 知到单元测试刷分的前台服务：进程内跑刷分，离开页面/锁屏继续。 -->
         <service
             android:name=".service.ZhsExamTaskService"

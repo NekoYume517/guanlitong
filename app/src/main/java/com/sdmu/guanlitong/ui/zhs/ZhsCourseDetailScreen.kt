@@ -111,9 +111,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** AI 自动操作每一步之间的间隔，避免连续写请求触发风控。 */
 private const val AI_PUBLISH_INTERVAL_MS = 1_500L
+
+/** 知到问答 AI 生成的整体超时；超过后保留草稿并提示重试，避免界面一直转圈。 */
+private const val AI_ANSWER_TIMEOUT_MS = 30_000L
 
 // ---------------------------------------------------------------- 通用状态
 
@@ -1921,6 +1925,8 @@ internal fun AnswerContent(
             return
         }
         qa.cancelAiAnswer()
+        // AI 生成覆盖编辑框内容，避免与用户已输入的草稿拼接。
+        qa.draft = ""
         qa.aiAnswerError = null
         qa.submitNotice = null
         qa.aiAnswerLoading = true
@@ -1929,27 +1935,37 @@ internal fun AnswerContent(
             var stopReason: String? = null
             try {
                 val contextAnswers = qa.answers?.answers?.map { it.content }.orEmpty()
-                LlmAssistant.streamPrompt(
-                    context = context,
-                    prompt = ZhsQaAi.answerPrompt(
-                        courseName = course.name,
-                        question = questionText,
-                        existingAnswers = contextAnswers,
-                    ),
-                    system = ZhsQaAi.ANSWER_SYSTEM,
-                    temperature = 0.5,
-                    maxTokens = 2_048,
-                    source = "知到问答",
-                ).collect { event ->
-                    when (event) {
-                        is LlmStreamEvent.TextDelta -> ZhsQaAi.appendableDelta(event.text)?.let { qa.draft += it }
-                        is LlmStreamEvent.ReasoningDelta -> Unit
-                        is LlmStreamEvent.Completed -> stopReason = event.stopReason
-                        is LlmStreamEvent.Failed -> failure = event.message
+                // 整个流式生成限时 30 秒；超时保留已生成草稿并给出可读提示，
+                // 用户主动取消仍按协程取消向上传播，不当作超时。
+                val timedOut = withTimeoutOrNull(AI_ANSWER_TIMEOUT_MS) {
+                    LlmAssistant.streamPrompt(
+                        context = context,
+                        prompt = ZhsQaAi.answerPrompt(
+                            courseName = course.name,
+                            question = questionText,
+                            existingAnswers = contextAnswers,
+                        ),
+                        system = ZhsQaAi.ANSWER_SYSTEM,
+                        temperature = 0.5,
+                        maxTokens = 2_048,
+                        source = "知到问答",
+                    ).collect { event ->
+                        when (event) {
+                            is LlmStreamEvent.TextDelta ->
+                                ZhsQaAi.appendableDelta(event.text)?.let { qa.draft += it }
+
+                            is LlmStreamEvent.ReasoningDelta -> Unit
+                            is LlmStreamEvent.Completed -> stopReason = event.stopReason
+                            is LlmStreamEvent.Failed -> failure = event.message
+                        }
                     }
+                } == null
+                if (timedOut) {
+                    qa.aiAnswerError = "AI 请求超时，请稍后重试"
+                    return@launch
                 }
                 if (failure != null) {
-                    qa.aiAnswerError = failure
+                    qa.aiAnswerError = ZhsQaAi.failureMessage(failure)
                     return@launch
                 }
                 val text = ZhsQaAi.clean(qa.draft)

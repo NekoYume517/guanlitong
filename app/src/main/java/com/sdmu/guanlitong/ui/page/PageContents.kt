@@ -124,6 +124,8 @@ import com.sdmu.guanlitong.ui.zhs.ZhsCourseHomeScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsCourseHomeworkScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsCoursesScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsExamAnswerScreen
+import com.sdmu.guanlitong.ui.zhs.ZhsMeetProgressScreen
+import com.sdmu.guanlitong.ui.zhs.ZhsMeetScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsExamProgressScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsQaAnswerScreen
 import com.sdmu.guanlitong.ui.zhs.ZhsQaScreen
@@ -909,6 +911,7 @@ fun ZhsCourseHomePage(courseId: Long, recruitId: Long, nav: PageNavigator) {
             when (page) {
                 ZhsCoursePage.Chapters -> nav.open(Routes.zhsCourseChapters(courseId, recruitId))
                 ZhsCoursePage.Homework -> nav.open(Routes.zhsCourseHomework(courseId, recruitId))
+                ZhsCoursePage.Meet -> nav.open(Routes.zhsCourseMeet(courseId, recruitId))
                 ZhsCoursePage.Report -> nav.open(Routes.zhsCourseReport(courseId, recruitId))
                 ZhsCoursePage.Qa -> nav.open(Routes.zhsCourseQa(courseId, recruitId))
             }
@@ -961,6 +964,21 @@ fun ZhsCourseHomeworkPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
         onOpenAccount = { nav.open(Routes.account(ZhsRepository.SERVICE_ID)) },
         onOpenProgress = { nav.open(Routes.zhsExamProgress()) },
     )
+}
+
+@Composable
+fun ZhsMeetProgressPage(nav: PageNavigator) {
+    ZhsMeetProgressScreen(onBack = { nav.back() })
+}
+
+@Composable
+fun ZhsCourseMeetPage(courseId: Long, recruitId: Long, nav: PageNavigator) {
+    val course = ZhsCourseCache.peek(pageContext(nav).zhsAccount, courseId, recruitId)
+    if (course == null) {
+        LaunchedEffect(courseId, recruitId) { nav.replace(Routes.zhs(ZhsPage.Courses)) }
+        return
+    }
+    ZhsMeetScreen(course = course, onBack = { nav.back() })
 }
 
 @Composable

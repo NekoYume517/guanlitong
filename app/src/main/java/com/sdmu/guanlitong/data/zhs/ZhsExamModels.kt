@@ -111,6 +111,8 @@ data class ZhsExamBrushProgress(
     val aiOptions: List<String> = emptyList(),
     /** 模型这一次的最终选择（选项文本）；空表示还没出结果或已转随机。 */
     val aiChoice: List<String> = emptyList(),
+    /** 这次 AI 请求的失败原因（已截断）；空表示没有失败或已成功。 */
+    val aiError: String? = null,
     val finished: Boolean = false,
 )
 

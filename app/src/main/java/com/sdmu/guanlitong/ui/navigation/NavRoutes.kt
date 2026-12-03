@@ -37,7 +37,8 @@ object Routes {
     const val GRAB = "grab"
     const val SRUN = "srun"
     const val ZHS_STUDY = "zhs_study"
-    const val ZHS_EXAM_PROGRESS = "zhs_exam_progress"  // 内部页，不进深链白名单
+    const val ZHS_EXAM_PROGRESS = "zhs_exam_progress"
+    const val ZHS_MEET_PROGRESS = "zhs_meet_progress"  // 内部页，不进深链白名单
     const val CX_STUDY = "cx_study"
     const val CX_GESTURE = "cx_gesture"    // 全 query：activeId/courseId/classId
 
@@ -60,6 +61,7 @@ object Routes {
     const val ZHS_COURSE_DETAIL = "zhs_course_detail"   // 课程功能页
     const val ZHS_COURSE_CHAPTERS = "zhs_course_chapters"
     const val ZHS_COURSE_HOMEWORK = "zhs_course_homework"
+    const val ZHS_COURSE_MEET = "zhs_course_meet"
     const val ZHS_COURSE_HOMEWORK_ANSWER = "zhs_course_homework_answer"  // 内部页，不进深链白名单
     const val ZHS_COURSE_REPORT = "zhs_course_report"
     const val ZHS_COURSE_QA = "zhs_course_qa"
@@ -155,8 +157,14 @@ object Routes {
     fun zhsCourseHomework(courseId: Long, recruitId: Long): String =
         "$ZHS_COURSE_HOMEWORK/$courseId/$recruitId"
 
+    fun zhsCourseMeet(courseId: Long, recruitId: Long): String =
+        "$ZHS_COURSE_MEET/$courseId/$recruitId"
+
     /** 知到单元测试刷分的进度页：任务在进程内单例，路由不带参数。 */
     fun zhsExamProgress(): String = ZHS_EXAM_PROGRESS
+
+    /** 见面课刷时长进度页（内部页）。 */
+    fun zhsMeetProgress(): String = ZHS_MEET_PROGRESS
 
     /** 作答页：卷子两个上游 ID 与标题走 query，标题只用于顶栏展示。 */
     fun zhsCourseHomeworkAnswer(

@@ -15,12 +15,16 @@ data class CxChapterContent(
 /**
  * 一个子章节的任务点；[error] 非空表示这一章没取到，[cards] 为空不代表
  * 「这章没有任务点」；[loading] 为 true 表示还在读取，UI 显示骨架。
+ *
+ * [chapterId] 是章节树里的节点 id：详情页只展示不需要它，但刷课复用这份结果时
+ * 必须靠它还原每个任务点所属的章节（setlog / studentstudyAjax 都要 chapterId）。
  */
 data class CxChildContent(
     val name: String,
     val cards: List<CxTaskCard>,
     val error: String? = null,
     val loading: Boolean = false,
+    val chapterId: String = "",
 )
 
 /**
@@ -98,7 +102,14 @@ class CxCourseBrowser(
 
         val stateLock = Mutex()
         val states = LinkedHashMap<String, CxChildContent>()
-        chapters.forEach { states[it.chapterId] = CxChildContent(it.name, emptyList(), loading = true) }
+        chapters.forEach {
+            states[it.chapterId] = CxChildContent(
+                name = it.name,
+                cards = emptyList(),
+                loading = true,
+                chapterId = it.chapterId,
+            )
+        }
 
         fun snapshot(loading: Boolean) = CxCourseSnapshot(
             groups = tree.map { group ->
@@ -132,8 +143,9 @@ class CxCourseBrowser(
                 ).cards
             },
             onResult = { index, content ->
+                val chapter = chapters[index]
                 val snap = stateLock.withLock {
-                    states[chapters[index].chapterId] = content
+                    states[chapter.chapterId] = content.copy(chapterId = chapter.chapterId)
                     snapshot(loading = true)
                 }
                 emit(onUpdate, snap)
@@ -143,7 +155,8 @@ class CxCourseBrowser(
         val finalSnapshot = stateLock.withLock { snapshot(loading = false) }
         // 有章节没读到就不缓存：部分数据不能在二次进入时冒充完整结果。
         if (finalSnapshot.groups.none { group -> group.children.any { it.error != null } }) {
-            cache.put(cacheKey, finalSnapshot.groups)
+            // 连刷课上下文一起存：批量刷课命中时不必再取 courseDetail / chapterTree。
+            cache.put(cacheKey, finalSnapshot.groups, course)
         }
         emit(onUpdate, finalSnapshot)
         Log.i(

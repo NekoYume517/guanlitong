@@ -143,6 +143,16 @@ object PageScreens {
                     { ZhsCourseHomeworkPage(courseId, recruitId, nav) }
                 } else null
             }
+            Routes.ZHS_MEET_PROGRESS -> {
+                { ZhsMeetProgressPage(nav) }
+            }
+            Routes.ZHS_COURSE_MEET -> {
+                val courseId = segments.getOrNull(1)?.toLongOrNull()
+                val recruitId = segments.getOrNull(2)?.toLongOrNull()
+                if (courseId != null && recruitId != null) {
+                    { ZhsCourseMeetPage(courseId, recruitId, nav) }
+                } else null
+            }
             Routes.ZHS_COURSE_HOMEWORK_ANSWER -> {
                 val courseId = segments.getOrNull(1)?.toLongOrNull()
                 val recruitId = segments.getOrNull(2)?.toLongOrNull()

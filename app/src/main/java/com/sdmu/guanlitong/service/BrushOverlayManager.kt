@@ -27,6 +27,7 @@ object BrushOverlaySummary {
         BrushTaskSource.CX_MATERIAL -> "学习通资料"
         BrushTaskSource.ZHS_STUDY -> "知到刷课"
         BrushTaskSource.ZHS_EXAM -> "知到刷分"
+        BrushTaskSource.ZHS_MEET -> "知到见面课"
     }
 
     fun from(tasks: List<BrushTaskSnapshot>): BrushOverlayState {

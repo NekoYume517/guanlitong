@@ -139,6 +139,7 @@ fun brushTaskRoute(context: Context, task: BrushTaskSnapshot): String? = when (t
     BrushTaskRoutes.CX_STUDY -> Routes.CX_STUDY
     BrushTaskRoutes.ZHS_STUDY -> Routes.ZHS_STUDY
     BrushTaskRoutes.ZHS_EXAM -> Routes.ZHS_EXAM_PROGRESS
+    BrushTaskRoutes.ZHS_MEET -> Routes.ZHS_MEET_PROGRESS
     BrushTaskRoutes.CX_MATERIAL -> {
         val courseContext = CxDocTaskStatus.state.value.course ?: return null
         val target = CxCourse(

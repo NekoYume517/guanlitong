@@ -2,6 +2,7 @@ package com.sdmu.guanlitong.ui.update
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.sdmu.guanlitong.data.update.UpdateCheckError
 import com.sdmu.guanlitong.data.update.UpdateClient
 import com.sdmu.guanlitong.data.update.UpdateInfo
 import java.io.File
@@ -30,8 +32,28 @@ sealed interface UpdateState {
     data class Available(val info: UpdateInfo) : UpdateState
     data class Downloading(val info: UpdateInfo, val downloaded: Long, val total: Long) : UpdateState
     data class Ready(val info: UpdateInfo, val apk: File, val needsPermission: Boolean) : UpdateState
-    data class Failed(val message: String, val downloadFailure: Boolean = false) : UpdateState
+    data class Failed(
+        val message: String,
+        val downloadFailure: Boolean = false,
+        val kind: UpdateCheckError? = null,
+    ) : UpdateState
 }
+
+/** 检查失败时按原因给出可读文案，不再用「暂无新版本」掩盖网络问题。 */
+fun updateCheckFailureMessage(kind: UpdateCheckError): String = when (kind) {
+    UpdateCheckError.NETWORK -> "连不上 GitHub，请检查网络"
+    UpdateCheckError.TIMEOUT -> "请求超时，请稍后重试"
+    UpdateCheckError.RATE_LIMIT -> "GitHub 接口限流，请稍后再试"
+    UpdateCheckError.HTTP -> "GitHub 返回异常，请稍后重试"
+    UpdateCheckError.NO_RELEASE -> "还没有可安装的版本"
+}
+
+/**
+ * 自动检查是否应该弹出新版本弹窗。
+ * 用户本次进程内关过这个版本后就不再自动打扰；手动检查不受此限制。
+ */
+fun shouldPromptAutoUpdate(version: String, dismissedVersion: String?): Boolean =
+    dismissedVersion == null || dismissedVersion != version
 
 /**
  * 检查 / 下载 / 安装的对话框。
@@ -45,6 +67,7 @@ fun UpdateDialog(
     onDownload: () -> Unit,
     onInstall: () -> Unit,
     onRetry: () -> Unit,
+    onOpenReleases: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     when (state) {
@@ -112,7 +135,7 @@ fun UpdateDialog(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = onDismiss) { Text("取消") }
+                    TextButton(onClick = onDismiss) { Text("取消下载") }
                 },
             )
         }
@@ -148,13 +171,24 @@ fun UpdateDialog(
 
         is UpdateState.Failed -> AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text(if (state.downloadFailure) "下载失败" else "检查更新失败") },
+            title = {
+                Text(
+                    when {
+                        state.downloadFailure -> "下载失败"
+                        state.kind == UpdateCheckError.NO_RELEASE -> "没有可安装的版本"
+                        else -> "检查更新失败"
+                    },
+                )
+            },
             text = { Text(state.message) },
             confirmButton = {
                 TextButton(onClick = onRetry) { Text("重试") }
             },
             dismissButton = {
-                TextButton(onClick = onDismiss) { Text("关闭") }
+                Row {
+                    TextButton(onClick = onOpenReleases) { Text("打开 Release 页") }
+                    TextButton(onClick = onDismiss) { Text("关闭") }
+                }
             },
         )
 
@@ -171,7 +205,11 @@ fun updateStatusText(state: UpdateState, currentVersion: String): String = when 
     is UpdateState.Downloading -> "正在下载 ${state.info.version}…"
     is UpdateState.Ready -> "新版本 ${state.info.version} 已下载，等待安装"
     is UpdateState.Failed ->
-        (if (state.downloadFailure) "下载失败：" else "检查更新失败：") + state.message
+        if (state.kind == UpdateCheckError.NO_RELEASE) {
+            state.message
+        } else {
+            (if (state.downloadFailure) "下载失败：" else "检查更新失败：") + state.message
+        }
 }
 
 private fun formatSize(bytes: Long): String {

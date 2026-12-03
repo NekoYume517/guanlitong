@@ -198,6 +198,125 @@ class ZhsExamBrushTest {
         assertEquals(1, asked)
         assertTrue(gateway.saved.first().isNotEmpty())
     }
+
+    @Test
+    fun aiConsecutiveFailuresFallBackToRandomForRestOfRound() = runBlocking {
+        // 三题都答错且一直走 AI；AI 前两次失败后，第三次不再问模型。
+        val gateway = FakeGateway(listOf(100))
+        var asked = 0
+        val progress = mutableListOf<ZhsExamBrushProgress>()
+        val brush = ZhsExamBrush(
+            gateway = gateway,
+            store = FakeStore(ZhsExamMemory()),
+            scope = "acc|1|stu",
+            answerer = { _, _, sink ->
+                asked++
+                sink.onFailure("HTTP 401")
+                emptyList()
+            },
+            maxRounds = 1,
+            pauseMs = 0,
+            aiQuestionBudget = 10,
+        )
+
+        brush.run(item(score = null)) { progress += it }
+
+        // 只有两题，两题都问过；失败计数到 2，未达 3，所以第二题仍问。
+        assertEquals(2, asked)
+        assertTrue(progress.any { it.message == "AI 请求失败：HTTP 401，转随机" })
+        assertTrue(progress.any { it.aiError == "HTTP 401" })
+    }
+
+    @Test
+    fun aiStopsAfterThreeConsecutiveFailures() = runBlocking {
+        val gateway = FakeGateway(listOf(100))
+        var asked = 0
+        val progress = mutableListOf<ZhsExamBrushProgress>()
+        // 四道题的卷子，预算足够；AI 每次都失败。
+        val questions = (1..4).map { index ->
+            ZhsExamQuestion(
+                "QX$index==", ZhsExamQuestion.TYPE_SINGLE, "<p>题$index</p>",
+                listOf(ZhsExamOption("x${index}a", "甲"), ZhsExamOption("x${index}b", "乙")),
+            )
+        }
+        gateway.overrideQuestions = questions
+        val brush = ZhsExamBrush(
+            gateway = gateway,
+            store = FakeStore(ZhsExamMemory()),
+            scope = "acc|1|stu",
+            answerer = { _, _, sink ->
+                asked++
+                sink.onFailure("请求超时")
+                emptyList()
+            },
+            maxRounds = 1,
+            pauseMs = 0,
+            aiQuestionBudget = 10,
+        )
+
+        brush.run(item(score = null)) { progress += it }
+
+        // 连续失败 3 次后，第 4 题直接随机，不再问模型。
+        assertEquals(3, asked)
+        assertTrue(progress.any { it.message == "AI 连续失败，本轮改用随机" })
+        assertTrue(gateway.saved.first().isNotEmpty())
+    }
+
+    @Test
+    fun aiSuccessResetsConsecutiveFailureCount() = runBlocking {
+        val gateway = FakeGateway(listOf(100))
+        var asked = 0
+        val questions = (1..5).map { index ->
+            ZhsExamQuestion(
+                "QY$index==", ZhsExamQuestion.TYPE_SINGLE, "<p>题$index</p>",
+                listOf(ZhsExamOption("y${index}a", "甲"), ZhsExamOption("y${index}b", "乙")),
+            )
+        }
+        gateway.overrideQuestions = questions
+        val brush = ZhsExamBrush(
+            gateway = gateway,
+            store = FakeStore(ZhsExamMemory()),
+            scope = "acc|1|stu",
+            // 失败、失败、成功、失败、失败：中间一次成功清零，最终只有 2 次连续失败。
+            answerer = { _, _, sink ->
+                asked++
+                if (asked == 3) {
+                    listOf("y3a")
+                } else {
+                    sink.onFailure("HTTP 500")
+                    emptyList()
+                }
+            },
+            maxRounds = 1,
+            pauseMs = 0,
+            aiQuestionBudget = 10,
+        )
+
+        brush.run(item(score = null))
+
+        assertEquals(5, asked)
+    }
+
+    @Test
+    fun pickerExpiredIsRethrown() = runBlocking {
+        val gateway = FakeGateway(listOf(100))
+        val brush = ZhsExamBrush(
+            gateway = gateway,
+            store = FakeStore(ZhsExamMemory()),
+            scope = "acc|1|stu",
+            answerer = { _, _, _ -> throw ZhsException("登录已过期", ZhsErrorKind.EXPIRED) },
+            maxRounds = 1,
+            pauseMs = 0,
+        )
+
+        var expired = false
+        try {
+            brush.run(item(score = null))
+        } catch (e: ZhsException) {
+            expired = e.kind == ZhsErrorKind.EXPIRED
+        }
+        assertTrue(expired)
+    }
 }
 
 /** 内存 gateway：按脚本返回分数，并记下所有写入。 */
@@ -208,6 +327,8 @@ internal class FakeGateway(
 ) : ZhsExamGateway {
 
     val saved = mutableListOf<List<Pair<ZhsExamQuestion, List<String>>>>()
+    /** 覆盖默认两道题的卷面，用于多题场景。 */
+    var overrideQuestions: List<ZhsExamQuestion>? = null
     /** 服务器侧已存答案，用来模拟「保存后回读」。 */
     private val storedMap = mutableMapOf<String, List<String>>()
     var redoCount = 0
@@ -222,7 +343,7 @@ internal class FakeGateway(
     }
 
     override suspend fun paper(stuExamId: String, examId: String): ZhsExamPaper {
-        questions = listOf(
+        questions = overrideQuestions ?: listOf(
             ZhsExamQuestion(
                 "Q1==", ZhsExamQuestion.TYPE_SINGLE, "<p>第一题</p>",
                 listOf(ZhsExamOption("a1", "甲"), ZhsExamOption("a2", "乙")),
