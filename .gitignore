@@ -25,3 +25,6 @@ keystore.properties
 shot_*.txt
 # 本地测试截图（adb 连拍 / 录屏拆帧）
 .shot/
+
+# 评价服务端是独立私有仓库（NekoYume517/guanlitong-rating-server），不进开源主仓
+/server/
