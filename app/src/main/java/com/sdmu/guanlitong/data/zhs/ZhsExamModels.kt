@@ -113,6 +113,8 @@ data class ZhsExamBrushProgress(
     val aiChoice: List<String> = emptyList(),
     /** 这次 AI 请求的失败原因（已截断）；空表示没有失败或已成功。 */
     val aiError: String? = null,
+    /** [aiError] 所属题目的题干纯文本，和它绑定；用于避免错误串到别的题上。 */
+    val aiErrorQuestion: String? = null,
     val finished: Boolean = false,
 )
 

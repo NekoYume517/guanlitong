@@ -287,11 +287,18 @@ private fun AiQuestionCard(state: ZhsExamTaskState) {
                     color = MaterialTheme.colorScheme.primary,
                 )
             } else {
+                // 只有错误所属题等于当前题时才显示错误，避免上一题的红字串到当前题。
+                val errorForCurrent =
+                    state.aiError != null && state.aiErrorQuestion == state.aiQuestion
                 Text(
-                    state.aiError?.let { "AI 请求失败：$it，已转随机" }
-                        ?: "AI 未给出可用答案，已转随机",
+                    aiPendingText(
+                        state.aiError,
+                        aiRequesting(state.message),
+                        state.aiErrorQuestion,
+                        state.aiQuestion,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (state.aiError != null) {
+                    color = if (errorForCurrent) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -300,4 +307,31 @@ private fun AiQuestionCard(state: ZhsExamTaskState) {
             }
         }
     }
+}
+
+/**
+ * 是否处于「已发请求、还没结果」阶段：进度消息停在「问模型：…」或「模型输出中…」。
+ * 用消息判断比用 aiPrompt 更准，避免记住上一题的提示词后把随机题误显示成请求中。
+ */
+internal fun aiRequesting(message: String): Boolean =
+    message.startsWith("问模型") || message.contains("模型输出中")
+
+/**
+ * AI 卡片在没有最终选择时的文案：
+ * - 失败原因属于当前题（[errorQuestion] == [currentQuestion]）→ 显示真实原因；
+ * - 原因是上一题的（题目对不上）→ 不显示，退回请求中/中性文案，避免红字串题；
+ * - 已发请求还没有结果 → 「正在请求模型…」；
+ * - 确实没有发请求 → 中性兜底。
+ *
+ * [errorQuestion]/[currentQuestion] 默认都为空，保证只传原因的旧调用仍能显示原因。
+ */
+internal fun aiPendingText(
+    error: String?,
+    requesting: Boolean,
+    errorQuestion: String? = null,
+    currentQuestion: String? = null,
+): String = when {
+    error != null && errorQuestion == currentQuestion -> "AI 请求失败：$error，已转随机"
+    requesting -> "正在请求模型…"
+    else -> "AI 未给出可用答案，已转随机"
 }

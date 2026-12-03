@@ -5,6 +5,8 @@ import android.util.Log
 import com.sdmu.guanlitong.data.llm.LlmAssistant
 import com.sdmu.guanlitong.data.llm.LlmAssistantResult
 import com.sdmu.guanlitong.data.llm.LlmMessage
+import com.sdmu.guanlitong.data.llm.LlmStreamEvent
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -15,8 +17,8 @@ object ZhsExamAi {
 
     internal const val SYSTEM =
         "你是答题助手。只输出答案本身，不要解释、不要 Markdown、不要多余标点。" +
-            "单选题与判断题输出一个选项字母（如 B）；" +
-            "多选题输出全部正确选项字母并按字母顺序连写（如 ABD）。" +
+            "单选题与判断题：只输出一个选项字母（如 B）；" +
+            "多选题：输出全部正确选项字母、按字母顺序连写（如 ABD），不要输出选项文字、不要解释；" +
             "必须从给定选项中作答；无法确定时就选最可能的那个，绝对不要留空、不要输出空白。"
 
     /** 一轮最多问几道题，超出的部分交给随机，避免长卷把时间耗在模型上。 */
@@ -31,25 +33,49 @@ object ZhsExamAi {
         }
         if (tried.isNotEmpty()) {
             append('\n')
-            if (tried.size == 1) {
-                append("这个题选")
-                append(tried.first().joinToString("、") { "「$it」" })
-                append("是错误的，请选择除前面答案之外的选项。\n")
-            } else {
-                append("这个题以下几种选法都是错误的：\n")
-                tried.forEach { combo ->
-                    append("- ").append(combo.joinToString("、") { "「$it」" }).append('\n')
+            if (!question.multiSelect && tried.size == 1) {
+                // 单选/判断只有一组已判错时，直接把「字母（文字）」说清楚。
+                val combo = tried.first()
+                val letters = combo.mapNotNull { letterForText(question, it) }
+                append("之前选「")
+                if (letters.isNotEmpty()) {
+                    append(letters.joinToString("、")).append("」（").append(combo.joinToString("、")).append("）")
+                } else {
+                    append(combo.joinToString("、") { "「$it」" }).append("」")
                 }
-                append("请选择除前面答案之外的选项。\n")
+                append("被判错了，请换一个选项，只回一个字母。\n")
+            } else {
+                // 多选、或多组已判错：逐行给出「字母（文字）」，避免模型只盯着文字。
+                append("已判错的组合：\n")
+                tried.forEach { combo ->
+                    append("- ").append(renderCombo(question, combo)).append('\n')
+                }
+                append(
+                    "上面这些组合已被判错，请给出一个与它们都不同的组合；" +
+                        "单选题只回一个字母，多选题回全部正确字母并按字母顺序连写。\n",
+                )
             }
             if (question.multiSelect) {
                 val all = question.options.map { it.text }
                 if (tried.any { it.toSet() == all.toSet() }) {
-                    append("注意：全选也被判错过，说明至少有一个选项是错的。\n")
+                    append("注意：全选也错，说明至少有一个选项是错的。\n")
                 }
             }
         }
         append("\n只输出选项字母。")
+    }
+
+    /** 选项文字对应的字母；找不到返回 null。用于把已判错组合同时标出字母。 */
+    private fun letterForText(question: ZhsExamQuestion, text: String): String? {
+        val index = question.options.indexOfFirst { it.text == text }
+        return if (index >= 0) letterOf(index).toString() else null
+    }
+
+    /** 把一组已判错选项渲染成「B、C（文字、文字）」，字母缺失时退回纯文字。 */
+    private fun renderCombo(question: ZhsExamQuestion, combo: List<String>): String {
+        val letters = combo.mapNotNull { letterForText(question, it) }
+        val texts = combo.joinToString("、")
+        return if (letters.isEmpty()) texts else letters.joinToString("、") + "（" + texts + "）"
     }
 
     /**
@@ -79,6 +105,9 @@ object ZhsExamAi {
         }
         val byText = matchOptionTexts(question, text)
         if (byText.isNotEmpty()) return byText
+        // 选项文本是纯数字时，模型的「5 / 第5条 / 第五条 / 选项五」这类数字/序号写法要能命中。
+        val byNumber = matchNumericOption(question, text)
+        if (byNumber.isNotEmpty()) return byNumber
         return matchJudge(question, text)
     }
 
@@ -143,6 +172,57 @@ object ZhsExamAi {
         return if (rest.isEmpty()) hits.map { it.id } else emptyList()
     }
 
+    /**
+     * 数字/序号兜底：当本题存在纯数字选项（如 2/5/3/4）时，
+     * 模型回「5」「答案 5」「选5」「第5条」「第五条」「选项五」都应命中文本为「5」的选项。
+     *
+     * 阿拉伯数字按最长连续数字匹配（不会把 15 拆成 1、5）；中文数字只在
+     * 「第X条/个/项/题」「选项X」「选X」或整段就是该数字时才认，避免散文里出现「五」被误判。
+     * 与其它兜底一致：单选只返回 1 项，多选每项都在选项内，命中不确定时返回空。
+     */
+    private fun matchNumericOption(question: ZhsExamQuestion, text: String): List<String> {
+        val numeric = question.options.filter { NUMERIC_OPTION.matches(normalizeText(it.text)) }
+        if (numeric.isEmpty()) return emptyList()
+        val byDigits = numeric.associateBy { normalizeText(it.text) }
+        val hits = LinkedHashSet<String>()
+        NUMBER_TOKEN.findAll(text).forEach { match ->
+            byDigits[match.value]?.let { hits.add(it.id) }
+        }
+        byDigits.forEach { (digits, option) ->
+            val number = digits.toIntOrNull() ?: return@forEach
+            val chinese = chineseNumeral(number)
+            if (chinese.isNotEmpty() && mentionsChineseNumber(text, chinese)) hits.add(option.id)
+        }
+        val ids = hits.toList()
+        if (ids.isEmpty()) return emptyList()
+        if (!question.multiSelect && ids.size != 1) return emptyList()
+        return ids
+    }
+
+    /** 中文数字是否以「第X条/个/项/题」「选项X」「选X」或整段形式出现在答案里。 */
+    private fun mentionsChineseNumber(text: String, chinese: String): Boolean {
+        val cn = Regex.escape(chinese)
+        val patterns = listOf(
+            Regex("""第\s*$cn\s*[条个项题]"""),
+            Regex("""选\s*项?\s*$cn"""),
+            Regex("""$cn\s*[条个项题]"""),
+            Regex("""$cn\s*选项"""),
+        )
+        if (patterns.any { it.containsMatchIn(text) }) return true
+        val cleaned = stripMarks(cleanSegment(text)).trim()
+        return cleaned == chinese || cleaned == "第$chinese"
+    }
+
+    /** 1..99 的阿拉伯数字转中文数字；超出范围返回空串。 */
+    private fun chineseNumeral(number: Int): String = when {
+        number in 1..9 -> CN_DIGITS[number]
+        number == 10 -> "十"
+        number in 11..19 -> "十" + CN_DIGITS[number - 10]
+        number in 20..99 -> CN_DIGITS[number / 10] + "十" +
+            (if (number % 10 == 0) "" else CN_DIGITS[number % 10])
+        else -> ""
+    }
+
     /** 判断题兜底：选项里同时有「真」「假」两类文本时，按模型的语义选对应选项。 */
     private fun matchJudge(question: ZhsExamQuestion, text: String): List<String> {
         val trueOption = question.options.firstOrNull { judgeOptionOf(it.text) == true } ?: return emptyList()
@@ -198,10 +278,12 @@ object ZhsExamAi {
 
     private val ANSWER_MARKER = Regex("""答案\s*[:：]?\s*""")
     private val CHOICE_MARKER = Regex("""选择\s*[:：]?\s*""")
-    /** 标记之后的一串答案字母，允许「A、B、D」「A,B,D」这类分隔。 */
-    private val MARKED_LETTERS = Regex("""[A-Ha-h](?:[\s、,，]*[A-Ha-h])*""")
-    private val DELIMITED = Regex("""(?:^|[\s，。,:：;；、])([A-H]{1,8})(?=$|[\s，。,:：;；、])""")
-    private val DELIMITED_ANY = Regex("""(?:^|[\s，。,:：;；、])([A-Ha-h]{1,8})(?=$|[\s，。,:：;；、])""")
+    /** 标记之后的一串答案字母，允许「A、B、D」「A,B,D」「A/B/D」「A和B」这类分隔。 */
+    private val MARKED_LETTERS = Regex("""[A-Ha-h](?:[\s、,，/和及与]*[A-Ha-h])*""")
+    private val DELIMITED =
+        Regex("""(?:^|[\s，。,:：;；、/和及与])([A-H]{1,8})(?=$|[\s，。,:：;；、/和及与])""")
+    private val DELIMITED_ANY =
+        Regex("""(?:^|[\s，。,:：;；、/和及与])([A-Ha-h]{1,8})(?=$|[\s，。,:：;；、/和及与])""")
     private val STANDALONE_UPPER = Regex("""(?<![A-Za-z])([A-H]{1,8})(?![A-Za-z])""")
     private val STANDALONE_ANY = Regex("""(?<![A-Za-z])([A-Ha-h]{1,8})(?![A-Za-z])""")
 
@@ -218,6 +300,12 @@ object ZhsExamAi {
     private val MARK_SUFFIX = Regex("""\s*(?:选项|答案)$""")
     /** 多个选项原文之间的连接词。 */
     private val CONNECTOR_NOISE = Regex("""[\s和与及跟、,，;；/｜|]+""")
+    /** 纯数字选项文本；只对这类选项启用数字/序号兜底。 */
+    private val NUMERIC_OPTION = Regex("""\d+""")
+    /** 答案里的阿拉伯数字串；取最长连续数字，避免把 15 拆成 1、5。 */
+    private val NUMBER_TOKEN = Regex("""\d+""")
+    /** 中文数字 0..9，供序号兜底换算。 */
+    private val CN_DIGITS = arrayOf("零", "一", "二", "三", "四", "五", "六", "七", "八", "九")
     /** 片段中最后一个「答案/选择」标记之后的部分，用于「我认为答案是乙」这类句子。 */
     private val MARKER_TAIL = Regex(""".*(?:正确答案|答案|选项|选择)\s*[:：]?\s*(.+)$""")
 
@@ -275,59 +363,81 @@ object ZhsExamAi {
     /**
      * 用 App 里配置的大模型作答；没有配置时构造前就该被 [LlmAssistant.hasConfiguredModel] 拦下。
      *
-     * 这里刻意用一次性非流式调用：流式在这条链路上会出现「流正常结束但没拿到文本」的情况，
-     * 让解析失败和请求失败难以区分。
+     * 这里把底层 stream 一次性聚合成整段文本（等价于非流式 [LlmAssistant.complete]，
+     * 同样先收全再解析，不会把「流正常结束但没文本」和「请求失败」混在一起），
+     * 额外保留收尾帧的 stopReason，便于诊断模型是被截断（length）还是正常结束。
      */
     fun answerer(context: Context): ZhsExamAnswerer {
         val appContext = context.applicationContext
         return ZhsExamAnswerer { question, tried, sink ->
             val promptText = prompt(question, tried)
             sink.onPrompt(promptText)
+            Log.i(TAG, "request start options=${question.options.size} tried=${tried.size}")
+            val startedAt = System.currentTimeMillis()
             // 整次请求的超时：底层只有连接/读取超时，模型迟迟不回时可能长时间不结束。
-            val result = withTimeoutOrNull(REQUEST_TIMEOUT_MS) {
-                LlmAssistant.complete(
+            val events = withTimeoutOrNull(REQUEST_TIMEOUT_MS) {
+                LlmAssistant.stream(
                     context = appContext,
                     messages = listOf(LlmMessage(role = "user", text = promptText)),
                     system = SYSTEM,
                     temperature = 0.0,
                     maxTokens = 2_000,
                     source = "知到单元测试",
-                )
+                ).toList()
             }
-            when (result) {
-                null -> {
-                    Log.w(TAG, "model timed out after ${REQUEST_TIMEOUT_MS}ms")
-                    sink.onFailure("请求超时")
-                    emptyList()
-                }
+            val elapsed = System.currentTimeMillis() - startedAt
+            if (events == null) {
+                Log.w(TAG, "model timeout after ${elapsed}ms")
+                sink.onFailure(TIMEOUT_MESSAGE)
+                return@ZhsExamAnswerer emptyList()
+            }
+            val stopReason = events.filterIsInstance<LlmStreamEvent.Completed>()
+                .firstNotNullOfOrNull { it.stopReason }
+            when (val result = LlmAssistant.collectText(events)) {
                 is LlmAssistantResult.Failure -> {
                     val reason = failureMessage(result.message).ifBlank { "模型返回错误" }
-                    Log.w(TAG, "model failed: $reason")
+                    Log.w(TAG, "model failure after ${elapsed}ms stop=${stopReason ?: "-"} reason=$reason")
                     sink.onFailure(reason)
                     emptyList()
                 }
                 is LlmAssistantResult.Success -> {
+                    val text = result.text
                     // 一次性把模型原话推给进度卡，再解析。
-                    if (result.text.isNotEmpty()) sink.onDelta(result.text)
-                    if (result.text.isBlank()) {
-                        Log.w(TAG, "model returned no text")
+                    if (text.isNotEmpty()) sink.onDelta(text)
+                    if (text.isBlank()) {
+                        Log.w(TAG, "model empty after ${elapsed}ms stop=${stopReason ?: "-"} len=0")
                         sink.onFailure(EMPTY_OUTPUT_MESSAGE)
                         emptyList()
                     } else {
-                        normalize(question, result.text)
+                        val answers = normalize(question, text)
+                        Log.i(
+                            TAG,
+                            "model success after ${elapsed}ms stop=${stopReason ?: "-"} " +
+                                "len=${text.length} picked=${answers.size} preview=${preview(text)}",
+                        )
+                        answers
                     }
                 }
             }
         }
     }
 
+    /** 日志里展示模型原文：压平空白并截断，只保留可读开头，不含任何凭据。 */
+    private fun preview(text: String): String = text
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+        .take(FAILURE_MAX_CHARS)
+
     private const val TAG = "ZhsExamAi"
 
     /** 模型流正常结束但没有任何文本时的展示文案。 */
     const val EMPTY_OUTPUT_MESSAGE = "模型没有返回任何内容"
 
+    /** 单题请求超时后的展示文案，日志与界面保持同一说法。 */
+    const val TIMEOUT_MESSAGE = "模型响应超时"
+
     /** 单次模型请求的总超时。 */
-    const val REQUEST_TIMEOUT_MS = 30_000L
+    const val REQUEST_TIMEOUT_MS = 20_000L
 
     /** 失败原因在日志与界面里的最大长度。 */
     const val FAILURE_MAX_CHARS = 200

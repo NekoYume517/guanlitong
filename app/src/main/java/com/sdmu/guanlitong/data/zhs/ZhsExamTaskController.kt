@@ -47,6 +47,8 @@ data class ZhsExamTaskState(
     val aiChoice: List<String> = emptyList(),
     /** 这次 AI 请求的失败原因（已截断）；空表示没有失败。 */
     val aiError: String? = null,
+    /** [aiError] 所属题目的题干纯文本；和错误一起保留、一起清空。 */
+    val aiErrorQuestion: String? = null,
     val message: String,
     /** 只保留最近 [ZhsExamTaskProgress.MAX_LOGS] 条；不含账号、Cookie 或完整 URL。 */
     val logs: List<String>,
@@ -223,6 +225,12 @@ object ZhsExamTaskController {
     private fun publish(progress: ZhsExamBrushProgress) {
         val prev = _state.value ?: return
         if (prev.finished) return
+        val errorState = mergeAiError(
+            choice = progress.aiChoice,
+            error = progress.aiError,
+            question = progress.aiQuestion,
+            previous = AiErrorState(prev.aiError, prev.aiErrorQuestion),
+        )
         val next = prev.copy(
             round = progress.round,
             maxRounds = progress.maxRounds,
@@ -244,13 +252,8 @@ object ZhsExamTaskController {
             } else {
                 prev.aiChoice
             },
-            // 新题开始时清空上一题的原因；同一题失败时带上本次原因；成功出选择后清空。
-            aiError = when {
-                progress.aiChoice.isNotEmpty() -> null
-                progress.aiQuestion != null && progress.aiQuestion != prev.aiQuestion ->
-                    progress.aiError
-                else -> progress.aiError ?: prev.aiError
-            },
+            aiError = errorState.error,
+            aiErrorQuestion = errorState.question,
             message = progress.message,
             logs = ZhsExamTaskProgress.appendLog(prev.logs, progress.message),
             running = true,
@@ -302,4 +305,26 @@ object ZhsExamTaskController {
         startedAt = st.startedAt,
         route = BrushTaskRoutes.ZHS_EXAM,
     )
+}
+
+/** 一条 AI 失败原因以及与它绑定的题目；两者必须一起保留、一起清空。 */
+internal data class AiErrorState(val error: String?, val question: String?)
+
+/**
+ * 合并一帧进度带来的 AI 失败原因（纯逻辑，可单测）：
+ * - 本题拿到选择 → 错误与所属题目一起清空；
+ * - 本题产生新原因 → 用新原因覆盖，并绑定到本帧的 [question]；
+ * - 本帧换了题（[question] 非空且和上一条原因所属题不同）→ 清空，避免错误串题；
+ * - 其它（同题普通进度、无题的进度帧）→ 保留上一条原因。
+ */
+internal fun mergeAiError(
+    choice: List<String>,
+    error: String?,
+    question: String?,
+    previous: AiErrorState,
+): AiErrorState = when {
+    choice.isNotEmpty() -> AiErrorState(null, null)
+    error != null -> AiErrorState(error, question)
+    question != null && question != previous.question -> AiErrorState(null, null)
+    else -> previous
 }

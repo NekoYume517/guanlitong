@@ -228,6 +228,39 @@ class ZhsExamBrushTest {
     }
 
     @Test
+    fun aiRepeatWrongCombinationCarriesReason() = runBlocking {
+        // 记忆里「甲」已判错，模型又返回同一个合法组合：这是「放弃本题」的一种，
+        // 必须带上真实原因，界面才不会退回「AI 未给出可用答案」。
+        val gateway = FakeGateway(listOf(100))
+        gateway.correctTexts["第一题"] = listOf("乙")
+        val memory = ZhsExamMemory().rememberWrong("第一题", listOf("甲"))
+        val progress = mutableListOf<ZhsExamBrushProgress>()
+        val brush = ZhsExamBrush(
+            gateway = gateway,
+            store = FakeStore(memory),
+            scope = "acc|1|stu",
+            answerer = { question, _, _ ->
+                if (question.plainTitle == "第一题") {
+                    listOf("a1")
+                } else {
+                    listOf(question.options.first().id)
+                }
+            },
+            maxRounds = 1,
+            pauseMs = 0,
+            aiQuestionBudget = 10,
+        )
+
+        brush.run(item(score = null)) { progress += it }
+
+        assertTrue(
+            progress.any {
+                it.aiQuestion == "第一题" && it.aiError != null && it.message.contains("已判错")
+            },
+        )
+    }
+
+    @Test
     fun aiStopsAfterThreeConsecutiveFailures() = runBlocking {
         val gateway = FakeGateway(listOf(100))
         var asked = 0

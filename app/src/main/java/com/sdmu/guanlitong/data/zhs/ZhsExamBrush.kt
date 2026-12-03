@@ -1,5 +1,6 @@
 package com.sdmu.guanlitong.data.zhs
 
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.random.Random
@@ -324,6 +325,8 @@ internal class ZhsExamBrush(
                     answered = answered, questionTotal = questionTotal,
                     aiQuestion = title, aiPrompt = prompt, aiOutput = output.toString(),
                     aiOptions = optionTexts, aiChoice = choice, aiError = aiError,
+                    // 错误和它所属的题目绑定，避免下一题把上一题的错误带出来。
+                    aiErrorQuestion = if (aiError != null) title else null,
                 ),
             )
         }
@@ -360,6 +363,7 @@ internal class ZhsExamBrush(
             aiError = ZhsExamAi.failureMessage(e.zhsMessage())
             emptyList()
         }
+        Log.i(TAG, "askAi q=${question.eid} tried=${tried.size} picked=${picked.size}")
         if (!valid(question, picked)) {
             // 请求本身没失败却解析不出，就把模型原文（清洗后截断）带进进度，
             // 让界面显示具体原因，而不是一律落到「未给出可用答案」。只用于展示，
@@ -373,6 +377,7 @@ internal class ZhsExamBrush(
                     "模型输出无法解析：${cleaned.take(PARSE_PREVIEW_CHARS)}"
                 }
             }
+            Log.w(TAG, "askAi unusable q=${question.eid} error=$aiError")
             emit(
                 if (requestFailed) {
                     "AI 请求失败：$aiError，转随机"
@@ -384,9 +389,13 @@ internal class ZhsExamBrush(
         }
         val texts = question.options.filter { it.id in picked }.map { it.text }.sorted()
         if (tried.any { it.sorted() == texts }) {
-            emit("模型又给了已判错的组合，转随机")
+            // 模型给了合法但已判错的组合：也算一次失败，且要带上原因，界面才不会落回中性兜底。
+            aiError = "模型又给出了已判错的组合：${texts.joinToString("、")}"
+            Log.i(TAG, "askAi repeat-wrong q=${question.eid} error=$aiError")
+            emit("$aiError，转随机")
             return emptyList()
         }
+        Log.i(TAG, "askAi ok q=${question.eid} choice=${texts.joinToString("、")}")
         emit("模型选择：${texts.joinToString("、")}", choice = texts)
         return picked
     }
@@ -484,6 +493,9 @@ internal class ZhsExamBrush(
     }
 
     companion object {
+        /** 与 [ZhsExamAi] 同一 TAG，`adb logcat -s ZhsExamAi` 一条命令就能看到整条链路。 */
+        private const val TAG = "ZhsExamAi"
+
         /** 不限轮数：一直刷到满分、卡住、重做失败或用户手动停止。 */
         const val UNLIMITED_ROUNDS = 0
 
