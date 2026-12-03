@@ -622,7 +622,7 @@ fun AppRoot(repository: AppRepository) {
                             PageActivity.start(context, Routes.pluginManager())
                         },
                         onOpenRatingHistory = {
-                            PageActivity.start(context, Routes.ratingHistory())
+                            PageActivity.start(context, Routes.ratingCenter())
                         },
                     )
                 }

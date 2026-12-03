@@ -28,6 +28,8 @@ object Routes {
     const val LLM_SETTINGS = "llm_settings"
     const val LLM_EDITOR = "llm_editor"
     const val DEEPSEEK_LOGIN = "deepseek_login"
+    const val RATING_CENTER = "rating_center"
+    const val RATING_COURSE = "rating_course"
     const val RATING_HISTORY = "rating_history"
     const val RATING_PRIVACY = "rating_privacy"
 
@@ -79,6 +81,12 @@ object Routes {
     fun accountManagement(): String = ACCOUNT_MANAGEMENT
 
     fun llmSettings(): String = LLM_SETTINGS
+
+    fun ratingCenter(): String = RATING_CENTER
+
+    /** 课程评价详情：课程键是稳定 ID，可直接进路由。 */
+    fun ratingCourse(courseKey: String): String =
+        "$RATING_COURSE/${encodeComponent(courseKey)}"
 
     fun ratingHistory(): String = RATING_HISTORY
 

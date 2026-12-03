@@ -94,6 +94,19 @@ class RatingApi(
             true
         }
 
+    suspend fun searchCourses(query: String): List<CourseSearchItem> =
+        withContext(Dispatchers.IO) {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val response = execute("GET", "/v1/courses?limit=50&q=$encoded", null)
+            if (response.code !in 200..299) throw errorOf(response)
+            val json = runCatching { JSONObject(response.text) }.getOrNull()
+                ?: throw RatingApiException("评价服务返回了无法识别的数据")
+            val array = json.optJSONArray("items") ?: JSONArray()
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let(CourseSearchItem::fromJson)
+            }
+        }
+
     suspend fun summary(courseKey: String): RatingSummary = withContext(Dispatchers.IO) {
         val encoded = URLEncoder.encode(courseKey, "UTF-8")
         val response = execute("GET", "/v1/courses/$encoded/summary", null)

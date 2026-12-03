@@ -69,11 +69,23 @@ class RatingRepository(context: Context) {
         api.myRatings(token)
     }
 
+    /** 评价中心：按课程名/教师搜索，不需要登录。 */
+    suspend fun searchCourses(query: String): List<CourseSearchItem> {
+        requireConfigured()
+        return api.searchCourses(query)
+    }
+
+    /** 评价中心课程详情：汇总、词条、匿名留言与分数分布。 */
+    suspend fun courseDetail(courseKey: String): RatingSummary {
+        requireConfigured()
+        return api.summary(courseKey)
+    }
+
     // ── 写 ──────────────────────────────────────────────────
 
     suspend fun submit(draft: RatingDraft): RemoteRating {
         requireConfigured()
-        if (!draft.complete) throw RatingApiException("先选完综合评分、严格程度和点名频率")
+        if (!draft.complete) throw RatingApiException("先选完严格程度和点名频率")
         return authed { token, deviceKey ->
             try {
                 api.submit(token, deviceKey, draft.toRequestJson(deviceKey))

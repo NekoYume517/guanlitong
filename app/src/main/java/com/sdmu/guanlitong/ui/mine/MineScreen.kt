@@ -110,8 +110,8 @@ fun MineScreen(
         item {
             SettingsRow(
                 icon = Icons.Outlined.RateReview,
-                title = "我的评价",
-                subtitle = "查看本期提交的课程评价，可修改或删除",
+                title = "评价中心",
+                subtitle = "看课程评价、搜索课程，管理自己的评价",
                 onClick = onOpenRatingHistory,
             )
         }

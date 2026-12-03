@@ -312,7 +312,7 @@ private fun SummaryBlock(summary: RatingSummary?, loading: Boolean) {
     when {
         loading -> LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         summary == null -> Unit
-        summary.n < 3 || !summary.sampleSufficient || summary.score == null -> Card(
+        !summary.sampleSufficient || summary.score == null -> Card(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ),

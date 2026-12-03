@@ -36,6 +36,9 @@ object PageScreens {
                 com.sdmu.guanlitong.ui.plugin.PluginManagerScreen(onBack = { nav.back() })
             } }
             Routes.DEEPSEEK_LOGIN -> { { DeepSeekLoginPage(nav) } }
+            Routes.RATING_CENTER -> { { RatingCenterPage(nav) } }
+            Routes.RATING_COURSE -> segments.getOrNull(1)
+                ?.let { { RatingCoursePage(Routes.decodeComponent(it), nav) } }
             Routes.RATING_HISTORY -> { { RatingHistoryPage(nav) } }
             Routes.RATING_PRIVACY -> { { RatingPrivacyPage(nav) } }
             Routes.LLM_EDITOR -> segments.getOrNull(1)?.let { segment ->

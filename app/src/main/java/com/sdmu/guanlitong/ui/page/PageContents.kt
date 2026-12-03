@@ -255,6 +255,24 @@ fun DeepSeekLoginPage(nav: PageNavigator) {
 }
 
 @Composable
+fun RatingCenterPage(nav: PageNavigator) {
+    com.sdmu.guanlitong.ui.rating.RatingCenterScreen(
+        onBack = { nav.back() },
+        onOpenMyRatings = { nav.open(Routes.ratingHistory()) },
+        onOpenCourse = { courseKey -> nav.open(Routes.ratingCourse(courseKey)) },
+    )
+}
+
+@Composable
+fun RatingCoursePage(courseKey: String, nav: PageNavigator) {
+    com.sdmu.guanlitong.ui.rating.RatingCourseDetailScreen(
+        courseKey = courseKey,
+        onBack = { nav.back() },
+        onOpenMyRatings = { nav.open(Routes.ratingHistory()) },
+    )
+}
+
+@Composable
 fun RatingHistoryPage(nav: PageNavigator) {
     com.sdmu.guanlitong.ui.rating.RatingHistoryScreen(
         onBack = { nav.back() },

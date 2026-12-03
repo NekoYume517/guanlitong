@@ -147,6 +147,10 @@ data class RatingSummary(
     val grading: Double?,
     val workload: Double?,
     val sampleSufficient: Boolean,
+    val averageScore: Double? = null,
+    val tags: List<RatingTag> = emptyList(),
+    val comments: List<RatingComment> = emptyList(),
+    val distribution: List<ScoreBucket> = emptyList(),
 ) {
     companion object {
         fun fromJson(json: JSONObject): RatingSummary = RatingSummary(
@@ -161,7 +165,71 @@ data class RatingSummary(
             grading = json.nullableDouble("grading"),
             workload = json.nullableDouble("workload"),
             sampleSufficient = json.optBoolean("sample_sufficient", false),
+            averageScore = json.nullableDouble("average_score"),
+            tags = json.optJSONArray("tags")?.let { array ->
+                (0 until array.length()).mapNotNull { index ->
+                    array.optJSONObject(index)?.let { item ->
+                        val label = item.optString("label")
+                        if (label.isBlank()) null else RatingTag(label, item.optInt("count"))
+                    }
+                }
+            }.orEmpty(),
+            comments = json.optJSONArray("comments")?.let { array ->
+                (0 until array.length()).mapNotNull { index ->
+                    array.optJSONObject(index)?.let { item ->
+                        val text = item.optString("comment")
+                        if (text.isBlank()) null else RatingComment(text, item.optLong("created_at"))
+                    }
+                }
+            }.orEmpty(),
+            distribution = json.optJSONArray("distribution")?.let { array ->
+                (0 until array.length()).mapNotNull { index ->
+                    array.optJSONObject(index)?.let { item ->
+                        ScoreBucket(item.optString("label"), item.optInt("count"))
+                    }
+                }
+            }.orEmpty(),
         )
+    }
+}
+
+/** 评价中心里的一条词条，如「作业多 · 3」。 */
+data class RatingTag(val label: String, val count: Int)
+
+/** 匿名留言；不含任何身份字段。 */
+data class RatingComment(val comment: String, val createdAt: Long)
+
+/** 分数分布的一档，如「60-80 · 4 人」。 */
+data class ScoreBucket(val label: String, val count: Int)
+
+/** 评价中心课程搜索结果。 */
+data class CourseSearchItem(
+    val courseKey: String,
+    val courseName: String,
+    val teacherName: String,
+    val n: Int,
+    val score: Double?,
+    val averageScore: Double?,
+    val sampleSufficient: Boolean,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): CourseSearchItem? {
+            val key = json.optString("course_key")
+            if (key.isBlank()) return null
+            return CourseSearchItem(
+                courseKey = key,
+                courseName = json.optString("course_name"),
+                teacherName = json.optString("teacher_name"),
+                n = json.optInt("n"),
+                score = if (json.has("score") && !json.isNull("score")) json.optDouble("score") else null,
+                averageScore = if (json.has("average_score") && !json.isNull("average_score")) {
+                    json.optDouble("average_score")
+                } else {
+                    null
+                },
+                sampleSufficient = json.optBoolean("sample_sufficient", false),
+            )
+        }
     }
 }
 
