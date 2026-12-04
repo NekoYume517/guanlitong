@@ -21,7 +21,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +55,7 @@ import com.sdmu.guanlitong.data.cx.CxSelfTestMethod
 import com.sdmu.guanlitong.data.cx.CxSelfTestRepository
 import com.sdmu.guanlitong.data.cx.CxSelfTestSource
 import com.sdmu.guanlitong.data.cx.cxMessage
+import com.sdmu.guanlitong.ui.components.TabGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -306,34 +306,22 @@ fun CxSelfTestCreateScreen(
 
             item { SectionLabel("题目来源") }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CxSelfTestSource.entries.forEach { option ->
-                        FilterChip(
-                            selected = source == option,
-                            onClick = { source = option },
-                            label = { Text(option.label) },
-                            enabled = !submitting,
-                        )
-                    }
-                }
+                TabGroup(
+                    labels = CxSelfTestSource.entries.map { it.label },
+                    selectedIndex = CxSelfTestSource.entries.indexOf(source),
+                    onSelect = { source = CxSelfTestSource.entries[it] },
+                    enabled = !submitting,
+                )
             }
 
             item { SectionLabel("抽题方式") }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    allowedMethods.chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { option ->
-                                FilterChip(
-                                    selected = method == option,
-                                    onClick = { method = option },
-                                    label = { Text(option.label) },
-                                    enabled = !submitting,
-                                )
-                            }
-                        }
-                    }
-                }
+                TabGroup(
+                    labels = allowedMethods.map { it.label },
+                    selectedIndex = allowedMethods.indexOf(method),
+                    onSelect = { method = allowedMethods[it] },
+                    enabled = !submitting,
+                )
             }
 
             if (method == CxSelfTestMethod.RANDOM) {

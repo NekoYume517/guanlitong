@@ -31,7 +31,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -91,6 +90,7 @@ import com.sdmu.guanlitong.data.llm.newOpenCodeSessionId
 import com.sdmu.guanlitong.data.llm.openCodeHeaders
 import com.sdmu.guanlitong.data.llm.parseHeaders
 import com.sdmu.guanlitong.data.llm.sanitizeHeaders
+import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.navigation.Routes
 import com.sdmu.guanlitong.ui.page.PageActivity
 import kotlinx.coroutines.launch
@@ -671,19 +671,16 @@ fun LlmEditorScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(LlmApiFormat.entries, key = { it.id }) { format ->
-                            FilterChip(
-                                selected = apiFormat == format,
-                                onClick = {
-                                    apiFormat = format
-                                    fetchError = null
-                                    fetchFailed = false
-                                },
-                                label = { Text(format.displayName) },
-                            )
-                        }
-                    }
+                    TabGroup(
+                        labels = LlmApiFormat.entries.map { it.displayName },
+                        selectedIndex = LlmApiFormat.entries.indexOf(apiFormat),
+                        onSelect = {
+                            apiFormat = LlmApiFormat.entries[it]
+                            fetchError = null
+                            fetchFailed = false
+                        },
+                        scrollable = true,
+                    )
                 }
             }
 

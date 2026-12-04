@@ -29,7 +29,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +67,7 @@ import com.sdmu.guanlitong.data.cx.CxWorkQuestion
 import com.sdmu.guanlitong.data.cx.CxWorkResult
 import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
+import com.sdmu.guanlitong.ui.components.TabGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -452,21 +452,16 @@ private fun QuestionCard(
 
                 CxWorkQType.JUDGE -> {
                     val selected = values.firstOrNull().orEmpty()
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    TabGroup(
+                        labels = listOf("正确", "错误"),
+                        selectedIndex = when (selected) {
+                            "true" -> 0
+                            "false" -> 1
+                            else -> -1
+                        },
+                        onSelect = { onPick(if (it == 0) "true" else "false") },
                         modifier = Modifier.padding(top = 8.dp),
-                    ) {
-                        FilterChip(
-                            selected = selected == "true",
-                            onClick = { onPick("true") },
-                            label = { Text("正确") },
-                        )
-                        FilterChip(
-                            selected = selected == "false",
-                            onClick = { onPick("false") },
-                            label = { Text("错误") },
-                        )
-                    }
+                    )
                 }
 
                 CxWorkQType.FILL -> {

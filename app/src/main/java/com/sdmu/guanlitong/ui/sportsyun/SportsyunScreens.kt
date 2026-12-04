@@ -24,7 +24,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +54,7 @@ import com.sdmu.guanlitong.data.sportsyun.SportsyunStandardTable
 import com.sdmu.guanlitong.data.sportsyun.SportsyunStandards
 import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.data.sportsyun.sportsyunMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -316,18 +316,19 @@ private fun SportsyunStandardsContent(data: SportsyunStandards) {
     var section by remember { mutableIntStateOf(0) }
     var grade by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("男生", "女生", "BMI", "加分").forEachIndexed { index, label ->
-                FilterChip(selected = section == index, onClick = { section = index }, label = { Text(label) })
-            }
-        }
+        TabGroup(
+            labels = listOf("男生", "女生", "BMI", "加分"),
+            selectedIndex = section,
+            onSelect = { section = it },
+        )
         when (section) {
             0, 1 -> {
                 val table = if (section == 0) data.male else data.female
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = grade == 0, onClick = { grade = 0 }, label = { Text("大一 / 大二") })
-                    FilterChip(selected = grade == 1, onClick = { grade = 1 }, label = { Text("大三 / 大四") })
-                }
+                TabGroup(
+                    labels = listOf("大一 / 大二", "大三 / 大四"),
+                    selectedIndex = grade,
+                    onSelect = { grade = it },
+                )
                 Text("网页未注明计量单位，原始数值如下。", style = MaterialTheme.typography.bodySmall)
                 table.metrics.mapIndexedNotNull { index, metric ->
                     if (index % 2 == grade) metric.substringBefore(" （") to index else null

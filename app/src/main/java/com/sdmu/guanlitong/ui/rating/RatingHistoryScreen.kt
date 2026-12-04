@@ -25,12 +25,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.sdmu.guanlitong.data.SettingsStore
 import com.sdmu.guanlitong.data.rating.RatingApiException
 import com.sdmu.guanlitong.data.rating.RatingCourseKey
 import com.sdmu.guanlitong.data.rating.RatingCourseTarget
@@ -73,6 +76,8 @@ fun RatingHistoryScreen(
 ) {
     val context = LocalContext.current
     val repository = remember { RatingRepository(context) }
+    val settings = remember { SettingsStore(context) }
+    val idlePromptEnabled by settings.ratingIdlePromptEnabled.collectAsState()
     val scope = rememberCoroutineScope()
     var identity by remember { mutableStateOf(repository.identityKey()) }
     var history by remember { mutableStateOf<RatingHistory?>(null) }
@@ -160,90 +165,95 @@ fun RatingHistoryScreen(
             )
         },
     ) { padding ->
-        Box(
+        Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            when {
-                identity == null -> LoginRequired(
-                    onLogin = onOpenAccount,
-                    supportingText = "登录教务或山管后，才能查看自己提交的评价",
-                )
-                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    LinearWavyProgressIndicator(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 48.dp),
+            IdlePromptSwitchRow(
+                checked = idlePromptEnabled,
+                onCheckedChange = settings::setRatingIdlePromptEnabled,
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    identity == null -> LoginRequired(
+                        onLogin = onOpenAccount,
+                        supportingText = "登录教务或山管后，才能查看自己提交的评价",
                     )
-                }
-                error != null && history == null -> Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        error.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Button(onClick = { refresh++ }) { Text("重试") }
-                }
-                else -> {
-                    val items = history?.items.orEmpty()
-                    if (items.isEmpty()) {
-                        Column(
+                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        LinearWavyProgressIndicator(
                             Modifier
-                                .fillMaxSize()
-                                .padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            error?.let { message ->
-                                Text(
-                                    message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                Spacer(Modifier.height(12.dp))
-                            }
-                            Text("本期还没有评价", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "只显示当前窗口内、本设备提交的评价；新增请从课表课程详情进入",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 60.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            error?.let { message ->
-                                item(key = "error") {
+                                .fillMaxWidth()
+                                .padding(horizontal = 48.dp),
+                        )
+                    }
+                    error != null && history == null -> Column(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            error.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Button(onClick = { refresh++ }) { Text("重试") }
+                    }
+                    else -> {
+                        val items = history?.items.orEmpty()
+                        if (items.isEmpty()) {
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                error?.let { message ->
                                     Text(
                                         message,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error,
                                     )
+                                    Spacer(Modifier.height(12.dp))
                                 }
-                            }
-                            items(items, key = { it.id }) { item ->
-                                HistoryItem(
-                                    item = item,
-                                    onEdit = { editing = targetOf(item) },
-                                    onDelete = { deleting = item },
+                                Text("本期还没有评价", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "只显示当前窗口内、本设备提交的评价；新增请从课表课程详情进入",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 60.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                error?.let { message ->
+                                    item(key = "error") {
+                                        Text(
+                                            message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                                items(items, key = { it.id }) { item ->
+                                    HistoryItem(
+                                        item = item,
+                                        onEdit = { editing = targetOf(item) },
+                                        onDelete = { deleting = item },
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
             // 隐私说明只在这里放一个小字入口，不占「我的」设置列表的位置。
             Text(
@@ -254,7 +264,8 @@ fun RatingHistoryScreen(
                     .align(Alignment.BottomCenter)
                     .clickable(onClick = onOpenPrivacy)
                     .padding(horizontal = 20.dp, vertical = 14.dp),
-            )
+                )
+            }
         }
     }
 
@@ -286,6 +297,26 @@ fun RatingHistoryScreen(
                 TextButton(onClick = { deleting = null }) { Text("取消") }
             },
         )
+    }
+}
+
+@Composable
+private fun IdlePromptSwitchRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("启动时提醒评价", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "打开 App 后提示当天最近的一节课",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

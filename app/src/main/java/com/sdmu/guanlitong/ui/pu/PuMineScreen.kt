@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,8 +13,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.pu.PuActions
 import com.sdmu.guanlitong.data.pu.PuActivity
+import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.sdgy.SdgyLoading
 import com.sdmu.guanlitong.ui.sdgy.SdgyScaffold
 import kotlinx.coroutines.launch
@@ -122,15 +122,14 @@ fun PuMineScreen(
                 !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize())
                 authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize())
                 else -> {
-                    TabRow(selectedTabIndex = tabIndex) {
-                        MINE_TABS.forEachIndexed { index, (_, title) ->
-                            Tab(
-                                selected = tabIndex == index,
-                                onClick = { if (tabIndex != index) tabIndex = index },
-                                text = { Text(title, style = MaterialTheme.typography.labelLarge) },
-                            )
-                        }
-                    }
+                    TabGroup(
+                        labels = MINE_TABS.map { it.second },
+                        selectedIndex = tabIndex,
+                        onSelect = { if (tabIndex != it) tabIndex = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
 
                     when {
                         loading -> SdgyLoading("正在加载我的活动…", Modifier.fillMaxSize())

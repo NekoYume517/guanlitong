@@ -369,6 +369,11 @@ object PuActions {
         return profile.toUser() to PuCreditTotal(creditRaw.optDoubleLoose("totalCredit"), creditRaw)
     }
 
+    /** 登录态探活：只读一次当前用户信息，失效时由 [PuException.code] = 401 暴露。 */
+    suspend fun probe() {
+        PuRuntime.requireApi().api("GET", "/uc/user/infocurr", null)
+    }
+
     /** 个人二维码：uid / username 取 `infocurr`，时间戳取服务端秒。 */
     suspend fun personalCode(): PuPersonalCode {
         val api = PuRuntime.requireApi()

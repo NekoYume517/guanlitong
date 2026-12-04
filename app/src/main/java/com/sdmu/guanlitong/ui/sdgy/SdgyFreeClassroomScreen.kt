@@ -41,7 +41,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +76,8 @@ import com.sdmu.guanlitong.data.sdgy.SdgyFreeClassroomCodec
 import com.sdmu.guanlitong.data.sdgy.SdgyFreeClassroomContext
 import com.sdmu.guanlitong.data.sdgy.SdgyFreeClassroomQuery
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.ui.components.MultiTabGroup
+import com.sdmu.guanlitong.ui.components.TabGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -583,25 +584,34 @@ private fun FilterSheet(context: SdgyFreeClassroomContext, date: LocalDate, less
                 TextButton(onClick = { hideThen(onDate) }) { Text("选择日期") }
             }
             Text("节次（可多选）", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (1..context.maxLesson).forEach { lesson ->
-                    FilterChip(
-                        selected = lesson in selectedLessons,
-                        onClick = { selectedLessons = if (lesson in selectedLessons) selectedLessons - lesson else selectedLessons + lesson },
-                        label = { Text(lesson.toString()) },
-                    )
-                }
-            }
+            MultiTabGroup(
+                labels = (1..context.maxLesson).map { it.toString() },
+                selectedIndices = (1..context.maxLesson)
+                    .mapIndexedNotNull { index, lesson -> index.takeIf { lesson in selectedLessons } }
+                    .toSet(),
+                onToggle = { index ->
+                    val lesson = index + 1
+                    selectedLessons = if (lesson in selectedLessons) {
+                        selectedLessons - lesson
+                    } else {
+                        selectedLessons + lesson
+                    }
+                },
+            )
             if (context.buildings.isNotEmpty()) {
                 Text("教学楼", style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = selectedBuilding.isBlank(), onClick = { selectedBuilding = "" }, label = { Text("全部") })
-                    context.buildings.forEach { name ->
-                        FilterChip(selected = selectedBuilding == name, onClick = {
-                            selectedBuilding = if (selectedBuilding == name) "" else name
-                        }, label = { Text(name) })
-                    }
-                }
+                TabGroup(
+                    labels = listOf("全部") + context.buildings,
+                    selectedIndex = if (selectedBuilding.isBlank()) {
+                        0
+                    } else {
+                        context.buildings.indexOf(selectedBuilding) + 1
+                    },
+                    onSelect = { index ->
+                        selectedBuilding = if (index == 0) "" else context.buildings[index - 1]
+                    },
+                    scrollable = true,
+                )
             }
             Button(onClick = { hideThen { onApply(date, selectedLessons, selectedBuilding) } },
                 modifier = Modifier.fillMaxWidth(), enabled = selectedLessons.isNotEmpty()) {

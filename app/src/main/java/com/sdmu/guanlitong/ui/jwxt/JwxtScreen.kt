@@ -41,10 +41,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -863,29 +865,35 @@ private fun WeekSelector(
     Box {
         LazyRow(
             state = listState,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         ) {
             itemsIndexed(weeks) { index, week ->
                 val number = index + 1
-                FilterChip(
-                    selected = number == selectedWeek,
-                    onClick = { onSelect(number) },
-                    label = {
-                        Text(week.zs.ifBlank { number.toString() } + " 周")
+                ToggleButton(
+                    checked = number == selectedWeek,
+                    onCheckedChange = { checked ->
+                        if (checked && number != selectedWeek) onSelect(number)
                     },
-                    leadingIcon = if (number == currentWeek) {
-                        {
-                            Box(
-                                Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                            )
-                        }
-                    } else {
-                        null
+                    shapes = when {
+                        weeks.size == 1 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        index == weeks.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
-                )
+                ) {
+                    if (number == currentWeek) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                // 跟随 ToggleButton 自身的文字色：选中/未选中容器色不同，
+                                // 固定的 primary 会和选中周的浅蓝底撞在一起看不见。
+                                .background(LocalContentColor.current),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(week.zs.ifBlank { number.toString() } + " 周")
+                }
             }
         }
         // 边缘淡出提示：只有还能往那一侧滑时才画对应一侧的渐变，滑到头就消失。

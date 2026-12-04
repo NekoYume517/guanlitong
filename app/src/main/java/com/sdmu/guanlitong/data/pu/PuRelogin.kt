@@ -31,22 +31,43 @@ object PuRelogin {
 
     private val mutex = Mutex()
 
+    /** 刚恢复成功的 token 在这段时间内直接复用。 */
+    private const val REUSE_AFTER_SUCCESS_MS = 15_000L
+
     @Volatile
     private var blockedUntil = 0L
+
+    /** 刚刚成功换过 token 的时间：同一轮并发请求直接复用，不再重复登录。 */
+    @Volatile
+    private var lastSuccessAt = 0L
 
     /**
      * 确保本地有一份可用的 PU token。
      *
      * @param force 业务请求已经收到 401 时传 true：本地残留的旧 token 已被服务端拒绝，
-     *   不能因为 Keystore 里还有 token 就跳过重登。冷却窗口仍然生效。
-     * @return 已有 token 或静默重登成功为 true；缺少账号/密码、冷却期内或登录失败为 false。
+     *   不能因为 Keystore 里还有 token 就跳过重登；同时跳过失败冷却（同一轮的第 2/3 次尝试）。
+     * @param probe 触发点（回前台、点功能、组件刷新）传 true：本地有 token 时用一次轻量请求
+     *   向服务端探活，避免「本地看着已登录、第一次请求才发现失效」。
+     * @return 已有可用 token 或静默重登成功为 true；缺少账号/密码、冷却期内或登录失败为 false。
      */
-    suspend fun ensure(context: Context, force: Boolean = false): Boolean =
+    suspend fun ensure(
+        context: Context,
+        force: Boolean = false,
+        probe: Boolean = false,
+    ): Boolean =
         withContext(Dispatchers.IO) {
             val app = context.applicationContext
             val before = PuCredStore(app).token
-            if (!force && !before.isNullOrBlank()) return@withContext true
-            if (!PuReloginPolicy.shouldAttempt(System.currentTimeMillis(), blockedUntil)) {
+            var confirmedInvalid = false
+            if (!force && !before.isNullOrBlank()) {
+                if (!probe) return@withContext true
+                // 网络/服务故障不代表掉线：只有服务端明确 401 才继续重登。
+                if (probeUsable()) return@withContext true
+                confirmedInvalid = true
+            }
+            if (!force && !confirmedInvalid &&
+                !PuReloginPolicy.shouldAttempt(System.currentTimeMillis(), blockedUntil)
+            ) {
                 return@withContext false
             }
 
@@ -55,8 +76,16 @@ object PuRelogin {
                 // 不必再打一次登录接口。
                 val current = PuCredStore(app).token
                 if (!current.isNullOrBlank() && current != before) return@withLock true
-                if (!force && !current.isNullOrBlank()) return@withLock true
-                if (!PuReloginPolicy.shouldAttempt(System.currentTimeMillis(), blockedUntil)) {
+                // 同一轮里别的入口刚换过 token：直接复用，不再打登录接口。
+                if (!current.isNullOrBlank() &&
+                    System.currentTimeMillis() - lastSuccessAt < REUSE_AFTER_SUCCESS_MS
+                ) {
+                    return@withLock true
+                }
+                if (!force && !confirmedInvalid && !current.isNullOrBlank()) return@withLock true
+                if (!force && !confirmedInvalid &&
+                    !PuReloginPolicy.shouldAttempt(System.currentTimeMillis(), blockedUntil)
+                ) {
                     return@withLock false
                 }
 
@@ -80,6 +109,7 @@ object PuRelogin {
                     // 登录成功后 PuRepository 会把新 token 经 Keystore 落盘并绑定 PuRuntime。
                     PuRepository(app).login(account.username.trim(), password!!, goId)
                     blockedUntil = 0L
+                    lastSuccessAt = System.currentTimeMillis()
                     true
                 } catch (e: CancellationException) {
                     throw e
@@ -90,6 +120,21 @@ object PuRelogin {
                 }
             }
         }
+
+    /**
+     * 轻量探活：服务端明确 401 才返回 false；网络等服务故障按「会话仍可用」处理，
+     * 避免一断网就把本地登录态当成失效。
+     */
+    private suspend fun probeUsable(): Boolean = try {
+        PuActions.probe()
+        true
+    } catch (e: PuException) {
+        e.code != 401
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        true
+    }
 
     /** 测试专用：清零冷却窗口，不触网。 */
     internal fun resetCooldown() {

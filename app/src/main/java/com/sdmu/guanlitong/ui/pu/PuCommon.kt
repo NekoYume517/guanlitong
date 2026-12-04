@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -47,10 +48,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.AccountStore
+import com.sdmu.guanlitong.data.AutoLogin
+import com.sdmu.guanlitong.data.AutoLoginTrigger
 import com.sdmu.guanlitong.data.pu.PuActivity
 import com.sdmu.guanlitong.data.pu.PuCredStore
 import com.sdmu.guanlitong.data.pu.PuException
-import com.sdmu.guanlitong.data.pu.PuRelogin
+import com.sdmu.guanlitong.data.pu.PuRuntime
 import com.sdmu.guanlitong.data.pu.puMessage
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
@@ -86,7 +89,7 @@ internal sealed interface PuOutcome<out T> {
 /**
  * 统一的 PU 调用包装：
  * - `CancellationException` 原样抛出（页面离开时要能取消）；
- * - `PuException(code == 401)` → 先用保存的密码静默重登（[PuRelogin.ensure]），
+ * - `PuException(code == 401)` → 走统一的自动登录入口（最多 3 次），
  *   成功则用新 token 重试业务一次；重试仍 401 才清本地凭据 + 退出账号，返回 [PuOutcome.AuthLost]；
  * - 自动重登没能完成（没存密码、冷却期内、网络/密码失败）时只返回 [PuOutcome.AuthLost]，
  *   保留账号与已保存密码，由账号页的「需要重新验证」卡片引导手动登录；
@@ -105,10 +108,10 @@ internal suspend fun <T> puCall(context: Context, block: suspend () -> T): PuOut
         return PuOutcome.Fail(e.puMessage())
     }
 
-    // 登录失效：先尝试用已保存的密码换新 token（失败只返回 false，不改账号态）。
+    // 登录失效：统一入口最多尝试 3 次换新 token（失败只返回 false，不改账号态）。
     val app = context.applicationContext
     val relogged = try {
-        PuRelogin.ensure(app, force = true)
+        AutoLogin.ensure(app, "pu", AutoLoginTrigger.FeatureClick, forceLogin = true)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
@@ -143,16 +146,20 @@ internal suspend fun <T> puCall(context: Context, block: suspend () -> T): PuOut
  * token 丢失/失效但账号仍已登录时，这里在后台尝试一次静默重登；成功后用
  * `generation` 重建 [PuCredStore]，让各页面以 `store.loggedIn` 求值的登录门重新组合。
  * 失败则保持现状，页面照常显示「去登录」。
+ *
+ * 同时订阅 [PuRuntime.revision]：在账号页等其他入口登录/退出后，
+ * 已经打开的 PU 页面也能重建 store 并刷新登录门，不再停在「未登录」。
  */
 @Composable
 internal fun rememberPuCredStore(): PuCredStore {
     val app = LocalContext.current.applicationContext
+    val revision by PuRuntime.revision.collectAsState()
     var generation by remember(app) { mutableIntStateOf(0) }
-    val store = remember(app, generation) { PuCredStore(app) }
+    val store = remember(app, revision, generation) { PuCredStore(app) }
 
-    LaunchedEffect(app, generation) {
+    LaunchedEffect(app, revision, generation) {
         if (store.loggedIn) return@LaunchedEffect
-        if (!PuRelogin.ensure(app)) return@LaunchedEffect
+        if (!AutoLogin.ensure(app, "pu", AutoLoginTrigger.AppStart)) return@LaunchedEffect
         // Keystore 不可用时 token 只留在内存，重建也读不到；只有重建后确实拿到
         // token 才触发一次重组，避免在同一页反复打登录接口。
         if (PuCredStore(app).loggedIn) generation++

@@ -27,7 +27,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -91,6 +90,7 @@ import androidx.compose.material3.SnackbarHost
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.LazyListState
 import com.sdmu.guanlitong.data.jwxt.JwxtTeachingPlanTools
+import com.sdmu.guanlitong.ui.components.TabGroup
 
 /** 教务二级页共用的登录参数，由 AppRoot 统一传入。 */
 internal data class JwxtPageLogin(
@@ -603,9 +603,28 @@ internal fun JwxtRetakeScreen(
             change()
             if (serverSide) attempt++
         }
+        // 学年 + 学期收敛成教务统一的学期选择器；服务端没给选项时用当前页数据回退，
+        // 回退值只做本地筛选，不会当成 xnm/xqm 发给服务端。
+        val semesterOptions = when {
+            years.isNotEmpty() && terms.isNotEmpty() -> JwxtSemesters.optionsOf(years, terms)
+            years.isNotEmpty() -> years.map { SelectOption(JwxtSemesters.key(it.value, ""), it.label) }
+            terms.isNotEmpty() -> terms.map { SelectOption(JwxtSemesters.key("", it.value), it.label) }
+            else -> emptyList()
+        }
         Column(Modifier.fillMaxSize()) {
-            FilterRow("学年", years, year) { reselect(options.years.isNotEmpty()) { year = it } }
-            FilterRow("学期", terms, term) { reselect(options.terms.isNotEmpty()) { term = it } }
+            JwxtSemesterTabs(
+                options = semesterOptions,
+                selected = JwxtSemesters.key(year, term),
+                onSelect = { value ->
+                    val (nextYear, nextTerm) = JwxtSemesters.query(value)
+                    reselect(options.years.isNotEmpty() || options.terms.isNotEmpty()) {
+                        year = nextYear
+                        term = nextTerm
+                    }
+                },
+                allLabel = "全部",
+                currentKey = "",
+            )
             FilterRow("开课部门", departments, department) {
                 reselect(options.departments.isNotEmpty()) { department = it }
             }
@@ -677,24 +696,24 @@ private fun FilterRow(
     onSelect: (String) -> Unit,
 ) {
     if (options.isEmpty()) return
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        item {
-            FilterChip(selected = selected.isBlank(), onClick = { onSelect("") }, label = { Text("全部") })
-        }
-        items(options) { option ->
-            FilterChip(
-                selected = selected == option.value,
-                onClick = { onSelect(option.value) },
-                label = { Text(option.label) },
-            )
-        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 10.dp),
+        )
+        val values = listOf("") + options.map { it.value }
+        TabGroup(
+            labels = listOf("全部") + options.map { it.label },
+            selectedIndex = values.indexOf(selected).coerceAtLeast(0),
+            onSelect = { onSelect(values[it]) },
+            scrollable = true,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -1207,18 +1226,15 @@ private fun TeachingPlanDetailPane(
                         )
                     }
                     item {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            JwxtTeachingPlanTools.CourseFilter.entries.forEach { filter ->
-                                FilterChip(
-                                    selected = courseFilter == filter,
-                                    onClick = { courseFilter = filter },
-                                    label = { Text(filter.label) },
-                                )
-                            }
-                        }
+                        TabGroup(
+                            labels = JwxtTeachingPlanTools.CourseFilter.entries.map { it.label },
+                            selectedIndex = JwxtTeachingPlanTools.CourseFilter.entries.indexOf(courseFilter),
+                            onSelect = { courseFilter = JwxtTeachingPlanTools.CourseFilter.entries[it] },
+                            scrollable = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        )
                     }
                     if (current.data.requirements.isNotEmpty()) {
                         item { Text("课程要求", style = MaterialTheme.typography.labelLarge) }

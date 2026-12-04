@@ -11,6 +11,8 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.sdmu.guanlitong.data.AutoLogin
+import com.sdmu.guanlitong.data.AutoLoginTrigger
 import com.sdmu.guanlitong.data.jwxt.CachedGrades
 import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import kotlinx.coroutines.CompletableDeferred
@@ -280,6 +282,8 @@ object DesktopWidgetRefresher {
             ?.let { com.sdmu.guanlitong.data.pu.CachedPu(it.value.activities, it.value.totalCredit, it.savedAt) }
 
     private suspend fun runOnce(context: Context, force: Boolean): DesktopRefreshReport {
+        // 组件刷新也是自动登录的触发点：先把各服务登录态恢复，再取数。
+        AutoLogin.ensureAll(context, AutoLoginTrigger.WidgetRefresh)
         val coordinator = com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
         fun timetableResult(result: com.sdmu.guanlitong.data.refresh.RefreshResult<com.sdmu.guanlitong.data.jwxt.Timetable>) = when (result) {
             is com.sdmu.guanlitong.data.refresh.RefreshResult.Updated -> DesktopRefreshOutcome.Updated(result.cached.savedAt)

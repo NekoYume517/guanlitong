@@ -33,17 +33,25 @@ class SessionRelogin(private val accounts: AccountStore) {
     /**
      * 指定账号的补登录，不依赖当前教务数据来源。
      * 官方教务和抢课助手各自独立保活，互不影响。
+     *
+     * @return 会话是否可用：本地已有 Cookie 或这次重新登录成功都返回 true。
+     *   会话是否已被服务端判定失效，由真正发数据请求的调用方通过
+     *   `JwxtSessionExpiredException` 触发 [relogin]，这里不额外探活。
      */
     suspend fun ensureService(
         serviceId: String,
         officialUrl: String,
         grabUrl: String,
+        probe: Boolean = false,
     ): Boolean {
         val source = if (serviceId == "grab") JwxtSource.Grab else JwxtSource.Official
         val account = accounts.accountOf(serviceId)
         if (!account.loggedIn || !account.hasPassword) return false
         if (source == JwxtSource.Grab && grabUrl.isBlank()) return false
-        if (JwxtAccess(source, officialUrl, grabUrl).cookie().isNotBlank()) return false
+        if (JwxtAccess(source, officialUrl, grabUrl).cookie().isNotBlank()) {
+            if (!probe || sessionValid(source, officialUrl, grabUrl)) return true
+            // 本地有 Cookie 但服务端已不认：继续走下面的强制重登。
+        }
 
         // 连续失败时不要每次回到前台都跑一遍验证码识别，等一会儿再试。
         val now = System.currentTimeMillis()
@@ -53,6 +61,31 @@ class SessionRelogin(private val accounts: AccountStore) {
         val recovered = relogin(source, officialUrl, grabUrl) != null
         if (recovered) lastFailures.remove(serviceId) else lastFailures[serviceId] = now
         return recovered
+    }
+
+    /**
+     * 轻量探活：发一个真实读取请求，服务端明确跳登录页/回 401 才算失效；
+     * 网络故障一律视为「暂时无法确认」，不当成掉线。
+     */
+    suspend fun sessionValid(
+        source: JwxtSource,
+        officialUrl: String,
+        grabUrl: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val cookie = JwxtAccess(source, officialUrl, grabUrl).cookie()
+        if (cookie.isBlank()) return@withContext false
+        val data = JwxtDataSourceFactory.create(source, officialUrl, grabUrl, cookie)
+            ?: return@withContext false
+        try {
+            data.fetchExams()
+            true
+        } catch (e: JwxtSessionExpiredException) {
+            false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            true
+        }
     }
 
     suspend fun relogin(
@@ -67,6 +100,15 @@ class SessionRelogin(private val accounts: AccountStore) {
         val password = accounts.passwordOf(serviceId)
         if (username.isBlank() || password.isNullOrBlank()) return@withLock null
 
+        // 同一轮里多个数据源同时报失效时，等锁的调用方直接复用刚换到的 Cookie，
+        // 不再各自重复识别验证码。
+        val now = System.currentTimeMillis()
+        if (now - (lastSuccesses[serviceId] ?: 0L) < SUCCESS_REUSE_MS) {
+            JwxtAccess(source, officialUrl, grabUrl).cookie()
+                .takeIf { it.isNotBlank() }
+                ?.let { return@withLock it }
+        }
+
         repeat(MAX_ATTEMPTS) { attempt ->
             if (attempt > 0) delay(BASE_DELAY_MS shl (attempt - 1))
             val cookie = runCatching {
@@ -78,6 +120,7 @@ class SessionRelogin(private val accounts: AccountStore) {
             if (!cookie.isNullOrBlank()) {
                 injectCookie(source, officialUrl, grabUrl, cookie)
                 accounts.markLoggedIn(serviceId, username, password = password)
+                lastSuccesses[serviceId] = System.currentTimeMillis()
                 return@withLock cookie
             }
         }
@@ -135,8 +178,13 @@ class SessionRelogin(private val accounts: AccountStore) {
         private const val BASE_DELAY_MS = 1_000L
         private const val RETRY_COOLDOWN_MS = 5 * 60_000L
 
+        /** 刚恢复成功的 Cookie 在这段时间内直接复用，避免同一轮内重复登录。 */
+        private const val SUCCESS_REUSE_MS = 15_000L
+
         /** 多个入口（前台保活、数据请求、页面进入）共用同一把锁，避免并发重登。 */
         private val mutex = Mutex()
         private val lastFailures = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        private val lastSuccesses = java.util.concurrent.ConcurrentHashMap<String, Long>()
     }
 }

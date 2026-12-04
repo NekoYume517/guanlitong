@@ -41,16 +41,24 @@ class RatingIdlePromptTest {
     )
 
     @Test
-    fun picksNearestCourseWithinThirtyMinutes() {
+    fun picksCourseMiddleClosestToNow() {
         val table = timetable(listOf(course("早课", 1, 1, 2), course("十点的课", 1, 3, 4)))
-        // 2026-12-07 是周一。
-        val now = LocalDateTime.of(2026, 12, 7, 9, 45)
+        // 2026-12-07 是周一，10:30 离十点课更近。
+        val now = LocalDateTime.of(2026, 12, 7, 10, 30)
         assertEquals("十点的课", RatingIdlePrompt.nearest(table, now)?.name)
     }
 
     @Test
-    fun ignoresOtherDaysAndFarCourses() {
+    fun picksNearestCourseOfTodayEvenAfterItEnded() {
         val table = timetable(listOf(course("早课", 1, 1, 2), course("周二的课", 2, 3, 4)))
+        // 周一晚上 20:00，当天只有上午一节课，仍然选中它，不再受时间窗口限制。
+        val now = LocalDateTime.of(2026, 12, 7, 20, 0)
+        assertEquals("早课", RatingIdlePrompt.nearest(table, now)?.name)
+    }
+
+    @Test
+    fun ignoresDaysWithoutCourses() {
+        val table = timetable(listOf(course("周二的课", 2, 3, 4)))
         val now = LocalDateTime.of(2026, 12, 7, 12, 0)
         assertNull(RatingIdlePrompt.nearest(table, now))
     }
@@ -68,7 +76,7 @@ class RatingIdlePromptTest {
     }
 
     @Test
-    fun boundaryExactlyThirtyMinutesStillCounts() {
+    fun picksUpcomingCourseBeforeItStarts() {
         val table = timetable(listOf(course("十点的课", 1, 3, 4)))
         val now = LocalDateTime.of(2026, 12, 7, 9, 30)
         assertEquals("十点的课", RatingIdlePrompt.nearest(table, now)?.name)

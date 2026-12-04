@@ -81,6 +81,9 @@ object DesktopData {
         val cached = com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
             .cached<com.sdmu.guanlitong.data.jwxt.Timetable>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.TIMETABLE)
             ?.let { com.sdmu.guanlitong.data.jwxt.CachedTimetable(it.value, it.savedAt) }
+            // 教务彻底不可用时，用山管课表撑住卡片，保证组件不是空的。
+            ?: com.sdmu.guanlitong.data.sdgy.SdgyTimetableSource.toJwxtTimetable(context)
+                ?.let { com.sdmu.guanlitong.data.jwxt.CachedTimetable(it, 0L) }
         val now = LocalDateTime.now(CampusZone)
         val baseDate = cached?.savedAt?.takeIf { it > 0 }?.let {
             java.time.Instant.ofEpochMilli(it).atZone(CampusZone).toLocalDate()

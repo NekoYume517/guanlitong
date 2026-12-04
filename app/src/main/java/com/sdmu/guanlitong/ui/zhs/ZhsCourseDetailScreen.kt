@@ -38,7 +38,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,6 +97,7 @@ import com.sdmu.guanlitong.data.zhs.ZhsSummary
 import com.sdmu.guanlitong.data.zhs.ZhsVideo
 import com.sdmu.guanlitong.data.zhs.progressPercent
 import com.sdmu.guanlitong.ui.components.BrushBackgroundCard
+import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.sdgy.hasPermission
 import com.sdmu.guanlitong.ui.sdgy.rememberPermissionRequester
 import com.sdmu.guanlitong.data.zhs.zhsMessage
@@ -1263,15 +1263,10 @@ private fun QuestionList(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterChip(
-                selected = !qa.newest,
-                onClick = { switchOrder(false) },
-                label = { Text("最热") },
-            )
-            FilterChip(
-                selected = qa.newest,
-                onClick = { switchOrder(true) },
-                label = { Text("最新") },
+            TabGroup(
+                labels = listOf("最热", "最新"),
+                selectedIndex = if (qa.newest) 1 else 0,
+                onSelect = { switchOrder(it == 1) },
             )
             TextButton(onClick = { qa.askFormOpen = !qa.askFormOpen }) { Text("提问") }
             TextButton(onClick = {
@@ -1622,16 +1617,10 @@ private fun AiDialog(course: ZhsCourse, repo: ZhsRepository, qa: QaState) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("回答对象", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.width(8.dp))
-                    FilterChip(
-                        selected = !qa.aiOrderNewest,
-                        onClick = { if (!qa.aiPanelRunning) qa.aiOrderNewest = false },
-                        label = { Text("最热") },
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    FilterChip(
-                        selected = qa.aiOrderNewest,
-                        onClick = { if (!qa.aiPanelRunning) qa.aiOrderNewest = true },
-                        label = { Text("最新") },
+                    TabGroup(
+                        labels = listOf("最热", "最新"),
+                        selectedIndex = if (qa.aiOrderNewest) 1 else 0,
+                        onSelect = { if (!qa.aiPanelRunning) qa.aiOrderNewest = it == 1 },
                     )
                 }
                 if (!LlmAssistant.hasConfiguredModel(context)) {

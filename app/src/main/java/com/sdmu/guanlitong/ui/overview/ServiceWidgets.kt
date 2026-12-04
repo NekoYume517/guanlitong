@@ -80,6 +80,7 @@ import com.sdmu.guanlitong.data.remainingRatio
 import com.sdmu.guanlitong.data.staleUpdateLabel
 import com.sdmu.guanlitong.service.CxTaskStatus
 import com.sdmu.guanlitong.ui.format.formatMonthDayTime
+import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.widget.DesktopWidgetRefresher
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -762,15 +763,11 @@ private fun GradeWidgetDialog(
                     Switch(checked = onlyGraded, onCheckedChange = { onlyGraded = it })
                 }
                 Text("展示样式", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GradeWidgetStyle.entries.forEach { option ->
-                        FilterChip(
-                            selected = style == option,
-                            onClick = { style = option },
-                            label = { Text(option.label) },
-                        )
-                    }
-                }
+                TabGroup(
+                    labels = GradeWidgetStyle.entries.map { it.label },
+                    selectedIndex = GradeWidgetStyle.entries.indexOf(style),
+                    onSelect = { style = GradeWidgetStyle.entries[it] },
+                )
             }
         },
     )

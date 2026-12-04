@@ -14,11 +14,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -49,6 +49,7 @@ import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import com.sdmu.guanlitong.data.jwxt.JwxtTextbookOrders
 import com.sdmu.guanlitong.data.jwxt.TextbookOptions
 import com.sdmu.guanlitong.data.jwxt.TextbookOrderItem
+import com.sdmu.guanlitong.ui.components.TabGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -87,6 +88,8 @@ internal fun JwxtTextbookOrdersScreen(
     var notice by remember { mutableStateOf<String?>(null) }
     var noticeError by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<TextbookOrderItem?>(null) }
+    // 列表状态提到切换 tab 之外：只换内容，不回到顶部、不重建页面。
+    val listState = rememberLazyListState()
     val running = remember { mutableStateMapOf<String, Boolean>() }
     // 写成功后按住这一行，直到列表按服务端结果重新拉取完成，避免连点重复提交。
     var awaiting by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -212,33 +215,22 @@ internal fun JwxtTextbookOrdersScreen(
                     if (tabs.coded) attempt++
                 },
             )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                item {
-                    FilterChip(
-                        selected = status.isBlank(),
-                        onClick = { status = "" },
-                        label = { Text("全部") },
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = status == "1",
-                        onClick = { status = "1" },
-                        label = { Text("已订") },
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = status == "0",
-                        onClick = { status = "0" },
-                        label = { Text("未订") },
-                    )
-                }
-            }
+            TabGroup(
+                labels = listOf("全部", "已订", "未订"),
+                selectedIndex = when (status) {
+                    "" -> 0
+                    "1" -> 1
+                    else -> 2
+                },
+                onSelect = {
+                    status = when (it) {
+                        0 -> ""
+                        1 -> "1"
+                        else -> "0"
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
             Text(
                 "预订或退订会修改教务系统数据",
                 style = MaterialTheme.typography.labelSmall,
@@ -255,6 +247,7 @@ internal fun JwxtTextbookOrdersScreen(
                 )
             }
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -264,7 +257,7 @@ internal fun JwxtTextbookOrdersScreen(
                             if (operable.isEmpty()) "没有已选课程的教材预订记录" else "没有符合条件的记录",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(24.dp),
+                            modifier = Modifier.padding(24.dp).animateItem(),
                         )
                     }
                 } else {
@@ -274,6 +267,7 @@ internal fun JwxtTextbookOrdersScreen(
                             running = running[item.classId] == true,
                             awaitingRefresh = item.classId in awaiting,
                             onToggle = { pending = item },
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -333,10 +327,11 @@ private fun TextbookOrderCard(
     running: Boolean,
     awaitingRefresh: Boolean,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val busy = running || awaitingRefresh
     Card(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(14.dp)) {

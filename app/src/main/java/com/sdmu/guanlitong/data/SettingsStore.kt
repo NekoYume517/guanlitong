@@ -22,10 +22,22 @@ class SettingsStore(context: Context) {
     )
     val jwxtSource: StateFlow<JwxtSource> = _jwxtSource.asStateFlow()
 
+    private val _ratingIdlePromptEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_RATING_IDLE_PROMPT, true),
+    )
+
+    /** 冷启动后是否主动弹评价提醒；默认开。 */
+    val ratingIdlePromptEnabled: StateFlow<Boolean> = _ratingIdlePromptEnabled.asStateFlow()
+
     fun setJwxtSource(source: JwxtSource) {
         prefs.edit().putString(SOURCE_JWXT, source.key).apply()
         _jwxtSource.value = source
         refreshDesktopWidgets(appContext)
+    }
+
+    fun setRatingIdlePromptEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_RATING_IDLE_PROMPT, enabled).apply()
+        _ratingIdlePromptEnabled.value = enabled
     }
 
     private fun loadUrls(): Map<String, String> = buildMap {
@@ -58,5 +70,6 @@ class SettingsStore(context: Context) {
 
     private companion object {
         const val SOURCE_JWXT = "source_jwxt"
+        const val KEY_RATING_IDLE_PROMPT = "rating_idle_prompt"
     }
 }

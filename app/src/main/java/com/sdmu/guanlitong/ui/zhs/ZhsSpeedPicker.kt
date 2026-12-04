@@ -1,13 +1,9 @@
 package com.sdmu.guanlitong.ui.zhs
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.zhs.ZhsSpeedChoice
+import com.sdmu.guanlitong.ui.components.TabGroup
 
 /**
  * 倍速档位选择器：章节页开始前与进度页运行中共用。
@@ -21,22 +17,17 @@ internal fun SpeedPicker(
     enabled: Boolean,
     onSelect: (ZhsSpeedChoice) -> Unit,
 ) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        item {
-            FilterChip(
-                selected = !selected.custom,
-                onClick = { onSelect(ZhsSpeedChoice.DEFAULT) },
-                enabled = enabled,
-                label = { Text("默认") },
+    val rateIndex = if (selected.custom) ZhsSpeedChoice.RATES.indexOf(selected.rate) else -1
+    TabGroup(
+        labels = listOf("默认") + ZhsSpeedChoice.RATES.map { "${it.toInt()}x" },
+        selectedIndex = if (rateIndex >= 0) rateIndex + 1 else -1,
+        onSelect = { index ->
+            onSelect(
+                if (index == 0) ZhsSpeedChoice.DEFAULT
+                else ZhsSpeedChoice.custom(ZhsSpeedChoice.RATES[index - 1])
             )
-        }
-        items(ZhsSpeedChoice.RATES) { rate ->
-            FilterChip(
-                selected = selected.custom && selected.rate == rate,
-                onClick = { onSelect(ZhsSpeedChoice.custom(rate)) },
-                enabled = enabled,
-                label = { Text("${rate.toInt()}x") },
-            )
-        }
-    }
+        },
+        enabled = enabled,
+        scrollable = true,
+    )
 }

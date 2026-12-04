@@ -2,6 +2,8 @@ package com.sdmu.guanlitong.data.refresh
 
 import android.content.Context
 import com.sdmu.guanlitong.data.AccountStore
+import com.sdmu.guanlitong.data.AutoLogin
+import com.sdmu.guanlitong.data.AutoLoginTrigger
 import com.sdmu.guanlitong.data.ServiceCatalog
 import com.sdmu.guanlitong.data.SettingsStore
 import com.sdmu.guanlitong.data.cx.CxCourse
@@ -27,6 +29,7 @@ import com.sdmu.guanlitong.data.pu.PuActions
 import com.sdmu.guanlitong.data.pu.PuActivity
 import com.sdmu.guanlitong.data.pu.PuCache
 import com.sdmu.guanlitong.data.pu.PuCredStore
+import com.sdmu.guanlitong.data.pu.PuException
 import com.sdmu.guanlitong.data.zhs.ZhsCourse
 import com.sdmu.guanlitong.data.zhs.ZhsCourseApi
 import com.sdmu.guanlitong.data.zhs.ZhsCourseCache
@@ -72,9 +75,9 @@ object CacheRefreshService {
             val officialUrl = ServiceCatalog.byId("jwxt")?.let(settings::urlFor).orEmpty()
             val grabUrl = ServiceCatalog.byId("grab")?.let(settings::urlFor).orEmpty()
             accounts.reload()
-            SessionRelogin(accounts).ensure(settings.jwxtSource.value, officialUrl, grabUrl)
-            // ensure 的 Boolean 只表示是否重登；这里返回恢复后的现有 Cookie。
-            JwxtAccessResolver.current(app)?.cookie()
+            // 已经明确收到会话失效：必须强制重登一次（内部 3 次退避），
+            // 不能再因为本地还残留旧 Cookie 就直接把旧 Cookie 还回去。
+            SessionRelogin(accounts).relogin(settings.jwxtSource.value, officialUrl, grabUrl)
         })
         fun identity(): RefreshIdentity? {
             val a = access() ?: return null
@@ -147,7 +150,14 @@ private class PuSource(app: Context) : CacheRefreshSource<PuOverview> {
     override fun cached(identity: RefreshIdentity) = PuCache.peek(context, identity.account)
         ?.let { CachedValue(PuOverview(it.activities, it.totalCredit), it.savedAt) }
     override suspend fun fetch(identity: RefreshIdentity): CachedValue<PuOverview> {
-        val data = PuActions.activities(page = 1, limit = 20)
+        val data = try {
+            PuActions.activities(page = 1, limit = 20)
+        } catch (e: PuException) {
+            if (e.code != 401) throw e
+            // 服务端判定 token 失效：先走统一自动登录（最多 3 次），成功后再重试一次。
+            if (!AutoLogin.ensure(context, "pu", AutoLoginTrigger.WidgetRefresh, forceLogin = true)) throw e
+            PuActions.activities(page = 1, limit = 20)
+        }
         if (identity() != identity) throw IllegalStateException("账号已切换，已丢弃旧请求")
         val credit = runCatching { PuActions.me().second.total }
             .getOrElse { PuCache.peek(context, identity.account)?.totalCredit ?: 0.0 }

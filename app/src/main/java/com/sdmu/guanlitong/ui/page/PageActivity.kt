@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import com.sdmu.guanlitong.ui.components.StudyBallPresence
 import com.sdmu.guanlitong.ui.zhs.ZhsReloginDialog
 import com.sdmu.guanlitong.ui.components.brushTaskRoute
 import com.sdmu.guanlitong.ui.theme.GuanLiTongTheme
+import kotlinx.coroutines.launch
 
 /**
  * 全屏页面的统一 Activity 容器：每个功能/详情/账号/网页都是 task 栈里的一个实例，
@@ -47,6 +49,16 @@ class PageActivity : ComponentActivity() {
         if (route.isNullOrBlank()) {
             finish()
             return
+        }
+        // 点开功能时先尝试恢复该服务登录态（最多 3 次），页面取数时就不必先吃一次 401。
+        lifecycleScope.launch {
+            runCatching {
+                com.sdmu.guanlitong.data.AutoLogin.ensureForRoute(
+                    applicationContext,
+                    route,
+                    com.sdmu.guanlitong.data.AutoLoginTrigger.FeatureClick,
+                )
+            }
         }
         setContent {
             GuanLiTongTheme {

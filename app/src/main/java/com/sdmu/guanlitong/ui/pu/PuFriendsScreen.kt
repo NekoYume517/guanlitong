@@ -28,8 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.pu.PuActions
 import com.sdmu.guanlitong.data.pu.PuFriend
 import com.sdmu.guanlitong.data.pu.asFriend
+import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.sdgy.SdgyLoading
 import com.sdmu.guanlitong.ui.sdgy.SdgyScaffold
 import kotlinx.coroutines.launch
@@ -165,15 +164,14 @@ fun PuFriendsScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Mod
                 !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize())
                 authLost -> PuErrorState(PU_AUTH_LOST, null, Modifier.fillMaxSize())
                 else -> {
-                    TabRow(selectedTabIndex = tabIndex) {
-                        FRIEND_TABS.forEachIndexed { index, (_, title, _) ->
-                            Tab(
-                                selected = tabIndex == index,
-                                onClick = { if (tabIndex != index) tabIndex = index },
-                                text = { Text(title, style = MaterialTheme.typography.labelLarge) },
-                            )
-                        }
-                    }
+                    TabGroup(
+                        labels = FRIEND_TABS.map { it.second },
+                        selectedIndex = tabIndex,
+                        onSelect = { if (tabIndex != it) tabIndex = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
 
                     when {
                         loading -> SdgyLoading("正在加载${FRIEND_TABS[tabIndex].second}…", Modifier.fillMaxSize())

@@ -16,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +42,8 @@ import com.sdmu.guanlitong.data.rating.RatingLoginRequiredException
 import com.sdmu.guanlitong.data.rating.RatingRepository
 import com.sdmu.guanlitong.data.rating.RatingSummary
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.ui.components.TabGroup
+import com.sdmu.guanlitong.ui.components.MultiTabGroup
 import com.sdmu.guanlitong.ui.navigation.Routes
 import com.sdmu.guanlitong.ui.page.PageActivity
 import kotlinx.coroutines.launch
@@ -214,27 +215,27 @@ fun RatingSheet(
             )
 
             Text("点名方式", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ATTEND_METHODS.forEach { method ->
-                    val selected = method in draft.attendMethods
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            update { current ->
-                                val next = if (selected) {
-                                    current.attendMethods - method
-                                } else if (method == "不点名") {
-                                    setOf(method)
-                                } else {
-                                    (current.attendMethods - "不点名") + method
-                                }
-                                current.copy(attendMethods = next)
-                            }
-                        },
-                        label = { Text(method) },
-                    )
-                }
-            }
+            MultiTabGroup(
+                labels = ATTEND_METHODS,
+                selectedIndices = ATTEND_METHODS
+                    .mapIndexedNotNull { index, method ->
+                        index.takeIf { method in draft.attendMethods }
+                    }
+                    .toSet(),
+                onToggle = { index ->
+                    val method = ATTEND_METHODS[index]
+                    update { current ->
+                        val next = if (method in current.attendMethods) {
+                            current.attendMethods - method
+                        } else if (method == "不点名") {
+                            setOf(method)
+                        } else {
+                            (current.attendMethods - "不点名") + method
+                        }
+                        current.copy(attendMethods = next)
+                    }
+                },
+            )
 
             HorizontalDivider(Modifier.padding(vertical = 2.dp))
 
@@ -378,17 +379,14 @@ private fun ScoreChoice(
     hint: String? = null,
     onSelect: (Int) -> Unit,
 ) {
+    val values = labels.keys.toList()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            labels.forEach { (value, text) ->
-                FilterChip(
-                    selected = selected == value,
-                    onClick = { onSelect(value) },
-                    label = { Text(text) },
-                )
-            }
-        }
+        TabGroup(
+            labels = values.map { labels.getValue(it) },
+            selectedIndex = values.indexOf(selected),
+            onSelect = { onSelect(values[it]) },
+        )
         if (!hint.isNullOrBlank()) {
             Text(
                 hint,
@@ -403,20 +401,11 @@ private fun ScoreChoice(
 private fun OptionalScore(label: String, value: Int?, onChange: (Int?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = value == null,
-                onClick = { onChange(null) },
-                label = { Text("不填") },
-            )
-            (1..5).forEach { score ->
-                FilterChip(
-                    selected = value == score,
-                    onClick = { onChange(score) },
-                    label = { Text(score.toString()) },
-                )
-            }
-        }
+        TabGroup(
+            labels = listOf("不填", "1", "2", "3", "4", "5"),
+            selectedIndex = if (value == null) 0 else value,
+            onSelect = { onChange(if (it == 0) null else it) },
+        )
     }
 }
 

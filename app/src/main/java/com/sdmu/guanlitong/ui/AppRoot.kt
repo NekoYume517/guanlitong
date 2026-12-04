@@ -38,8 +38,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -117,7 +115,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 主界面保留三个同级 Tab，其余全屏页面进入系统 Activity 栈。
@@ -187,32 +184,22 @@ fun AppRoot(repository: AppRepository) {
     val showBottomBar = isRootPage
     var rootBottomBarHeightPx by remember { mutableIntStateOf(0) }
 
-    // ── 评价空闲提示 ─────────────────────────────────────────
-    // 只在本 Activity 是前台时计时；任何触点都会重置 6 秒空闲计时。
-    val idleInteractionAt = remember { AtomicLong(android.os.SystemClock.uptimeMillis()) }
+    // ── 评价提示 ─────────────────────────────────────────────
+    // 冷启动后立即取当天最近的一节课提示一次（轻提醒，不拦截操作）。
+    // 从后台切回、旋转、进入二级页都不重复检查；同一天同一节课忽略过也不会再弹。
     val foregroundForRating = isForegroundActivity()
     var idleRatingTarget by remember { mutableStateOf<RatingCourseTarget?>(null) }
     var ratingSheetTarget by remember { mutableStateOf<RatingCourseTarget?>(null) }
 
-    LaunchedEffect(foregroundForRating, ratingSheetTarget) {
-        if (!foregroundForRating || ratingSheetTarget != null) {
-            idleRatingTarget = null
-            return@LaunchedEffect
+    LaunchedEffect(foregroundForRating) {
+        // 首帧可能还没 resume（owner 为空），等它成为前台的那次重组再检查。
+        if (RatingIdleLaunch.checked) return@LaunchedEffect
+        if (!foregroundForRating || ratingSheetTarget != null) return@LaunchedEffect
+        RatingIdleLaunch.checked = true
+        val next = withContext(Dispatchers.IO) {
+            runCatching { RatingIdlePrompt.pick(context) }.getOrNull()
         }
-        idleInteractionAt.set(android.os.SystemClock.uptimeMillis())
-        while (true) {
-            delay(1000)
-            if (android.os.SystemClock.uptimeMillis() - idleInteractionAt.get() < 6000) continue
-            val next = withContext(Dispatchers.IO) {
-                runCatching { RatingIdlePrompt.pick(context) }.getOrNull()
-            }
-            if (next != null) {
-                idleRatingTarget = next
-                return@LaunchedEffect
-            }
-            // 这会儿 ±30 分钟内没有课：继续等，下一次空闲再试。
-            delay(60_000)
-        }
+        if (next != null) idleRatingTarget = next
     }
     // 根 Tab 的 edge-to-edge 顶部安全区：状态栏 + 横向 displayCutout。
     // 二级页（教务/山管/账号/网页/详情）用自己的 Scaffold 处理状态栏，不再额外加；
@@ -512,19 +499,7 @@ fun AppRoot(repository: AppRepository) {
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    // 只观察、不消费触摸：记录最后一次操作时间，供空闲提示计时。
-                    awaitPointerEventScope {
-                        while (true) {
-                            awaitPointerEvent(PointerEventPass.Initial)
-                            idleInteractionAt.set(android.os.SystemClock.uptimeMillis())
-                        }
-                    }
-                },
-        ) {
+        Box(Modifier.fillMaxSize()) {
             // NavHost 铺满全屏；底栏在它外面，页面转场时底栏不参与动画、不跳动。
             // 根 Tab 只在同一 Activity 内平滑切换，不触发首屏退出或额外的 Activity 动画。
             RootTabHost(
@@ -754,4 +729,10 @@ fun AppRoot(repository: AppRepository) {
             }
         }
     }
+}
+
+/** 进程级标记：评价主动弹窗一次冷启动最多检查一次，旋转/切前后台不重复。 */
+private object RatingIdleLaunch {
+    @Volatile
+    var checked = false
 }

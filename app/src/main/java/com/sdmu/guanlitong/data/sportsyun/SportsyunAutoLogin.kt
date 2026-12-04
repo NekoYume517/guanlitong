@@ -30,13 +30,16 @@ object SportsyunAutoLogin {
     @Volatile
     private var blockedUntil = 0L
 
-    /** @return 已有会话或静默重登成功为 true；缺少账号/密码、初始密码门槛、冷却期内或登录失败为 false。 */
-    suspend fun ensure(context: Context): Boolean = withContext(Dispatchers.IO) {
+    /**
+     * @param ignoreCooldown 同一轮自动登录的第 2/3 次尝试传 true，跳过失败冷却。
+     * @return 已有会话或静默重登成功为 true；缺少账号/密码、初始密码门槛、冷却期内或登录失败为 false。
+     */
+    suspend fun ensure(context: Context, ignoreCooldown: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val repo = SportsyunRepository.get(app)
         if (repo.hasSession) return@withContext true
         if (repo.needsInitialPasswordChange.value) return@withContext false
-        if (!AutoLoginPolicy.shouldAttempt(System.currentTimeMillis(), blockedUntil)) {
+        if (!ignoreCooldown && !AutoLoginPolicy.shouldAttempt(System.currentTimeMillis(), blockedUntil)) {
             return@withContext false
         }
 
@@ -44,7 +47,7 @@ object SportsyunAutoLogin {
             // 等锁期间可能已有别的入口完成重登；SportsyunRepository 是进程单例，直接复检即可。
             if (repo.hasSession) return@withLock true
             if (repo.needsInitialPasswordChange.value) return@withLock false
-            if (!AutoLoginPolicy.shouldAttempt(System.currentTimeMillis(), blockedUntil)) {
+            if (!ignoreCooldown && !AutoLoginPolicy.shouldAttempt(System.currentTimeMillis(), blockedUntil)) {
                 return@withLock false
             }
 

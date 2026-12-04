@@ -51,7 +51,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -107,6 +106,7 @@ import com.sdmu.guanlitong.data.jwxt.SelectionCourse
 import com.sdmu.guanlitong.data.jwxt.SelectionStatus
 import com.sdmu.guanlitong.data.jwxt.TeachingClass
 import com.sdmu.guanlitong.ui.components.ExpressiveLoading
+import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.format.formatDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -862,15 +862,14 @@ fun JwxtSelectionScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            Row(
+            TabGroup(
+                labels = listOf("可选课程", "已选课程"),
+                selectedIndex = tab,
+                onSelect = { tab = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("可选课程") })
-                FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("已选课程") })
-            }
+            )
 
             val failed = (searchState as? DataState.Failed)?.message
                 ?: (chosenState as? DataState.Failed)?.message
@@ -1490,19 +1489,13 @@ private fun TaskList(
     val visible = if (statusFilter == "all") tasks else tasks.filter { it.status == statusFilter }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        LazyRow(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(TASK_FILTERS.size) { index ->
-                val (key, label) = TASK_FILTERS[index]
-                FilterChip(
-                    selected = statusFilter == key,
-                    onClick = { statusFilter = key },
-                    label = { Text(label) },
-                )
-            }
-        }
+        TabGroup(
+            labels = TASK_FILTERS.map { it.second },
+            selectedIndex = TASK_FILTERS.indexOfFirst { it.first == statusFilter }
+                .coerceAtLeast(0),
+            onSelect = { statusFilter = TASK_FILTERS[it].first },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+        )
         if (visible.isEmpty()) {
             Text(
                 text = "「${TASK_FILTERS.first { it.first == statusFilter }.second}」状态下还没有任务",

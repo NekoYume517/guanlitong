@@ -26,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -67,6 +66,7 @@ import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.service.CxDocService
 import com.sdmu.guanlitong.ui.components.BrushBackgroundCard
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import com.sdmu.guanlitong.ui.sdgy.hasPermission
 import com.sdmu.guanlitong.ui.sdgy.rememberPermissionRequester
@@ -447,16 +447,12 @@ private fun DocBrushPanel(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SPEEDS.forEach { value ->
-                    FilterChip(
-                        selected = speed == value,
-                        onClick = { onSpeedChange(value) },
-                        label = { Text(speedLabel(value)) },
-                        enabled = !running,
-                    )
-                }
-            }
+            TabGroup(
+                labels = SPEEDS.map { speedLabel(it) },
+                selectedIndex = SPEEDS.indexOf(speed),
+                onSelect = { onSpeedChange(SPEEDS[it]) },
+                enabled = !running,
+            )
             Button(
                 onClick = onStart,
                 enabled = !running,

@@ -20,9 +20,7 @@ class PuCredStore(context: Context) {
     private val prefs = app.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
     private var cachedToken: String? = loadToken()
-    private var cachedGoId: String? = prefs.getString(KEY_GO_ID, null)
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
+    private var cachedGoId: String? = loadGoId()
 
     init {
         PuRuntime.attach(app)
@@ -93,14 +91,22 @@ class PuCredStore(context: Context) {
     }
 
     private fun loadToken(): String? {
-        val sealed = prefs.getString(KEY_TOKEN, null) ?: return null
-        val plain = runCatching { Secrets.decrypt(sealed) }.getOrNull()
-        if (plain.isNullOrBlank()) {
+        val sealed = prefs.getString(KEY_TOKEN, null)
+        if (sealed != null) {
+            val plain = runCatching { Secrets.decrypt(sealed) }.getOrNull()
+            if (!plain.isNullOrBlank()) return plain
+            // 密文读不出来（换机恢复、Keystore 失效）：清掉，别反复失败。
             prefs.edit().remove(KEY_TOKEN).apply()
-            return null
         }
-        return plain
+        // Keystore 不可用时 token 只在进程内存里，同一进程内新开的页面要能复用。
+        return PuRuntime.tokenOrNull()
     }
+
+    private fun loadGoId(): String? =
+        prefs.getString(KEY_GO_ID, null)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: PuRuntime.goIdOrNull()
 
     private fun persistToken() {
         val t = cachedToken

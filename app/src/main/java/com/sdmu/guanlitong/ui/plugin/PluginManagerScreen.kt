@@ -243,7 +243,7 @@ private fun PluginRowCard(
                     append(row.id)
                     if (row.version > 0) append(" · v${row.version}")
                     append(" · ${formatSize(row.sizeBytes)}")
-                    append(if (row.source == PluginSource.COMPILED) " · 内置示例" else " · 本地安装")
+                    append(if (row.source == PluginSource.COMPILED) " · 内置插件" else " · 本地安装")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

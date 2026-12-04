@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,6 +61,7 @@ import com.sdmu.guanlitong.data.zhs.ZhsHomework
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.zhsMessage
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.cx.CxColdStartLoading
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
@@ -431,28 +431,11 @@ private fun CourseTabs(
     flippedCount: Int,
     onSelect: (Int) -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = tab == 0,
-            onClick = { onSelect(0) },
-            label = { Text("全部") },
-        )
-        FilterChip(
-            selected = tab == 1,
-            onClick = { onSelect(1) },
-            label = { Text("共享课 $sharedCount") },
-        )
-        FilterChip(
-            selected = tab == 2,
-            onClick = { onSelect(2) },
-            label = { Text("翻转课 $flippedCount") },
-        )
-        FilterChip(
-            selected = tab == 3,
-            onClick = { onSelect(3) },
-            label = { Text("作业") },
-        )
-    }
+    TabGroup(
+        labels = listOf("全部", "共享课 $sharedCount", "翻转课 $flippedCount", "作业"),
+        selectedIndex = tab,
+        onSelect = onSelect,
+    )
 }
 
 /** 「我的作业」：旧项目仅展示提醒列表（标题、课程、截止时间）。 */
