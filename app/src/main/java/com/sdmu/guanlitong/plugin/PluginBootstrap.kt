@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import com.sdmu.guanlitong.data.DashboardStore
 import com.sdmu.guanlitong.data.registry.WidgetCatalog
-import com.sdmu.zkz.ZkzZwPluginModule
 
 /**
  * 插件启动引导：扫描并注册已安装插件。
@@ -23,9 +22,6 @@ object PluginBootstrap {
         synchronized(this) {
             if (installed) return
             val app = context.applicationContext
-            // 编译期内置插件：只声明一个页面/入口，不经过 dex。
-            runCatching { PluginRegistry.registerModule(app, ZkzZwPluginModule()) }
-                .onFailure { Log.w(TAG, "注册内置插件失败", it) }
             runCatching { PluginRegistry.install(app) }
                 .onFailure { Log.w(TAG, "扫描动态插件失败", it) }
             // 插件组件按 manifest 声明的 order/defaultSize 自动放置；已放置/用户删除过的不会重复加。

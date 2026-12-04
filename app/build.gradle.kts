@@ -106,8 +106,6 @@ android {
 dependencies {
     // 插件契约常驻；示例插件保留在仓库供开发，但不再打进任何构建。
     implementation(project(":plugin-api"))
-    // 编译期内置插件：PDF 打印防加价（只注册一个入口）。
-    implementation(project(":zkz-plugin"))
 
     implementation("androidx.core:core-ktx:1.19.0")
     implementation("androidx.activity:activity-compose:1.12.3")

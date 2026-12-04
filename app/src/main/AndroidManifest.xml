@@ -117,6 +117,59 @@
             android:hardwareAccelerated="true"
             android:theme="@style/Theme.GuanLiTong" />
 
+        <!--
+            .gyt（zip）插件包的导入入口：
+            - 文件管理器「用管院通打开」→ ACTION_VIEW；
+            - 任意 App「分享到管院通」→ ACTION_SEND。
+            收到后先解析 manifest 弹确认，用户同意才安装；本身不是启动页，不进最近任务。
+        -->
+        <activity
+            android:name=".ui.plugin.PluginImportActivity"
+            android:exported="true"
+            android:launchMode="standard"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@style/Theme.GuanLiTong">
+
+            <!-- 已知 zip / 自定义 gyt MIME 的打开；octet-stream 覆盖「下载」这类给出未知扩展名 MIME 的来源。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/x-gyt" />
+                <data android:mimeType="application/gyt" />
+            </intent-filter>
+
+            <!--
+                系统给不出 MIME（文件管理器常传 null type）时按扩展名兜底。
+                这里不声明 mimeType：声明了类型的过滤器不匹配「无类型」Intent，
+                纯 scheme+path 过滤器才能接住 .gyt / .zip 的无类型打开请求。
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:pathPattern=".*\.gyt" />
+                <data android:pathPattern=".*\.zip" />
+            </intent-filter>
+
+            <!-- 从其他 App 分享 .gyt / .zip 到管院通。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/x-gyt" />
+                <data android:mimeType="application/gyt" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".widget.DesktopWidgetConfigActivity"
             android:exported="true"

@@ -4,7 +4,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -18,7 +17,6 @@ object PluginIcons {
         "water", "waterdrop", "water_drop" -> Icons.Outlined.WaterDrop
         "web", "language" -> Icons.Outlined.Language
         "book", "menubook" -> Icons.Outlined.MenuBook
-        "print", "printer", "receipt" -> Icons.Outlined.Print
         "settings" -> Icons.Outlined.Settings
         else -> Icons.Outlined.Extension
     }
