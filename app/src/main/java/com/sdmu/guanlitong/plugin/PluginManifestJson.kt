@@ -14,7 +14,7 @@ object PluginManifestJson {
         val o = JSONObject(text)
         val id = o.optString("id")
         require(PluginRoutes.isValidId(id)) { "非法插件 id: $id" }
-        return PluginManifest(
+        val manifest = PluginManifest(
             id = id,
             name = o.optString("name").ifBlank { id },
             version = o.optInt("version", 1),
@@ -31,6 +31,8 @@ object PluginManifestJson {
             sha256 = o.optString("sha256").takeIf { it.isNotBlank() },
             signature = o.optString("signature").takeIf { it.isNotBlank() },
         )
+        manifest.icon = o.optString("icon")
+        return manifest
     }
 
     private fun parsePages(array: JSONArray?): List<PluginPageDecl> {
@@ -141,7 +143,7 @@ object PluginManifestJson {
                 spanX = o.optInt("spanX", 0).takeIf { it > 0 }?.coerceIn(1, 2),
                 spanY = o.optInt("spanY", 0).takeIf { it > 0 }?.coerceIn(1, 4),
                 slot = o.optInt("slot", -1).takeIf { it >= 0 },
-            )
+            ).also { it.icon = o.optString("icon") }
         }
     }
 

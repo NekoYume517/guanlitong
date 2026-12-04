@@ -31,10 +31,40 @@ object PageScreens {
             Routes.ACCOUNT_MANAGEMENT -> { { AccountManagementPage(nav) } }
             // 正式版始终可用的本地配置页，不依赖登录与网络。
             Routes.LLM_SETTINGS -> { { LlmSettingsPage(nav) } }
-            // 插件管理是内部页：只在 PageScreens 映射，不进 Routes.decode 深链白名单。
+            // 插件管理/市场是内部页：只在 PageScreens 映射，不进 Routes.decode 深链白名单。
             Routes.PLUGIN_MANAGER -> { {
-                com.sdmu.guanlitong.ui.plugin.PluginManagerScreen(onBack = { nav.back() })
+                com.sdmu.guanlitong.ui.plugin.PluginManagerScreen(
+                    onBack = { nav.back() },
+                    onOpen = { nav.open(it) },
+                )
             } }
+            Routes.PLUGIN_MARKET -> { {
+                com.sdmu.guanlitong.ui.plugin.PluginMarketScreen(
+                    onBack = { nav.back() },
+                    onOpenRepo = { owner, repo ->
+                        nav.open(Routes.pluginMarketDetail(owner, repo))
+                    },
+                )
+            } }
+            Routes.PLUGIN_MARKET_DETAIL -> segments.getOrNull(1)?.let { owner ->
+                segments.getOrNull(2)?.let { repo ->
+                    {
+                        com.sdmu.guanlitong.ui.plugin.PluginMarketDetailScreen(
+                            owner = Routes.decodeComponent(owner),
+                            repo = Routes.decodeComponent(repo),
+                            onBack = { nav.back() },
+                        )
+                    }
+                }
+            }
+            Routes.PLUGIN_DETAIL -> segments.getOrNull(1)?.let { id ->
+                {
+                    com.sdmu.guanlitong.ui.plugin.PluginDetailScreen(
+                        pluginId = Routes.decodeComponent(id),
+                        onBack = { nav.back() },
+                    )
+                }
+            }
             Routes.DEEPSEEK_LOGIN -> { { DeepSeekLoginPage(nav) } }
             Routes.RATING_CENTER -> { { RatingCenterPage(nav) } }
             Routes.RATING_COURSE -> segments.getOrNull(1)

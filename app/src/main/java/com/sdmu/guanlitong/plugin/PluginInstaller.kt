@@ -28,6 +28,10 @@ data class PluginRow(
     val enabled: Boolean = true,
     val reason: String? = null,
     val pageCount: Int = 0,
+    /** 插件图片图标（file://）；为空时按 id/名称显示内置图标。 */
+    val iconUrl: String = "",
+    /** 从 GitHub 市场装来的来源仓库（owner/repo）；为空表示手动安装或内置。 */
+    val repoFullName: String? = null,
 )
 
 /**
@@ -170,6 +174,7 @@ object PluginInstaller {
             .filter { it.pluginKey?.startsWith("$pluginId.") == true }
             .forEach { dashboard.remove(it.id) }
         dashboard.forgetPluginAutoPlace(pluginId)
+        PluginSourceStore.remove(context, pluginId)
         // 无效目录（未注册但占着位置）也要允许删除。
         return existed || plugin != null
     }
@@ -186,6 +191,15 @@ object PluginInstaller {
                 valid = true,
                 enabled = PluginRegistry.isEnabled(context, plugin.manifest.id),
                 pageCount = plugin.manifest.pages.size,
+                iconUrl = PluginIcons.fileUrl(
+                    PluginIcons.imageFile(
+                        plugin.dir,
+                        plugin.manifest.icon.ifBlank {
+                            plugin.manifest.entries.firstOrNull()?.icon ?: ""
+                        },
+                    ),
+                ),
+                repoFullName = PluginSourceStore.get(context, plugin.manifest.id)?.fullName,
             )
         }
         val registeredIds = rows.mapTo(mutableSetOf()) { it.id }
@@ -211,6 +225,14 @@ object PluginInstaller {
                 enabled = false,
                 reason = reason,
                 pageCount = manifest?.pages?.size ?: 0,
+                iconUrl = PluginIcons.fileUrl(
+                    PluginIcons.imageFile(
+                        dir,
+                        manifest?.let { m ->
+                            m.icon.ifBlank { m.entries.firstOrNull()?.icon ?: "" }
+                        },
+                    ),
+                ),
             )
         }
         return rows.sortedWith(compareBy({ !it.valid }, { it.name.lowercase() }))

@@ -189,7 +189,9 @@ object PluginRegistry {
                 summary = "插件",
                 defaultUrl = "",
                 loginMode = LoginMode.CREDENTIAL,
-                icon = PluginIcons.resolve(manifest.entries.firstOrNull()?.icon),
+                icon = PluginIcons.resolve(
+                    manifest.icon.ifBlank { manifest.entries.firstOrNull()?.icon ?: "" },
+                ),
                 accent = Color(PLUGIN_ACCENT),
                 configurable = false,
                 requiresAccount = false,
@@ -215,6 +217,7 @@ object PluginRegistry {
                     title = entry.title,
                     subtitle = entry.subtitle,
                     icon = PluginIcons.resolve(entry.icon),
+                    iconUrl = PluginIcons.fileUrl(PluginIcons.imageFile(plugin.dir, entry.icon)),
                     action = FeatureAction.Route(PluginRoutes.page(manifest.id, entry.pageId)),
                     defaultQuick = entry.quick,
                 )
@@ -245,7 +248,8 @@ object PluginRegistry {
                     key = key,
                     title = widget.title,
                     subtitle = widget.subtitle,
-                    icon = PluginIcons.resolve("extension"),
+                    icon = PluginIcons.resolve(widget.icon),
+                    iconUrl = PluginIcons.fileUrl(PluginIcons.imageFile(plugin.dir, widget.icon)),
                     sizes = declaredSizes + layoutSize,
                     desktopEnabled = widget.desktopEnabled,
                     builtin = WidgetType.Plugin,

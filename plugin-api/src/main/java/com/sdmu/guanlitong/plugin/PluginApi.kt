@@ -60,7 +60,54 @@ data class PluginManifest(
     val sha256: String? = null,
     /** 可选的 detached 签名（Base64）。宿主配置公钥后强制校验。 */
     val signature: String? = null,
-)
+) {
+    /**
+     * 插件图标：内置图标键（如 `extension`/`book`），或随 .gyt 打包的图片文件名
+     * （相对插件根目录，支持 `.png` / `.ico`）。
+     *
+     * 刻意放在类体而不是主构造参数：保持与旧 `.gyt` 的二进制兼容，
+     * 否则旧插件 dex 调用旧的构造签名会抛 `NoSuchMethodError`。
+     */
+    var icon: String = ""
+
+    /**
+     * 旧版插件的二进制兼容构造：更早的 `PluginManifest` 没有 `apiVersion` 字段，
+     * 编译出的 `.gyt` 会调用 14 参（+ 默认参数合成）构造。保留这一路，旧插件包才能继续加载。
+     */
+    @Suppress("unused", "JoinDeclarationAndAssignment")
+    constructor(
+        id: String,
+        name: String,
+        version: Int,
+        composeVersion: String? = null,
+        minHostVersion: String = "",
+        hostVersionConstraints: List<String> = emptyList(),
+        entryClass: String = "",
+        permissions: Set<String> = emptySet(),
+        pages: List<PluginPageDecl> = emptyList(),
+        entries: List<PluginEntryDecl> = emptyList(),
+        widgets: List<PluginWidgetDecl> = emptyList(),
+        accounts: List<PluginAccountDecl> = emptyList(),
+        sha256: String? = null,
+        signature: String? = null,
+    ) : this(
+        id,
+        name,
+        version,
+        PLUGIN_API_VERSION,
+        composeVersion,
+        minHostVersion,
+        hostVersionConstraints,
+        entryClass,
+        permissions,
+        pages,
+        entries,
+        widgets,
+        accounts,
+        sha256,
+        signature,
+    )
+}
 
 /** 页面类型：原生 Compose 或插件 zip 内的网页。 */
 enum class PluginPageType { NATIVE, WEB }
@@ -131,7 +178,10 @@ data class PluginWidgetDecl(
     val spanY: Int? = null,
     /** 首选绝对槽位（0 起，仅用于首次自动放置）；为空按 order。 */
     val slot: Int? = null,
-)
+) {
+    /** 图标：内置键或包内图片文件名（.png/.ico）。非构造属性，保持旧 .gyt 二进制兼容。 */
+    var icon: String = ""
+}
 
 /**
  * 概览小组件的运行时内容。宿主会把它渲染在概览卡片里；
@@ -156,7 +206,10 @@ data class PluginWidget(
     val spanY: Int? = null,
     val slot: Int? = null,
     val content: (@Composable (PluginWidgetContext) -> Unit)? = null,
-)
+) {
+    /** 图标：内置键或包内图片文件名（.png/.ico）。非构造属性，保持旧 .gyt 二进制兼容。 */
+    var icon: String = ""
+}
 
 /** 概览小组件的能力面；只暴露打开插件页和尺寸，不暴露宿主内部对象。 */
 class PluginWidgetContext(

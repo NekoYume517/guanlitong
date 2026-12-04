@@ -21,6 +21,8 @@ data class WidgetDescriptor(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
+    /** 插件声明的图片图标（file://）；为空时用 [icon]。 */
+    val iconUrl: String = "",
     val sizes: Set<WidgetSize>,
     val desktopEnabled: Boolean,
     val builtin: WidgetType? = null,

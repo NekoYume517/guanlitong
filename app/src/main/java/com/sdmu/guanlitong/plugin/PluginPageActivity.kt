@@ -119,7 +119,15 @@ private fun PluginPageHost(pluginId: String, pageId: String, argsJson: String) {
             runCatching { PluginLoader.load(context.applicationContext, plugin) }
                 .fold(
                     onSuccess = { PluginLoadState.Ready(plugin, it) },
-                    onFailure = { PluginLoadState.Failed(it.message ?: "插件加载失败") },
+                    onFailure = { error ->
+                        // 旧插件若与当前宿主二进制不兼容，给可读提示，而不是把 NoSuchMethodError 原样摊给用户。
+                        PluginLoadState.Failed(
+                            when (error) {
+                                is LinkageError -> "插件与当前版本不兼容，请在插件市场更新或重新安装"
+                                else -> error.message ?: "插件加载失败"
+                            }
+                        )
+                    },
                 )
         }
     }

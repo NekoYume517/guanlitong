@@ -2,7 +2,10 @@ package com.sdmu.guanlitong.ui.plugin
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -28,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -35,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,10 +53,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sdmu.guanlitong.data.plugin.PluginMarketApi
 import com.sdmu.guanlitong.plugin.PluginInstaller
 import com.sdmu.guanlitong.plugin.PluginRegistry
 import com.sdmu.guanlitong.plugin.PluginRow
 import com.sdmu.guanlitong.plugin.PluginSource
+import com.sdmu.guanlitong.plugin.PluginSourceStore
+import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
+import com.sdmu.guanlitong.ui.navigation.Routes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,16 +72,70 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PluginManagerScreen(onBack: () -> Unit) {
+fun PluginManagerScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf(PluginInstaller.list(context)) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmUninstall by remember { mutableStateOf<PluginRow?>(null) }
+    // 插件 id -> 可用的新 Release tag（仅对来自 GitHub 的插件检测）。
+    var updates by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var updatingId by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         rows = PluginInstaller.list(context)
+    }
+
+    // 安装的是 GitHub 市场插件时，去各来源仓库比对最新 Release tag。
+    LaunchedEffect(rows) {
+        val candidates = rows.filter { it.valid && it.repoFullName != null }
+        updates = if (candidates.isEmpty()) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.IO) {
+                buildMap {
+                    candidates.forEach { row ->
+                        val src = PluginSourceStore.get(context, row.id) ?: return@forEach
+                        val tag = runCatching { PluginMarketApi.latestRelease(src.owner, src.repo) }
+                            .getOrNull()?.tag.orEmpty()
+                        if (tag.isNotBlank() && tag != src.tag) put(row.id, tag)
+                    }
+                }
+            }
+        }
+    }
+
+    fun updatePlugin(row: PluginRow) {
+        val src = PluginSourceStore.get(context, row.id) ?: return
+        scope.launch {
+            busy = true
+            updatingId = row.id
+            message = null
+            try {
+                val rel = withContext(Dispatchers.IO) { PluginMarketApi.latestRelease(src.owner, src.repo) }
+                val preview = withContext(Dispatchers.IO) { prepareReleasePreview(context, rel) }
+                if (!preview.ok) {
+                    message = preview.error ?: "插件包无效"
+                    PluginInstaller.discardPreview(preview)
+                } else {
+                    val result = withContext(Dispatchers.IO) { PluginInstaller.installPreview(context, preview) }
+                    val manifest = preview.manifest
+                    if (result.success && manifest != null) {
+                        recordReleaseSource(context, manifest.id, src.owner, src.repo, rel)
+                    }
+                    message = result.message
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = e.message ?: "更新失败，稍后再试"
+            } finally {
+                busy = false
+                updatingId = null
+                refresh()
+            }
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -140,6 +205,15 @@ fun PluginManagerScreen(onBack: () -> Unit) {
                         Text("添加插件")
                     }
                 }
+                item {
+                    OutlinedButton(
+                        onClick = { onOpen(Routes.pluginMarket()) },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("插件市场")
+                    }
+                }
                 message?.let { text ->
                     item {
                         Text(
@@ -161,6 +235,15 @@ fun PluginManagerScreen(onBack: () -> Unit) {
                 items(rows, key = { it.id }) { row ->
                     PluginRowCard(
                         row = row,
+                        origin = when {
+                            row.source == PluginSource.COMPILED -> "内置示例"
+                            row.repoFullName != null -> "来自 GitHub · ${row.repoFullName}"
+                            else -> "手动安装"
+                        },
+                        updateTag = updates[row.id],
+                        updating = busy && updatingId == row.id,
+                        onClick = { onOpen(Routes.pluginDetail(row.id)) },
+                        onUpdate = { updatePlugin(row) },
                         onUninstall = { confirmUninstall = row },
                         onToggle = { enabled ->
                             scope.launch {
@@ -214,48 +297,88 @@ fun PluginManagerScreen(onBack: () -> Unit) {
 @Composable
 private fun PluginRowCard(
     row: PluginRow,
+    origin: String,
+    updateTag: String?,
+    updating: Boolean,
+    onClick: () -> Unit,
+    onUpdate: () -> Unit,
     onUninstall: () -> Unit,
     onToggle: (Boolean) -> Unit,
 ) {
     OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = CardDefaults.outlinedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PluginThumb(row.iconUrl)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
                     row.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
                 )
+                Text(
+                    buildString {
+                        append(row.id)
+                        if (row.version > 0) append(" · v${row.version}")
+                        append(" · ${formatSize(row.sizeBytes)}")
+                        append(" · ").append(origin)
+                        if (updateTag != null) append(" · 可更新 $updateTag")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!row.valid) {
+                    Text(
+                        row.reason ?: "校验失败",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
                 if (row.valid) {
                     Switch(checked = row.enabled, onCheckedChange = onToggle)
+                }
+                if (updateTag != null) {
+                    TextButton(onClick = onUpdate, enabled = !updating) {
+                        Text(if (updating) "更新中…" else "更新")
+                    }
                 }
                 if (row.source != PluginSource.COMPILED) {
                     TextButton(onClick = onUninstall) { Text("卸载") }
                 }
             }
-            Text(
-                buildString {
-                    append(row.id)
-                    if (row.version > 0) append(" · v${row.version}")
-                    append(" · ${formatSize(row.sizeBytes)}")
-                    append(if (row.source == PluginSource.COMPILED) " · 内置示例" else " · 本地安装")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+    }
+}
+
+@Composable
+private fun PluginThumb(iconUrl: String) {
+    val bitmap = rememberRemoteIcon(iconUrl)
+    Box(
+        modifier = Modifier.size(40.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                modifier = Modifier.size(36.dp),
             )
-            if (!row.valid) {
-                Text(
-                    row.reason ?: "校验失败",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
+        } else {
+            Icon(
+                Icons.Outlined.Extension,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }

@@ -1975,6 +1975,27 @@ private fun NextTimelineRow(
 
 // ── 快捷功能 ────────────────────────────────────────────────
 
+/** 功能图标：有图片（插件 .png/.ico 或远端 YYTB）就显示图片，否则回退内置矢量图标。 */
+@Composable
+private fun FeatureGlyph(feature: ServiceFeature, tint: androidx.compose.ui.graphics.Color, size: androidx.compose.ui.unit.Dp) {
+    val remote = com.sdmu.guanlitong.ui.components.rememberRemoteIcon(feature.iconUrl)
+    if (remote != null) {
+        androidx.compose.foundation.Image(
+            bitmap = remote,
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.size(size),
+        )
+    } else {
+        Icon(
+            imageVector = feature.icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size),
+        )
+    }
+}
+
 @Composable
 private fun MiniActionTile(
     feature: ServiceFeature,
@@ -1996,12 +2017,7 @@ private fun MiniActionTile(
                 .background(accent.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = feature.icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(14.dp),
-            )
+            FeatureGlyph(feature, accent, 16.dp)
         }
         Spacer(Modifier.width(6.dp))
         Text(
@@ -2042,12 +2058,7 @@ private fun QuickActionTile(
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = feature.icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(if (compact) 16.dp else 19.dp),
-                )
+                FeatureGlyph(feature, accent, if (compact) 16.dp else 19.dp)
             }
             Spacer(Modifier.height(if (compact) 4.dp else 7.dp))
             Text(
@@ -2085,12 +2096,7 @@ private fun QuickActionCard(
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = feature.icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(17.dp),
-                )
+                FeatureGlyph(feature, accent, 17.dp)
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {

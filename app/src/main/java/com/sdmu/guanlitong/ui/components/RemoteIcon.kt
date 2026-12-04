@@ -1,10 +1,10 @@
 package com.sdmu.guanlitong.ui.components
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import com.sdmu.guanlitong.BuildConfig
+import com.sdmu.guanlitong.plugin.PluginIconDecoder
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,23 +46,25 @@ fun rememberRemoteIcon(url: String, referer: String? = null): ImageBitmap? {
 }
 
 private fun downloadIcon(url: String, referer: String?): Bitmap? = runCatching {
-    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 6000
-        readTimeout = 6000
-        setRequestProperty("User-Agent", "guanlitong/${BuildConfig.VERSION_NAME}")
-        referer?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Referer", it) }
+    // 插件图标是本地 file:// 路径；PNG 与 .ico 都交给 PluginIconDecoder。
+    val bytes = if (url.startsWith("file://")) {
+        val file = runCatching { java.io.File(java.net.URI(url)) }.getOrNull()
+            ?: return@runCatching null
+        if (!file.isFile) return@runCatching null
+        file.readBytes()
+    } else {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 6000
+            readTimeout = 6000
+            setRequestProperty("User-Agent", "guanlitong/${BuildConfig.VERSION_NAME}")
+            referer?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Referer", it) }
+        }
+        try {
+            if (connection.responseCode !in 200..299) return@runCatching null
+            connection.inputStream.use { it.readBytes() }
+        } finally {
+            connection.disconnect()
+        }
     }
-    try {
-        if (connection.responseCode !in 200..299) return@runCatching null
-        val bytes = connection.inputStream.use { it.readBytes() }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        var sample = 1
-        while (bounds.outWidth / sample > 192 || bounds.outHeight / sample > 192) sample *= 2
-        BitmapFactory.decodeByteArray(
-            bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample },
-        )
-    } finally {
-        connection.disconnect()
-    }
+    PluginIconDecoder.decode(bytes, 192)
 }.getOrNull()

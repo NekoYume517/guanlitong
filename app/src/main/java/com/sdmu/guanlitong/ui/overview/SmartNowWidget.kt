@@ -296,6 +296,7 @@ internal fun SmartNowWidget(
                 SmartNowRow(
                     suggestion = suggestion,
                     icon = feature?.icon ?: Icons.AutoMirrored.Outlined.List,
+                    iconUrl = feature?.iconUrl.orEmpty(),
                     onClick = {
                         if (feature != null) onOpenFeature(feature) else showAll = true
                     },
@@ -328,6 +329,7 @@ internal fun SmartNowWidget(
                         SmartNowRow(
                             suggestion = suggestion,
                             icon = feature.icon,
+                            iconUrl = feature.iconUrl,
                             onClick = { openFromSheet(feature) },
                         )
                     }
@@ -341,6 +343,7 @@ internal fun SmartNowWidget(
 private fun SmartNowRow(
     suggestion: SmartNowSuggestion,
     icon: ImageVector,
+    iconUrl: String,
     onClick: () -> Unit,
 ) {
     Row(
@@ -357,12 +360,22 @@ private fun SmartNowRow(
                 modifier = Modifier.size(30.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(17.dp),
-                )
+                val remote = com.sdmu.guanlitong.ui.components.rememberRemoteIcon(iconUrl)
+                if (remote != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = remote,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.size(18.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
             }
         }
         Spacer(Modifier.width(10.dp))

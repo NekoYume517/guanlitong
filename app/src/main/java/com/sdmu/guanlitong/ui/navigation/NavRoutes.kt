@@ -36,6 +36,11 @@ object Routes {
     /** 插件管理页：内部页，不进 decode/深链白名单。 */
     const val PLUGIN_MANAGER = "plugin_manager"
 
+    /** 插件市场与二级详情：内部页，不进 decode/深链白名单。 */
+    const val PLUGIN_MARKET = "plugin_market"
+    const val PLUGIN_DETAIL = "plugin_detail"              // plugin_detail/{pluginId}
+    const val PLUGIN_MARKET_DETAIL = "plugin_market_detail" // plugin_market_detail/{owner}/{repo}
+
     const val ACCOUNT = "account"          // account/{serviceId}
     const val SERVICE_WEB = "service_web"  // service_web/{serviceId}?key={handle}
     const val GRAB = "grab"
@@ -93,6 +98,13 @@ object Routes {
     fun ratingPrivacy(): String = RATING_PRIVACY
 
     fun pluginManager(): String = PLUGIN_MANAGER
+
+    fun pluginMarket(): String = PLUGIN_MARKET
+
+    fun pluginDetail(pluginId: String): String = "$PLUGIN_DETAIL/${encodeComponent(pluginId)}"
+
+    fun pluginMarketDetail(owner: String, repo: String): String =
+        "$PLUGIN_MARKET_DETAIL/${encodeComponent(owner)}/${encodeComponent(repo)}"
 
     /** 添加页与编辑页都是内部全屏页，不进深链白名单。 */
     fun llmEditorAdd(): String = "$LLM_EDITOR/add"
