@@ -28,3 +28,7 @@ shot_*.txt
 
 # 评价服务端是独立私有仓库（NekoYume517/guanlitong-rating-server），不进开源主仓
 /server/
+
+# 零宽字符 / PDF 防加价插件：源码与打包只在本机保留，不进仓库
+/zkz-plugin/
+/plugin-samples/dist/zkz-zw.gyt
