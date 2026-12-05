@@ -12,11 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -29,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -40,7 +37,14 @@ import com.sdmu.guanlitong.plugin.PluginInstaller
 import com.sdmu.guanlitong.plugin.PluginPreview
 import com.sdmu.guanlitong.plugin.PluginRegistry
 import com.sdmu.guanlitong.plugin.PluginSourceStore
+import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.components.MarkdownText
+import com.sdmu.guanlitong.ui.components.WavyLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,9 +67,11 @@ fun PluginDetailScreen(
     val scope = rememberCoroutineScope()
     var readme by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
+    // 安装、检查更新的结果是一次性提示，走底部提示条；下面的局部函数要用，先声明。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var previewError by remember { mutableStateOf<String?>(null) }
     var confirmPreview by remember { mutableStateOf<PluginPreview?>(null) }
     var release by remember { mutableStateOf<MarketRelease?>(null) }
     val plugin = remember(pluginId) { PluginRegistry.plugin(pluginId) }
@@ -94,8 +100,6 @@ fun PluginDetailScreen(
         val src = source ?: return
         scope.launch {
             busy = true
-            message = null
-            previewError = null
             try {
                 val rel = withContext(Dispatchers.IO) { PluginMarketApi.latestRelease(src.owner, src.repo) }
                 release = rel
@@ -103,13 +107,13 @@ fun PluginDetailScreen(
                 if (preview.ok) {
                     confirmPreview = preview
                 } else {
-                    previewError = preview.error ?: "插件包无效"
+                    feedback.show(preview.error ?: "插件包无效", actionLabel = "重试") { startUpdate() }
                     PluginInstaller.discardPreview(preview)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                previewError = e.message ?: "检查更新失败，稍后再试"
+                feedback.show(e.message ?: "检查更新失败，稍后再试", actionLabel = "重试") { startUpdate() }
             } finally {
                 busy = false
             }
@@ -128,11 +132,12 @@ fun PluginDetailScreen(
                 recordReleaseSource(context, manifest.id, src.owner, src.repo, rel)
             }
             busy = false
-            message = result.message
+            feedback.show(result.message)
         }
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(plugin?.manifest?.name ?: "插件详情") },
@@ -147,7 +152,7 @@ fun PluginDetailScreen(
             if (source != null) {
                 Surface(color = MaterialTheme.colorScheme.surface) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                        if (busy) WavyLoading(Modifier.fillMaxWidth().padding(bottom = 8.dp))
                         Button(
                             onClick = { startUpdate() },
                             enabled = !busy,
@@ -165,7 +170,7 @@ fun PluginDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(16.dp),
         ) {
             if (plugin == null) {
                 Text(
@@ -180,7 +185,7 @@ fun PluginDetailScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 buildString {
                     append(plugin.manifest.id)
@@ -202,17 +207,8 @@ fun PluginDetailScreen(
             }
             Spacer(Modifier.height(16.dp))
 
-            previewError?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(10.dp))
-            }
-            message?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(10.dp))
-            }
-
             when {
-                loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                loading -> CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 24.dp))
                 readme.isNullOrBlank() -> Text(
                     "这个插件没有提供说明",
                     style = MaterialTheme.typography.bodyMedium,

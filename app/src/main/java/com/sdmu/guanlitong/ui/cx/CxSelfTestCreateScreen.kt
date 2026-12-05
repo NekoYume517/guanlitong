@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -19,7 +18,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +53,13 @@ import com.sdmu.guanlitong.data.cx.CxSelfTestMethod
 import com.sdmu.guanlitong.data.cx.CxSelfTestRepository
 import com.sdmu.guanlitong.data.cx.CxSelfTestSource
 import com.sdmu.guanlitong.data.cx.cxMessage
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
 import com.sdmu.guanlitong.ui.components.TabGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -100,9 +105,14 @@ fun CxSelfTestCreateScreen(
     val numbers = remember { mutableStateMapOf<String, String>() }
     var randomCount by remember { mutableStateOf("") }
 
-    var error by remember { mutableStateOf<String?>(null) }
+    // 创建失败、生成超时这类结果是一次性提示；进行中由阻塞对话框和按钮加载态表达。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
     var submitting by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf("") }
+    // 表单校验错误挂在对应输入框上：标题/时长/抽题数量各归各的。
+    var formError by remember { mutableStateOf<String?>(null) }
 
     val allowedMethods = remember(source) {
         if (source == CxSelfTestSource.WRONG_BOOK) {
@@ -119,7 +129,6 @@ fun CxSelfTestCreateScreen(
     }
 
     LaunchedEffect(source, method, doNoRepeat, cpi) {
-        error = null
         optionsError = null
         choices = null
         numbers.clear()
@@ -178,9 +187,16 @@ fun CxSelfTestCreateScreen(
         if (submitting) return
         val problem = validate()
         if (problem != null) {
-            error = problem
+            // 标题、时长、抽题数量能挂到输入框上的就挂上；其余（如抽题方式没有可选题）弹一次。
+            val anchored = problem.startsWith("请输入自测标题") ||
+                problem.startsWith("自测时长") ||
+                problem.startsWith("请输入抽题数量") ||
+                problem.startsWith("抽题数量不能") ||
+                problem.startsWith("「")
+            if (anchored) formError = problem else feedback.show(problem)
             return
         }
+        formError = null
         val draft = CxSelfTestDraft(
             title = title.trim(),
             minutes = minutes.toInt(),
@@ -203,12 +219,11 @@ fun CxSelfTestCreateScreen(
         )
         scope.launch {
             submitting = true
-            error = null
             statusText = "正在创建自测…"
             try {
                 val created = selfTestRepo.create(course, cpi, draft)
                 if (!created.ok) {
-                    error = created.message
+                    feedback.show(created.message.ifBlank { "创建失败" })
                     return@launch
                 }
                 statusText = "试卷生成中…"
@@ -216,7 +231,7 @@ fun CxSelfTestCreateScreen(
                     delay(POLL_INTERVAL_MS)
                     val task = selfTestRepo.taskStatus(course, cpi, created.taskId)
                     if (!task.ok) {
-                        error = task.message
+                        feedback.show(task.message.ifBlank { "读取生成状态失败，请回列表刷新查看" })
                         return@launch
                     }
                     if (task.done) {
@@ -225,11 +240,11 @@ fun CxSelfTestCreateScreen(
                     }
                     statusText = "试卷生成中…（${(attempt + 1) * POLL_INTERVAL_MS / 1000} 秒）"
                 }
-                error = "生成超时，请回列表刷新查看"
+                feedback.show("生成超时，请回列表刷新查看")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                error = e.cxMessage()
+                feedback.show(e.cxMessage())
             } finally {
                 submitting = false
             }
@@ -240,6 +255,7 @@ fun CxSelfTestCreateScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -267,9 +283,16 @@ fun CxSelfTestCreateScreen(
             item {
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { if (it.length <= 50) title = it },
+                    onValueChange = {
+                        if (it.length <= 50) title = it
+                        if (it.isNotBlank()) formError = null
+                    },
                     label = { Text("自测标题") },
                     singleLine = true,
+                    isError = formError?.startsWith("请输入自测标题") == true,
+                    supportingText = formError?.takeIf { it.startsWith("请输入自测标题") }?.let { error ->
+                        { Text(error) }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -280,7 +303,7 @@ fun CxSelfTestCreateScreen(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
                 ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("模拟测验", style = MaterialTheme.typography.titleSmall)
                         Text(
                             "提交自测后才能查看答案。",
@@ -296,10 +319,15 @@ fun CxSelfTestCreateScreen(
                     value = minutes,
                     onValueChange = { input ->
                         minutes = input.filter { it.isDigit() }.take(6)
+                        formError = null
                     },
                     label = { Text("自测时间（分钟）") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
+                    isError = formError?.startsWith("自测时长") == true,
+                    supportingText = formError?.takeIf { it.startsWith("自测时长") }?.let { error ->
+                        { Text(error) }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -329,10 +357,19 @@ fun CxSelfTestCreateScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = randomCount,
-                            onValueChange = { randomCount = it.filter { c -> c.isDigit() }.take(5) },
+                            onValueChange = {
+                                randomCount = it.filter { c -> c.isDigit() }.take(5)
+                                formError = null
+                            },
                             label = { Text("随机抽题数量") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
+                            isError = formError?.let {
+                                it.startsWith("请输入抽题数量") || it.startsWith("抽题数量不能")
+                            } == true,
+                            supportingText = formError?.takeIf {
+                                it.startsWith("请输入抽题数量") || it.startsWith("抽题数量不能")
+                            }?.let { error -> { Text(error) } },
                             modifier = Modifier.width(170.dp),
                         )
                         Spacer(Modifier.width(8.dp))
@@ -346,11 +383,10 @@ fun CxSelfTestCreateScreen(
             } else {
                 when {
                     optionsLoading -> item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text("正在读取可选项…", style = MaterialTheme.typography.bodySmall)
-                        }
+                        CenteredLoading(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                            text = "正在读取可选项…",
+                        )
                     }
 
                     choices == null && optionsError != null -> item {
@@ -375,13 +411,21 @@ fun CxSelfTestCreateScreen(
                             choices.orEmpty(),
                             key = { index, choice -> choiceKey(index, choice) },
                         ) { index, choice ->
+                            // 数量相关的校验挂到出问题的那一行本身。
+                            val rowError = formError?.takeIf {
+                                it.startsWith("「${choice.name}」") ||
+                                    it == "抽题数量不能为负数" ||
+                                    it == "请至少给一项填写抽题数量"
+                            }
                             ChoiceRow(
                                 choice = choice,
                                 value = numbers[choiceKey(index, choice)].orEmpty(),
                                 enabled = !submitting,
+                                error = rowError,
                                 onValueChange = {
                                     numbers[choiceKey(index, choice)] =
                                         it.filter { c -> c.isDigit() }.take(5)
+                                    formError = null
                                 },
                             )
                         }
@@ -410,23 +454,17 @@ fun CxSelfTestCreateScreen(
                 }
             }
 
-            error?.let { message ->
-                item {
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-
             item {
                 Button(
                     onClick = { submit() },
                     enabled = !submitting,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(if (submitting) "正在创建…" else "确定")
+                    if (submitting) {
+                        InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("确定")
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -448,6 +486,7 @@ private fun ChoiceRow(
     choice: CxSelfTestChoice,
     value: String,
     enabled: Boolean,
+    error: String?,
     onValueChange: (String) -> Unit,
 ) {
     Row(
@@ -470,6 +509,8 @@ private fun ChoiceRow(
             enabled = enabled,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            isError = error != null,
+            supportingText = error?.let { { Text(it) } },
             modifier = Modifier.width(92.dp),
         )
         Text(

@@ -121,7 +121,7 @@ fun OnboardingScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Spacer(Modifier.weight(1f))
                 AnimatedVisibility(visible = page < 2) {
@@ -278,7 +278,7 @@ private fun FloatingCard(
                 .shadow(12.dp, MaterialTheme.shapes.large)
                 .clip(MaterialTheme.shapes.large)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(14.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             Icon(
@@ -344,7 +344,7 @@ private fun AccountPreview(
                     .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -365,7 +365,7 @@ private fun AccountPreview(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(24.dp)
                         .graphicsLayer {
                             alpha = check
                             scaleX = check
@@ -383,13 +383,13 @@ private fun AccountPreview(
 private fun WidgetsIllustration() {
     Column(
         modifier = Modifier.width(300.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WidgetTile("今日课程", Icons.Outlined.CalendarMonth, MaterialTheme.colorScheme.primary, 0, Modifier.weight(1f))
             WidgetTile("电费", Icons.Outlined.ElectricalServices, MaterialTheme.colorScheme.tertiary, 1, Modifier.weight(1f))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             WidgetTile("一卡通", Icons.Outlined.CreditCard, MaterialTheme.colorScheme.secondary, 2, Modifier.weight(1f))
             WidgetTile("成绩", Icons.Outlined.Assessment, MaterialTheme.colorScheme.primary, 3, Modifier.weight(1f))
         }
@@ -416,11 +416,11 @@ private fun WidgetTile(
                 }
                 .clip(MaterialTheme.shapes.large)
                 .background(accent.copy(alpha = 0.14f))
-                .padding(14.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleSmall,

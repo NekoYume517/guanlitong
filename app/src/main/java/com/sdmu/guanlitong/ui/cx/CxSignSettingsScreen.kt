@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +50,9 @@ import com.sdmu.guanlitong.service.CxKeepAlive
 import com.sdmu.guanlitong.service.CxSignStatus
 import com.sdmu.guanlitong.service.CxTaskService
 import com.sdmu.guanlitong.service.keepAliveHints
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
 import com.sdmu.guanlitong.ui.sdgy.SdgyKeyValueRow
 import com.sdmu.guanlitong.ui.sdgy.SdgySectionTitle
 import com.sdmu.guanlitong.ui.sdgy.hasPermission
@@ -80,8 +84,10 @@ fun CxSignSettingsScreen(
     var settings by remember { mutableStateOf(store.settings()) }
     val status by CxSignStatus.state.collectAsState()
 
-    var message by remember { mutableStateOf<String?>(null) }
-    var messageIsError by remember { mutableStateOf(false) }
+    // 权限结果、保存结果是一次性反馈，走底部提示条；经纬度校验挂在输入框上。
+    val feedback = rememberTransientFeedbackState()
+    var latError by remember { mutableStateOf<String?>(null) }
+    var lngError by remember { mutableStateOf<String?>(null) }
     var notificationGranted by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -97,8 +103,7 @@ fun CxSignSettingsScreen(
         notificationGranted = granted
         notificationsEnabled = granted && appNotificationsEnabled(context)
         if (!granted) {
-            message = "没给通知权限：签到照常跑，但结果通知可能看不到"
-            messageIsError = true
+            feedback.show("没给通知权限：签到照常跑，但结果通知可能看不到")
         }
     }
     val hints = keepAliveHints(batteryWhitelisted, notificationsEnabled)
@@ -121,11 +126,6 @@ fun CxSignSettingsScreen(
 
     fun refresh() {
         settings = store.settings()
-    }
-
-    fun show(text: String, isError: Boolean = false) {
-        message = text
-        messageIsError = isError
     }
 
     /** 实时提醒开着就保证服务与保活链在跑；总开关关掉就全停。 */
@@ -164,8 +164,11 @@ fun CxSignSettingsScreen(
 
     // 大标题在滚动时平滑收进标准标题栏；设置项从顶栏下方滚过。
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -191,7 +194,7 @@ fun CxSignSettingsScreen(
                 top = padding.calculateTopPadding() + 8.dp,
                 bottom = padding.calculateBottomPadding() + 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { SdgySectionTitle("开关") }
             item {
@@ -261,7 +264,7 @@ fun CxSignSettingsScreen(
                 )
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(hints.batteryStatus, style = MaterialTheme.typography.bodyMedium)
                     if (hints.showBatteryWhitelistAction) {
                         TextButton(onClick = { openBatteryOptimizationRequest(context) }) {
@@ -271,7 +274,7 @@ fun CxSignSettingsScreen(
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         "厂商自启动：系统里需要手动允许自启动，否则划掉任务后可能无法恢复。",
                         style = MaterialTheme.typography.bodyMedium,
@@ -282,7 +285,7 @@ fun CxSignSettingsScreen(
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         hints.notificationStatus,
                         style = MaterialTheme.typography.bodyMedium,
@@ -317,19 +320,29 @@ fun CxSignSettingsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = seedLatText,
-                        onValueChange = { seedLatText = it },
+                        onValueChange = {
+                            seedLatText = it
+                            latError = null
+                        },
                         label = { Text("纬度") },
                         singleLine = true,
                         // Number 键盘没有小数点和负号，经纬度根本输不进去。
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = latError != null,
+                        supportingText = latError?.let { error -> { Text(error) } },
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = seedLngText,
-                        onValueChange = { seedLngText = it },
+                        onValueChange = {
+                            seedLngText = it
+                            lngError = null
+                        },
                         label = { Text("经度") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = lngError != null,
+                        supportingText = lngError?.let { error -> { Text(error) } },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -348,32 +361,23 @@ fun CxSignSettingsScreen(
                 TextButton(onClick = {
                     val lat = seedLatText.toDoubleOrNull()
                     val lng = seedLngText.toDoubleOrNull()
-                    when {
-                        lat == null || lng == null -> show("经纬度要是数字", isError = true)
-                        lat !in -90.0..90.0 -> show("纬度应在 -90 到 90 之间", isError = true)
-                        lng !in -180.0..180.0 -> show("经度应在 -180 到 180 之间", isError = true)
-                        else -> {
-                            store.setSeed(lat, lng)
-                            store.setAddress(addressText)
-                            refresh()
-                            show("位置已保存")
-                        }
+                    latError = when {
+                        lat == null -> "纬度要是数字"
+                        lat !in -90.0..90.0 -> "纬度应在 -90 到 90 之间"
+                        else -> null
+                    }
+                    lngError = when {
+                        lng == null -> "经度要是数字"
+                        lng !in -180.0..180.0 -> "经度应在 -180 到 180 之间"
+                        else -> null
+                    }
+                    if (lat != null && lng != null && latError == null && lngError == null) {
+                        store.setSeed(lat, lng)
+                        store.setAddress(addressText)
+                        refresh()
+                        feedback.show("位置已保存")
                     }
                 }) { Text("保存位置") }
-            }
-
-            item {
-                message?.let { text ->
-                    Text(
-                        text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (messageIsError) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                    )
-                }
             }
         }
     }
@@ -418,7 +422,7 @@ private fun SwitchRow(
 
 @Composable
 private fun SectionStatus(running: Boolean, lastMessage: String, lastNotifiedAt: Long) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SdgySectionTitle("运行状态")
         SdgyKeyValueRow("轮询", if (running) "进行中 90 秒 / 空闲 5 分钟" else "未运行")
         if (lastMessage.isNotBlank()) SdgyKeyValueRow("上次停止", lastMessage)

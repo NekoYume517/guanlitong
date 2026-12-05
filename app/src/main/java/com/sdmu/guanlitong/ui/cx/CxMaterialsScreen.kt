@@ -226,7 +226,7 @@ fun CxMaterialsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (course == null) {
                 SdgyMessage("没有取到课程信息，请返回重新选课")
@@ -360,7 +360,7 @@ private fun DocItemCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -414,7 +414,7 @@ private fun DocBrushPanel(
         ),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -458,8 +458,8 @@ private fun DocBrushPanel(
                 enabled = !running,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(6.dp))
+                Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.size(8.dp))
                 Text(if (running) "正在刷时长" else "开始刷时长")
             }
         }
@@ -479,8 +479,8 @@ private fun DocTaskCard(state: CxDocTaskState, onStop: () -> Unit) {
         ),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 if (state.running) "正在刷《${state.fileName}》" else "上一次刷时长",
@@ -504,8 +504,8 @@ private fun DocTaskCard(state: CxDocTaskState, onStop: () -> Unit) {
             }
             if (state.running) {
                 TextButton(onClick = onStop) {
-                    Icon(Icons.Outlined.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(6.dp))
+                    Icon(Icons.Outlined.Stop, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.size(8.dp))
                     Text("停止刷时长")
                 }
             }

@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sdmu.guanlitong.data.sdgy.SdgyPowerApi
 import com.sdmu.guanlitong.data.sdgy.SdgyPowerInsights
+import com.sdmu.guanlitong.ui.components.CenteredLoading
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -283,7 +283,7 @@ private fun PowerContent(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         shape = RoundedCornerShape(20.dp),
     ) {
-        Column(Modifier.padding(20.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Text(
                 "剩余${if (usage.unit.contains("元")) "金额" else "电量"}",
                 style = MaterialTheme.typography.labelMedium,
@@ -300,10 +300,10 @@ private fun PowerContent(
                     " ${usage.unit.ifBlank { "—" }}",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(bottom = 6.dp),
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 "电表读数 ${usage.total.ifBlank { "—" }}",
                 style = MaterialTheme.typography.labelSmall,
@@ -326,13 +326,13 @@ private fun PowerContent(
     Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth()) {
         PowerInfoCard("电表状态", usage.state, Modifier.weight(1f))
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         PowerInfoCard("供电开关", usage.valve, Modifier.weight(1f))
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth()) {
         PowerInfoCard("电表类型", meter?.name.orEmpty(), Modifier.weight(1f))
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         PowerInfoCard("表号", meter?.id.orEmpty(), Modifier.weight(1f))
     }
     Spacer(Modifier.height(20.dp))
@@ -526,13 +526,7 @@ private fun formatQueryTime(time: Long): String = DateTimeFormatter.ofPattern("M
 
 @Composable
 private fun PowerLoading() {
-    Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-            Spacer(Modifier.height(10.dp))
-            Text("正在查询用电…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    CenteredLoading(Modifier.fillMaxWidth().height(240.dp), "正在查询用电…")
 }
 
 @Composable
@@ -554,7 +548,7 @@ private fun PowerMessage(
 @Composable
 private fun PowerInfoCard(label: String, value: String, modifier: Modifier = Modifier) {
     Card(modifier, shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value.ifBlank { "—" }, style = MaterialTheme.typography.titleMedium, maxLines = 1)
         }

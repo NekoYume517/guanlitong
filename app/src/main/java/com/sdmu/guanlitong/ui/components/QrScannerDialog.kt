@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,14 +107,14 @@ fun QrScannerDialog(
                 )
                 Box(
                     Modifier.align(Alignment.Center).size(280.dp)
-                        .border(2.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(18.dp)),
+                        .border(2.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(20.dp)),
                 )
                 Text(
                     "将二维码放入框内",
                     color = Color.White.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.align(Alignment.Center)
-                        .padding(top = 330.dp),
+                    // 取景框 280dp，提示落在框下方约 24dp 处；用相对中心的偏移而不是内边距来定位。
+                    modifier = Modifier.align(Alignment.Center).offset(y = 176.dp),
                 )
                 Row(
                     Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp),

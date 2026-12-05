@@ -243,7 +243,7 @@ fun CxCoursesScreen(
                         top = 8.dp,
                         bottom = 24.dp + padding.calculateBottomPadding(),
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (!selecting) {
                         item { CxWorkAiCard() }
@@ -363,7 +363,7 @@ private fun CxCourseCard(
                 Icons.Outlined.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }

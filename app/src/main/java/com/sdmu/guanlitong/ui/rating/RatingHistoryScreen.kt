@@ -16,13 +16,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -57,6 +55,8 @@ import com.sdmu.guanlitong.data.rating.RatingRepository
 import com.sdmu.guanlitong.data.rating.RatingSource
 import com.sdmu.guanlitong.data.rating.RatingWindow
 import com.sdmu.guanlitong.data.rating.RemoteRating
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.CenteredMessage
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.format.formatMonthDayTime
 import kotlinx.coroutines.launch
@@ -180,28 +180,12 @@ fun RatingHistoryScreen(
                         onLogin = onOpenAccount,
                         supportingText = "登录教务或山管后，才能查看自己提交的评价",
                     )
-                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        LinearWavyProgressIndicator(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 48.dp),
-                        )
-                    }
-                    error != null && history == null -> Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            error.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Button(onClick = { refresh++ }) { Text("重试") }
-                    }
+                    loading -> CenteredLoading(Modifier.fillMaxSize())
+                    error != null && history == null -> CenteredMessage(
+                        text = error.orEmpty(),
+                        modifier = Modifier.fillMaxSize(),
+                        onRetry = { refresh++ },
+                    )
                     else -> {
                         val items = history?.items.orEmpty()
                         if (items.isEmpty()) {
@@ -232,7 +216,7 @@ fun RatingHistoryScreen(
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 60.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 error?.let { message ->
                                     item(key = "error") {
@@ -263,7 +247,7 @@ fun RatingHistoryScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .clickable(onClick = onOpenPrivacy)
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
                 )
             }
         }
@@ -336,7 +320,7 @@ private fun HistoryItem(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.courseName.ifBlank { "课程" },

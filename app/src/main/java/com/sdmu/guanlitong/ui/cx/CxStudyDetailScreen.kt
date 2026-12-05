@@ -118,11 +118,11 @@ fun CxStudyDetailScreen(onBack: () -> Unit) {
                     Icon(
                         Icons.Outlined.Cancel,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                     Text(
                         if (multi) "取消全部" else "取消刷课",
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }
@@ -161,7 +161,7 @@ private fun CourseSlotRow(slot: Int, course: CxCourseRunState?) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -182,8 +182,8 @@ private fun CourseSlotRow(slot: Int, course: CxCourseRunState?) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -262,7 +262,7 @@ private fun RunningCard(state: CxTaskState) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 state.courseName.ifBlank { "学习通课程" },
@@ -273,7 +273,7 @@ private fun RunningCard(state: CxTaskState) {
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     state.phase.ifBlank { "正在准备" },

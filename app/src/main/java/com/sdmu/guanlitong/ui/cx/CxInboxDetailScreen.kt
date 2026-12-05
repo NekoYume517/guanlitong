@@ -23,6 +23,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -99,7 +104,10 @@ fun CxInboxDetailScreen(
         CxSignStore(context.applicationContext).settings().checkinEnabled
     }
     var signing by remember { mutableStateOf(false) }
-    var signMessage by remember { mutableStateOf<String?>(null) }
+    // 签到结果是一次性提示，走底部提示条，不留在正文里。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
     // 这条消息里能识别出的签到目标；缺课程/班级/活动 id 时为 null。
     val signTarget = remember(notice.actionUrl) { parseSignTarget(notice.actionUrl) }
     // 结果明确指出「要当场手划」才给手势页入口；二维码、拍照等其它手动类型不冒充手势。
@@ -109,12 +117,11 @@ fun CxInboxDetailScreen(
         if (signing) return
         val target = signTarget
         if (target == null || target.activeId.isBlank()) {
-            signMessage = "这条消息里没有可识别的签到活动，请到课程里签到"
+            feedback.show("这条消息里没有可识别的签到活动，请到课程里签到")
             return
         }
         scope.launch {
             signing = true
-            signMessage = null
             needGesture = false
             try {
                 val result = repo.withSession { session ->
@@ -198,12 +205,12 @@ fun CxInboxDetailScreen(
                     }
                     outcome
                 }
-                signMessage = result.message
+                feedback.show(result.message)
                 needGesture = result.needManual && result.message.contains("手势")
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 val message = e.cxMessage()
-                signMessage = message
+                feedback.show(message)
                 // 网络/登录异常也留一条失败记录（尽力而为，取不到会话就算了）。
                 runCatching {
                     repo.withSession { session ->
@@ -233,6 +240,7 @@ fun CxInboxDetailScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -260,14 +268,14 @@ fun CxInboxDetailScreen(
                 top = 12.dp,
                 bottom = 24.dp + padding.calculateBottomPadding(),
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
                 Text(notice.title, style = MaterialTheme.typography.headlineSmall)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp),
+                        .padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -318,7 +326,7 @@ fun CxInboxDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text("签到", style = MaterialTheme.typography.titleMedium)
                             if (autoCheckin) {
@@ -334,11 +342,8 @@ fun CxInboxDetailScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Button(onClick = { doSign() }, enabled = !signing) {
-                                    Text(if (signing) "正在签到…" else "点击签到")
+                                    Text("点击签到")
                                 }
-                            }
-                            signMessage?.let { message ->
-                                Text(message, style = MaterialTheme.typography.bodyMedium)
                             }
                             // 解析不出活动/课程/班级就不显示：宁可不签，也不能随便签一条。
                             if (needGesture && signTarget != null && signTarget.activeId.isNotBlank()) {

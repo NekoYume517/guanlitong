@@ -90,6 +90,7 @@ import com.sdmu.guanlitong.data.llm.newOpenCodeSessionId
 import com.sdmu.guanlitong.data.llm.openCodeHeaders
 import com.sdmu.guanlitong.data.llm.parseHeaders
 import com.sdmu.guanlitong.data.llm.sanitizeHeaders
+import com.sdmu.guanlitong.ui.components.InlineLoading
 import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.navigation.Routes
 import com.sdmu.guanlitong.ui.page.PageActivity
@@ -551,7 +552,7 @@ fun LlmEditorScreen(
                 .fillMaxSize()
                 .padding(padding),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
                 if (editing == null) {
@@ -603,7 +604,7 @@ fun LlmEditorScreen(
                 item {
                     Column(
                         modifier = Modifier.padding(horizontal = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
                             text = if (accountPresetLoggedIn) {
@@ -685,13 +686,17 @@ fun LlmEditorScreen(
             }
 
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = ::fetchModels,
                         enabled = !fetching,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(if (fetching) "获取中…" else "获取模型")
+                        if (fetching) {
+                            InlineLoading()
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text("获取模型")
                     }
                     fetchError?.let {
                         Text(
@@ -780,7 +785,7 @@ fun LlmEditorScreen(
                         text = "支持图片",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(8.dp))
                     Switch(
                         checked = supportsVision,
                         onCheckedChange = { supportsVision = it },
@@ -791,15 +796,15 @@ fun LlmEditorScreen(
             if (isDeepSeek || isOpenCode) {
                 item {
                     Card(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -810,7 +815,7 @@ fun LlmEditorScreen(
                                     )
                                     if (isOpenCode) {
                                         if (openCodeUsage == null) {
-                                            Spacer(Modifier.height(2.dp))
+                                            Spacer(Modifier.height(4.dp))
                                             Text(
                                                 text = "未查询",
                                                 style = MaterialTheme.typography.titleMedium,
@@ -818,7 +823,7 @@ fun LlmEditorScreen(
                                             )
                                         }
                                     } else {
-                                        Spacer(Modifier.height(2.dp))
+                                        Spacer(Modifier.height(4.dp))
                                         Text(
                                             text = balance?.let { formatBalanceTotal(it) } ?: "未查询",
                                             style = MaterialTheme.typography.titleMedium,
@@ -867,7 +872,7 @@ fun LlmEditorScreen(
                                 openCodeUsage?.let { usage ->
                                     Column(
                                         modifier = Modifier.padding(top = 4.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         listOfNotNull(
                                             usage.rolling,
@@ -892,7 +897,7 @@ fun LlmEditorScreen(
             }
 
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { headersExpanded = !headersExpanded }) {
                         Text(if (headersExpanded) "收起高级设置" else "高级设置")
                     }
@@ -1072,7 +1077,7 @@ private fun ProviderChoices(selected: LlmProvider?, onSelect: (LlmProvider?) -> 
 
     Card(
         onClick = { sheetOpen = true },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -1113,7 +1118,7 @@ private fun ProviderChoices(selected: LlmProvider?, onSelect: (LlmProvider?) -> 
                     text = "选择供应商",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
                 LlmProviders.presets.forEach { provider ->
                     ProviderOptionRow(
@@ -1159,7 +1164,7 @@ private fun ProviderOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ProviderMark(mark, size = 40.dp)
@@ -1185,7 +1190,7 @@ private fun ProviderOptionRow(
 private fun OpenCodeMeterRow(meter: OpenCodeUsageMeter) {
     val limited = meter.status.isNotBlank() && !meter.status.equals("ok", ignoreCase = true)
     val accent = if (limited) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = meter.label,
@@ -1247,11 +1252,11 @@ private fun EditorHeader(config: LlmConfig) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProviderMark(config.initial, size = 42.dp)
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(16.dp))
             Column {
                 Text(
                     text = config.displayName,

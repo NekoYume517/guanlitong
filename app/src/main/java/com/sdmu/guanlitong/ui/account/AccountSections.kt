@@ -1,6 +1,7 @@
 package com.sdmu.guanlitong.ui.account
 
 import androidx.compose.runtime.Composable
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
 import com.sdmu.guanlitong.data.Account
 import com.sdmu.guanlitong.data.AccountStore
 import com.sdmu.guanlitong.data.SchoolService
@@ -23,6 +24,11 @@ data class AccountSectionScope(
     val onOpenSportsyunPassword: () -> Unit,
     val onSportsyunLoginSuccess: () -> Unit,
     val onGrabLoginChanged: () -> Unit,
+    /**
+     * 登录区嵌在账号页里，没有自己的 Scaffold；退出登录、登录成功这类结果
+     * 通过它弹到账号页底部的提示条上，而不是留在登录区里。
+     */
+    val feedback: TransientFeedbackState? = null,
 )
 
 typealias AccountSectionContent = @Composable (AccountSectionScope) -> Unit
@@ -51,16 +57,16 @@ object AccountSections {
 
     init {
         register("sdgy") { scope ->
-            SdgyLoginSection(account = scope.account, store = scope.store)
+            SdgyLoginSection(account = scope.account, store = scope.store, feedback = scope.feedback)
         }
         register("pu") { scope ->
-            PuLoginSection(service = scope.service, account = scope.account, store = scope.store)
+            PuLoginSection(service = scope.service, account = scope.account, store = scope.store, feedback = scope.feedback)
         }
         register("cx") { scope ->
-            CxLoginSection(service = scope.service, account = scope.account, store = scope.store)
+            CxLoginSection(service = scope.service, account = scope.account, store = scope.store, feedback = scope.feedback)
         }
         register("zhs") { scope ->
-            ZhsAccountSection(service = scope.service, account = scope.account, store = scope.store)
+            ZhsAccountSection(service = scope.service, account = scope.account, store = scope.store, feedback = scope.feedback)
         }
         register("sportsyun") { scope ->
             SportsyunAccountSection(
@@ -68,6 +74,7 @@ object AccountSections {
                 store = scope.store,
                 onChangePassword = scope.onOpenSportsyunPassword,
                 onLoginSuccess = scope.onSportsyunLoginSuccess,
+                feedback = scope.feedback,
             )
         }
     }

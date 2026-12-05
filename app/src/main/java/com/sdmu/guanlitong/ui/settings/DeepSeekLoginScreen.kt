@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -27,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -57,6 +55,8 @@ import com.sdmu.guanlitong.data.llm.DeepSeekLoginUrl
 import com.sdmu.guanlitong.data.llm.LlmConfigStore
 import com.sdmu.guanlitong.data.llm.DeepSeekLoginUrls
 import com.sdmu.guanlitong.data.llm.DeepSeekResult
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.WebPageLoading
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -147,6 +147,8 @@ fun DeepSeekLoginScreen(
     var beginLoading by remember { mutableStateOf(true) }
     var exchanging by remember { mutableStateOf(false) }
     var pageLoading by remember { mutableStateOf(true) }
+    // 登录页加载完过一次之后，之后的跳转只在顶部显示进度条，不再整屏转圈。
+    var pageShown by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
     var startKey by remember { mutableIntStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -354,12 +356,7 @@ fun DeepSeekLoginScreen(
             val current = attempt
             when {
                 beginLoading -> {
-                    Text(
-                        text = "正在连接 DeepSeek…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
+                    CenteredLoading(Modifier.fillMaxSize(), "正在连接 DeepSeek…")
                 }
                 error != null -> {
                     ErrorPane(
@@ -370,10 +367,7 @@ fun DeepSeekLoginScreen(
                     )
                 }
                 current != null -> {
-                    Column(Modifier.fillMaxSize()) {
-                        if (pageLoading || exchanging) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
+                    Box(Modifier.fillMaxSize()) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
                             factory = { ctx ->
@@ -392,6 +386,7 @@ fun DeepSeekLoginScreen(
                                             newProgress: Int,
                                         ) {
                                             pageLoading = newProgress < 100
+                                            if (newProgress >= 100) pageShown = true
                                         }
                                     }
                                     webView = this
@@ -399,6 +394,7 @@ fun DeepSeekLoginScreen(
                                 }
                             },
                         )
+                        WebPageLoading(loading = pageLoading || exchanging, pageShown = pageShown)
                     }
                 }
             }
@@ -430,7 +426,7 @@ private fun ErrorPane(
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onRetry) { Text("重试") }
             TextButton(onClick = onBack) { Text("返回") }
             Spacer(Modifier.width(0.dp))

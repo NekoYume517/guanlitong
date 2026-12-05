@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +66,12 @@ import com.sdmu.guanlitong.data.cx.CxSignResult
 import com.sdmu.guanlitong.data.cx.CxSignStore
 import com.sdmu.guanlitong.data.cx.gestureSuccessHistory
 import com.sdmu.guanlitong.data.cx.signAccountKey
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -95,8 +102,11 @@ fun CxGestureSignScreen(
     var points by remember { mutableStateOf(emptyList<Int>()) }
     var finger by remember { mutableStateOf<Offset?>(null) }
     var submitting by remember { mutableStateOf(false) }
-    // 只显示失败：成功由集成层 Toast「签到成功」，页面再显示一遍会重复。
-    var errorText by remember { mutableStateOf<String?>(null) }
+    // 只提示失败：成功由集成层 Toast「签到成功」，页面再显示一遍会重复。
+    // 用底部提示条而不是页面里的错误卡片：小屏上按钮之后也会被裁掉，提示条不会。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
 
     val lineColor = MaterialTheme.colorScheme.primary
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -106,7 +116,6 @@ fun CxGestureSignScreen(
         val code = CxGesturePattern.code(points)
         if (code.isEmpty() || submitting) return
         submitting = true
-        errorText = null
         scope.launch {
             val result = try {
                 repo.withSession { session ->
@@ -150,7 +159,7 @@ fun CxGestureSignScreen(
             }
             submitting = false
             // 失败时保留用户已划的图案，方便对照原因后直接重试。
-            errorText = if (result.success) null else failureText(result.message)
+            if (!result.success) feedback.show(failureText(result.message))
             onDone(result.success, result.message)
         }
     }
@@ -159,6 +168,7 @@ fun CxGestureSignScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -182,7 +192,7 @@ fun CxGestureSignScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp)
                 .padding(bottom = padding.calculateBottomPadding() + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
                 "从图案的第一个点按住，顺势划过其余点，抬手后点「确认签到」。",
@@ -200,24 +210,6 @@ fun CxGestureSignScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            // 结果反馈放在九宫格上方：底部按钮之后的位置在小屏上会被裁掉，
-            // 用户点完「确认签到」看不到任何变化。
-            errorText?.let { message ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.errorContainer)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                }
-            }
-
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -232,7 +224,6 @@ fun CxGestureSignScreen(
                             // 每次按下都是一次新手势：抬起后再按从第一个点重新来。
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
-                            errorText = null
                             points = CxGesturePattern.append(
                                 emptyList(),
                                 CxGesturePattern.hit(down.position.x, down.position.y, board),
@@ -311,7 +302,6 @@ fun CxGestureSignScreen(
                     onClick = {
                         points = emptyList()
                         finger = null
-                        errorText = null
                     },
                     enabled = !submitting && points.isNotEmpty(),
                     modifier = Modifier.weight(1f),
@@ -322,12 +312,9 @@ fun CxGestureSignScreen(
                     modifier = Modifier.weight(2f),
                 ) {
                     if (submitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Text(" 提交中…")
+                        InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("提交中…")
                     } else {
                         Text("确认签到")
                     }

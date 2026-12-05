@@ -223,13 +223,13 @@ fun ZhsMeetScreen(
                 top = padding.calculateTopPadding() + 8.dp,
                 bottom = 24.dp + padding.calculateBottomPadding(),
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "speed") {
                 Card(colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 )) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("上报速度", style = MaterialTheme.typography.titleSmall)
                         Text(
                             "见面课只认「第 N 分钟看过」的标记，速度就是两条之间的间隔。",
@@ -272,7 +272,7 @@ fun ZhsMeetScreen(
                     Card(colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     )) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(running.title, style = MaterialTheme.typography.titleSmall)
                             WavyProgress(
                                 progress = { running.fraction },
@@ -306,7 +306,7 @@ fun ZhsMeetScreen(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 )) {
                     Row(
-                        Modifier.fillMaxWidth().padding(14.dp),
+                        Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -334,7 +334,7 @@ fun ZhsMeetScreen(
                             if (item.totalMinutes > 0) {
                                 WavyProgress(
                                     progress = { item.percent / 100f },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                     waving = false,
                                 )
                             }
@@ -345,7 +345,7 @@ fun ZhsMeetScreen(
                             },
                             enabled = running == null && item.playable,
                         ) {
-                            Icon(Icons.Outlined.PlayArrow, contentDescription = null, Modifier.size(18.dp))
+                            Icon(Icons.Outlined.PlayArrow, contentDescription = null, Modifier.size(20.dp))
                             Spacer(Modifier.size(4.dp))
                             Text(
                                 when {

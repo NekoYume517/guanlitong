@@ -236,7 +236,7 @@ fun StudyBall(
                             }
                             .onSizeChanged { ctrl.capsuleSize = it }
                             // 给右上角徽标预留空间，避免被父层 clip/shape 裁掉。
-                            .padding(top = 6.dp, end = 6.dp),
+                            .padding(top = 8.dp, end = 8.dp),
                     ) {
                     Surface(
                         modifier = Modifier
@@ -323,9 +323,9 @@ fun StudyBall(
                         shadowElevation = 6.dp,
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             if (state.courseName.isNotBlank()) {
                                 Text(
@@ -357,14 +357,14 @@ fun StudyBall(
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(start = 6.dp),
+                                    modifier = Modifier.padding(start = 8.dp),
                                 )
                             }
                             LinearProgressIndicator(
                                 progress = { state.fraction.coerceIn(0f, 1f) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 3.dp)
+                                    .padding(top = 4.dp)
                                     .height(3.dp),
                             )
                         }
@@ -382,7 +382,7 @@ fun StudyBall(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.dp),
                             )
                         }
                     }
@@ -428,7 +428,7 @@ private fun CollapsedBall(
                     Icons.AutoMirrored.Filled.KeyboardArrowLeft
                 },
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }

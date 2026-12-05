@@ -63,6 +63,7 @@ import com.sdmu.guanlitong.data.cx.signAccountKey
 import com.sdmu.guanlitong.data.cx.successfulCheckinIds
 import com.sdmu.guanlitong.service.CxNotifySchedule
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.ui.components.WavyLoading
 import com.sdmu.guanlitong.ui.navigation.CxInboxDetailRequests
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
@@ -267,7 +268,7 @@ fun CxInboxScreen(
                         top = 8.dp,
                         bottom = 24.dp + padding.calculateBottomPadding(),
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     signRestriction?.let { active ->
                         item { CxSignRestrictionBanner(active) }
@@ -323,14 +324,8 @@ fun CxInboxScreen(
                         }
                     }
                     if (refreshing || list == null) {
-                        item {
-                            Text(
-                                if (list == null) "正在同步收件箱…" else "正在刷新…",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 4.dp),
-                            )
-                        }
+                        // 内容已在屏时原地刷新：顶部一条波浪进度条。
+                        item { WavyLoading(Modifier.fillMaxWidth()) }
                     }
                     error?.let { text ->
                         item {
@@ -413,7 +408,7 @@ private fun CxInboxCard(notice: CxNoticeEntity, onClick: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
                 Text(
@@ -427,7 +422,7 @@ private fun CxInboxCard(notice: CxNoticeEntity, onClick: () -> Unit) {
                 Icons.Outlined.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }

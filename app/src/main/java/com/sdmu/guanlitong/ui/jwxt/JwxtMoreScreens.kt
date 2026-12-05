@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.platform.LocalContext
@@ -26,13 +25,15 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +72,8 @@ import com.sdmu.guanlitong.data.jwxt.TeachingPlanItem
 import com.sdmu.guanlitong.data.jwxt.TextbookItem
 import com.sdmu.guanlitong.data.jwxt.TextbookOptions
 import com.sdmu.guanlitong.data.jwxt.WarningCategory
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.InlineLoading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -117,10 +120,12 @@ internal fun <T> SimpleJwxtPage(
     onBack: () -> Unit,
     onOpenWeb: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 页面要在内容之外（加载、提交时）发提示的话，把自己的宿主传进来共用同一个。 */
+    hostSnackbar: SnackbarHostState? = null,
     content: @Composable (T) -> Unit,
 ) {
     val usingGrab = access.source == JwxtSource.Grab
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = hostSnackbar ?: remember { SnackbarHostState() }
     var showLogin by remember { mutableStateOf(false) }
     val args = JwxtPageArgs(
         login.refreshToken, login.initialUsername, login.initialPassword, login.rememberInitial,
@@ -258,7 +263,7 @@ internal fun JwxtAcademicScreen(
     ) { status ->
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { AcademicHeader(status, studentId) }
             item { SectionTitle("培养方案完成度") }
@@ -328,7 +333,7 @@ private fun AcademicHeader(status: AcademicStatus, studentId: String) {
             } else 0f
             LinearProgressIndicator(
                 progress = { ratio },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)),
             )
             Spacer(Modifier.height(8.dp))
             Row {
@@ -345,7 +350,7 @@ private fun AcademicHeader(status: AcademicStatus, studentId: String) {
                 )
             }
             if (status.statTime.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     "统计时间 ${status.statTime}",
                     style = MaterialTheme.typography.labelSmall,
@@ -369,7 +374,7 @@ private fun CreditNodeCard(
         Modifier.fillMaxWidth().padding(start = (depth * 14).dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(
                 Modifier.fillMaxWidth().clickable {
                     expanded = !expanded
@@ -392,10 +397,10 @@ private fun CreditNodeCard(
                     tint = MaterialTheme.colorScheme.outline,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
                 progress = { ratio },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)),
             )
             if (expanded) {
                 node.children.forEach { child ->
@@ -404,11 +409,10 @@ private fun CreditNodeCard(
                 }
                 Spacer(Modifier.height(8.dp))
                 when (val detail = courses[node.id]) {
-                    null, DataState.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("正在加载课程", style = MaterialTheme.typography.bodySmall)
-                    }
+                    null, DataState.Loading -> CenteredLoading(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        "正在加载课程",
+                    )
                     is DataState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             detail.message,
@@ -435,7 +439,7 @@ private fun CreditNodeCard(
 
 @Composable
 private fun AcademicCourseRow(course: AcademicCourse) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
                 course.name,
@@ -461,11 +465,10 @@ private fun AcademicCourseRow(course: AcademicCourse) {
 @Composable
 private fun WarningSection(state: DataState<List<WarningCategory>>, onRetry: () -> Unit) {
     when (state) {
-        DataState.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp))
-            Text("正在加载预警", style = MaterialTheme.typography.bodySmall)
-        }
+        DataState.Loading -> CenteredLoading(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            "正在加载预警",
+        )
         is DataState.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 state.message,
@@ -487,7 +490,7 @@ private fun WarningSection(state: DataState<List<WarningCategory>>, onRetry: () 
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     )) {
-                        Column(Modifier.padding(14.dp)) {
+                        Column(Modifier.padding(16.dp)) {
                             Text(category.name, style = MaterialTheme.typography.bodyLarge)
                             if (category.requiredCredit.isNotBlank()) {
                                 Text(
@@ -497,7 +500,7 @@ private fun WarningSection(state: DataState<List<WarningCategory>>, onRetry: () 
                                 )
                             }
                             category.courses.forEach { course ->
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(8.dp))
                                 Row {
                                     Text(
                                         course.name,
@@ -704,7 +707,7 @@ private fun FilterRow(
             label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 10.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp),
         )
         val values = listOf("") + options.map { it.value }
         TabGroup(
@@ -722,7 +725,7 @@ private fun RetakeCard(course: RetakeCourse) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     )) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     course.name.ifBlank { course.code },
@@ -954,8 +957,8 @@ private fun TeachingPlanListPane(
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = onLocateOwnPlan, enabled = !locating) {
                 if (locating) {
-                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(6.dp))
+                    InlineLoading()
+                    Spacer(Modifier.width(8.dp))
                 }
                 Text("我的专业")
             }
@@ -986,7 +989,7 @@ private fun TeachingPlanListPane(
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(plans, key = { it.id }) { plan ->
                     TeachingPlanCard(
@@ -1028,7 +1031,7 @@ private fun TeachingPlanCard(
         ),
     ) {
         Row(
-            Modifier.padding(14.dp),
+            Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -1058,12 +1061,13 @@ private fun TeachingPlanCard(
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TeachingPlanDetailPane(
     access: JwxtAccess,
@@ -1092,43 +1096,22 @@ private fun TeachingPlanDetailPane(
         }
     }
 
-    Column(modifier.fillMaxSize()) {
-        Row(
-            // 二级详情页在 edge-to-edge 的 PageActivity 里自绘返回栏，必须自带状态栏 inset，
-            // 否则标题会和状态栏重叠；只给这一行加，下面滚动内容不重复加 padding。
-            Modifier.fillMaxWidth().statusBarsPadding()
-                .padding(start = 4.dp, end = 16.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回执行计划列表")
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    plan.major.ifBlank { "执行计划" },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                val meta = listOf(plan.grade, plan.years, plan.courseCount)
-                    .filter { it.isNotBlank() }
-                if (meta.isNotEmpty()) {
-                    Text(
-                        meta.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        when (val current = detail) {
-            DataState.Loading -> Row(
-                Modifier.fillMaxWidth().padding(24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("正在加载执行计划", style = MaterialTheme.typography.bodySmall)
-            }
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = { Text(plan.major.ifBlank { "执行计划" }) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回执行计划列表")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            when (val current = detail) {
+            DataState.Loading -> CenteredLoading(Modifier.fillMaxSize(), "正在加载执行计划")
 
             is DataState.Failed -> Row(
                 Modifier.fillMaxWidth().padding(16.dp),
@@ -1170,7 +1153,7 @@ private fun TeachingPlanDetailPane(
                             ) {
                                 Column(
                                     Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     summary.chunked(2).forEach { row ->
                                         Row(
@@ -1266,6 +1249,7 @@ private fun TeachingPlanDetailPane(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1281,7 +1265,7 @@ private fun PlanRequirement(node: CreditNode, depth: Int) {
 
 @Composable
 private fun PlanCourseRow(course: TeachingPlanCourse) {
-    Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 course.name.ifBlank { course.code.ifBlank { "未命名课程" } },
@@ -1499,7 +1483,7 @@ private fun TextbookCard(item: TextbookItem) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     )) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.name.ifBlank { "未命名教材" },
@@ -1577,17 +1561,17 @@ internal fun JwxtProfileScreen(
         }
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(profile.groups) { group ->
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 )) {
-                    Column(Modifier.padding(14.dp)) {
+                    Column(Modifier.padding(16.dp)) {
                         Text(group.title, style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(8.dp))
                         group.fields.forEach { field ->
-                            Row(Modifier.padding(vertical = 3.dp)) {
+                            Row(Modifier.padding(vertical = 4.dp)) {
                                 Text(
                                     field.label,
                                     style = MaterialTheme.typography.bodySmall,
@@ -1616,7 +1600,7 @@ private fun SectionTitle(text: String) {
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 6.dp),
+        modifier = Modifier.padding(top = 8.dp),
     )
 }
 

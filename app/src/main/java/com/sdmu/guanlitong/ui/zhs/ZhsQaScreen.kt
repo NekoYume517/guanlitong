@@ -13,6 +13,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -24,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.sdmu.guanlitong.data.zhs.ZhsCourse
 import com.sdmu.guanlitong.data.zhs.ZhsQuestion
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
+import com.sdmu.guanlitong.ui.components.connectSnackbar
 
 /**
  * 知到「课程问答」独立页：最热/最新、提问表单、AI 自动操作与问题列表。
@@ -43,11 +46,14 @@ fun ZhsQaScreen(
     val context = LocalContext.current
     val repo = remember(context) { ZhsRepository(context.applicationContext) }
     val qa = remember(course) { QaState() }
+    val snackbar = remember { SnackbarHostState() }
+    qa.feedback.connectSnackbar(snackbar)
     // 大标题在滚动时平滑收进标准标题栏；固定操作条留在栏下，问题列表参与嵌套滚动。
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(course.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },

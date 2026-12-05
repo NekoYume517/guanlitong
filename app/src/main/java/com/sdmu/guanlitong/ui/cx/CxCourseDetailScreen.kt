@@ -266,7 +266,7 @@ private fun ChapterList(
             top = 8.dp,
             bottom = 24.dp + bottomPadding,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { CxWorkAiCard() }
         item {
@@ -446,8 +446,8 @@ private fun TaskHeader(
                     enabled = pendingBrushable.isNotEmpty() && !state.running && !snapshot.loading,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Outlined.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("一键刷完本课程", modifier = Modifier.padding(start = 6.dp))
+                    Icon(Icons.Outlined.PlayCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text("一键刷完本课程", modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -507,7 +507,7 @@ private fun ChildCard(child: CxChildContent, onStartTask: (CxTaskCard) -> Unit) 
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                     Column(Modifier.weight(1f)) {
                         Text(

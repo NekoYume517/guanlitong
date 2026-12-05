@@ -47,11 +47,9 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -94,7 +92,9 @@ import com.sdmu.guanlitong.data.sdgy.SdgyAppEntry
 import com.sdmu.guanlitong.data.sdgy.SdgyAppGroup
 import com.sdmu.guanlitong.data.sdgy.SdgyAppsStore
 import com.sdmu.guanlitong.ui.components.FlowChipRow
+import com.sdmu.guanlitong.ui.components.InlineLoading
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.ui.components.WavyLoading
 import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
 import java.net.HttpURLConnection
 import java.net.URL
@@ -280,13 +280,13 @@ fun SdgyAppsContent(
 
     Column(modifier.fillMaxSize()) {
         if (refreshing) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            WavyLoading(Modifier.fillMaxWidth())
         }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (showAccountCard) {
                 item {
@@ -360,7 +360,7 @@ fun SdgyAppsContent(
                                 RefreshButton(refreshing, loggedIn) { refreshToken++ }
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         if (listStyle != null) {
                             UnifiedAppEntries(group.apps)
                         } else {
@@ -377,7 +377,7 @@ fun SdgyAppsContent(
                 items(shownGroups, key = { it.name }) { group ->
                     Column {
                         SectionTitle(group.name)
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         if (listStyle != null) {
                             UnifiedAppEntries(group.apps)
                         } else {
@@ -399,7 +399,7 @@ private fun AccountCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -413,7 +413,7 @@ private fun AccountCard(
             return@Card
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -470,7 +470,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(28.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
     )
 }
@@ -479,13 +479,13 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
 private fun ErrorCard(message: String, source: String, onRetry: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
         ),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(14.dp),
+            Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -493,7 +493,7 @@ private fun ErrorCard(message: String, source: String, onRetry: () -> Unit) {
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onErrorContainer,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     "功能列表没刷新出来",
@@ -553,15 +553,12 @@ private fun RefreshButton(
         modifier = Modifier.size(36.dp),
     ) {
         if (refreshing) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                strokeWidth = 2.dp,
-            )
+            InlineLoading()
         } else {
             Icon(
                 Icons.Outlined.Refresh,
                 contentDescription = "刷新功能列表",
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -611,7 +608,7 @@ private fun AppChip(
         Row(
             modifier = Modifier
                 .heightIn(min = 36.dp)
-                .padding(horizontal = 11.dp, vertical = 5.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (favorited) {
@@ -619,7 +616,7 @@ private fun AppChip(
                     Icons.Outlined.Star,
                     contentDescription = "已收藏",
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(4.dp))
             }
@@ -629,23 +626,23 @@ private fun AppChip(
                 remote != null -> Image(
                     bitmap = remote,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)),
+                    modifier = Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)),
                     contentScale = ContentScale.Crop,
                 )
                 page != null -> Icon(
                     page.icon(),
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
                 else -> Icon(
                     Icons.Outlined.Apps,
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = entry.name,
                 style = MaterialTheme.typography.labelLarge,
@@ -684,7 +681,7 @@ private fun AppCell(entry: SdgyAppEntry, modifier: Modifier, onOpen: (SdgyAppEnt
         modifier
             .clip(RoundedCornerShape(16.dp))
             .clickable { onOpen(entry) }
-            .padding(vertical = 4.dp, horizontal = 2.dp),
+            .padding(vertical = 4.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(
@@ -699,14 +696,14 @@ private fun AppCell(entry: SdgyAppEntry, modifier: Modifier, onOpen: (SdgyAppEnt
                     remote != null -> Image(
                         bitmap = remote,
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize().padding(6.dp),
+                        modifier = Modifier.fillMaxSize().padding(8.dp),
                         contentScale = ContentScale.Fit,
                     )
                     page != null -> Icon(
                         page.icon(),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                     else -> Text(
                         entry.name.firstOrNull()?.toString() ?: "·",
@@ -716,7 +713,7 @@ private fun AppCell(entry: SdgyAppEntry, modifier: Modifier, onOpen: (SdgyAppEnt
                 }
             }
         }
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             entry.name,
             style = MaterialTheme.typography.bodySmall,

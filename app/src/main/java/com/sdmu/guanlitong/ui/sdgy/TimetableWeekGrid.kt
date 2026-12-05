@@ -171,7 +171,8 @@ fun TimetableWeekGrid(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            // 时间栏只有 40dp，周次用不带空格的紧凑写法才放得下。
+                            // 时间栏只有 40dp，周次用不带空格的紧凑写法才放得下；
+                            // 左右内边距保持 2dp：取整到 4dp 后「第16周」这类两位数周次会被截断。
                             "第${week}周",
                             modifier = Modifier.width(TimeColumnWidth).padding(horizontal = 2.dp),
                             style = MaterialTheme.typography.labelSmall,
@@ -182,7 +183,7 @@ fun TimetableWeekGrid(
                         orderedDays.forEachIndexed { index, day ->
                             val date = dates.getOrNull(index)
                             val selected = date != null && date == selectedDate
-                            Box(Modifier.weight(1f).padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                                 Column(
                                     Modifier
                                         .fillMaxWidth()
@@ -192,7 +193,7 @@ fun TimetableWeekGrid(
                                             if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                                             else Color.Transparent
                                         )
-                                        .padding(vertical = 5.dp),
+                                        .padding(vertical = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Text(
@@ -211,7 +212,7 @@ fun TimetableWeekGrid(
                             }
                         }
                     }
-                    HorizontalDivider(Modifier.padding(horizontal = 6.dp), color = lineColor)
+                    HorizontalDivider(Modifier.padding(horizontal = 8.dp), color = lineColor)
 
                     Row(Modifier.fillMaxWidth().height(ROW_HEIGHT_DP.dp * maxSection)) {
                         // 竖线叠画在时间栏右缘，不占宽度，表头和课程的列严格对齐。
@@ -321,7 +322,7 @@ private fun CourseCard(
                     narrow -> 2.dp
                     else -> 3.dp
                 },
-                vertical = 6.dp,
+                vertical = 8.dp,
             ),
     ) {
         Text(
@@ -335,7 +336,7 @@ private fun CourseCard(
             overflow = TextOverflow.Ellipsis,
         )
         if (showTeacher) {
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 course.teacher,
                 style = MaterialTheme.typography.labelSmall,

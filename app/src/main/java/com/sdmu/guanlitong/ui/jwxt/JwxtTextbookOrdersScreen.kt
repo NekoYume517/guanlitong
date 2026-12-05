@@ -18,8 +18,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,7 +31,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +49,8 @@ import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import com.sdmu.guanlitong.data.jwxt.JwxtTextbookOrders
 import com.sdmu.guanlitong.data.jwxt.TextbookOptions
 import com.sdmu.guanlitong.data.jwxt.TextbookOrderItem
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.InlineLoading
 import com.sdmu.guanlitong.ui.components.TabGroup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,8 +87,8 @@ internal fun JwxtTextbookOrdersScreen(
     // 选中的学期和它是否是真实代码：代码选项才允许发服务端参数。
     var semester by rememberSaveable { mutableStateOf("" to false) }
     var options by remember(access) { mutableStateOf(TextbookOptions()) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    var noticeError by remember { mutableStateOf(false) }
+    // 预订/退订、刷新的结果是一次性提示：走页面底部的 Snackbar，不占页面内容。
+    val snackbar = remember { SnackbarHostState() }
     var pending by remember { mutableStateOf<TextbookOrderItem?>(null) }
     // 列表状态提到切换 tab 之外：只换内容，不回到顶部、不重建页面。
     val listState = rememberLazyListState()
@@ -108,7 +110,6 @@ internal fun JwxtTextbookOrdersScreen(
         if (items.isEmpty()) state = DataState.Loading
         val awaitingBefore = awaiting
         var message: String? = null
-        var asError = false
         try {
             // 只有真实代码选项才把选中的学年/学期发给服务端。
             val (year, term) = JwxtTextbookOrders.query(semester.first, semester.second)
@@ -132,7 +133,6 @@ internal fun JwxtTextbookOrdersScreen(
             } else if (awaitingBefore.isNotEmpty()) {
                 // 写操作可能已经落库，只是列表没刷出来：明确告诉用户去核对，不假装刷新成功。
                 message = "操作已提交，但列表刷新失败，请手动刷新确认教材状态"
-                asError = true
             } else {
                 message = "刷新失败，下面还是上次的结果"
             }
@@ -140,17 +140,13 @@ internal fun JwxtTextbookOrdersScreen(
             refreshing = false
             awaiting = emptySet()
         }
-        if (message != null) {
-            notice = message
-            noticeError = asError
-        }
+        if (message != null) snackbar.showSnackbar(message)
     }
 
     fun submit(item: TextbookOrderItem, ordered: Boolean) {
         if (!JwxtTextbookOrders.operationEnabled(item.classId, running.keys.toSet(), awaiting)) return
         pending = null
         running[item.classId] = true
-        notice = null
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -163,15 +159,13 @@ internal fun JwxtTextbookOrdersScreen(
                         RecentFeatureStore.get(context)
                             .recordCompletion(RecentCompletionSummary.JWXT_TEXTBOOK_ORDERED)
                     }
-                    notice = result.message
-                    noticeError = false
+                    snackbar.showSnackbar(result.message)
                     // 先按住这一行，再以服务端为准重新取列表；刷新结束前不允许再次提交。
                     awaiting = JwxtTextbookOrders.afterWriteSucceeded(awaiting, item.classId)
                     attempt++
                 } else {
                     // 业务失败：保留原状态，只显示服务端给的原因。
-                    notice = result.message
-                    noticeError = true
+                    snackbar.showSnackbar(result.message)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -179,8 +173,7 @@ internal fun JwxtTextbookOrdersScreen(
                 state = DataState.Failed("登录已过期")
             } catch (e: Exception) {
                 // 超时或连接中断时不知道服务端有没有落库，先刷新列表让用户核对。
-                notice = "结果不确定，已刷新列表，请核对教材状态"
-                noticeError = true
+                snackbar.showSnackbar("结果不确定，已刷新列表，请核对教材状态")
                 attempt++
             } finally {
                 running[item.classId] = false
@@ -198,6 +191,7 @@ internal fun JwxtTextbookOrdersScreen(
         onBack = onBack,
         onOpenWeb = onOpenWeb,
         modifier = modifier,
+        hostSnackbar = snackbar,
     ) {
         // 空 jxb_id 发不出写请求，重复 classId 会让列表 key 冲突，两者都不进入可操作列表。
         val operable = JwxtTextbookOrders.operableItems(items)
@@ -237,15 +231,6 @@ internal fun JwxtTextbookOrdersScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            notice?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (noticeError) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
@@ -273,29 +258,34 @@ internal fun JwxtTextbookOrdersScreen(
                 }
                 if (items.size < total) {
                     item {
-                        TextButton(onClick = {
-                            if (loadingMore) return@TextButton
-                            loadingMore = true
-                            scope.launch {
-                                try {
-                                    val (year, term) = JwxtTextbookOrders.query(semester.first, semester.second)
-                                    val next = withContext(Dispatchers.IO) {
-                                        (access.client(access.cookie()) ?: throw JwxtException("数据来源不可用"))
-                                            .fetchTextbookOrders(year, term, page + 1)
+                        if (loadingMore) {
+                            CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                        } else {
+                            TextButton(
+                                onClick = {
+                                    loadingMore = true
+                                    scope.launch {
+                                        try {
+                                            val (year, term) = JwxtTextbookOrders.query(semester.first, semester.second)
+                                            val next = withContext(Dispatchers.IO) {
+                                                (access.client(access.cookie()) ?: throw JwxtException("数据来源不可用"))
+                                                    .fetchTextbookOrders(year, term, page + 1)
+                                            }
+                                            items = items + next.items
+                                            total = next.total
+                                            page += 1
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                            // 保留已有结果，用户可以再点一次。
+                                        } finally {
+                                            loadingMore = false
+                                        }
                                     }
-                                    items = items + next.items
-                                    total = next.total
-                                    page += 1
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    // 保留已有结果，用户可以再点一次。
-                                } finally {
-                                    loadingMore = false
-                                }
+                                },
+                            ) {
+                                Text("加载更多")
                             }
-                        }) {
-                            Text(if (loadingMore) "正在加载…" else "加载更多")
                         }
                     }
                 }
@@ -334,7 +324,7 @@ private fun TextbookOrderCard(
         modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.course.ifBlank { "未命名课程" },
@@ -344,8 +334,8 @@ private fun TextbookOrderCard(
                 )
                 OutlinedButton(onClick = onToggle, enabled = !busy) {
                     if (busy) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(6.dp))
+                        InlineLoading()
+                        Spacer(Modifier.width(8.dp))
                     }
                     Text(
                         when {
@@ -375,7 +365,7 @@ private fun TextbookOrderCard(
                 )
             }
             if (item.books.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 item.books.forEach { line ->
                     Text(
                         line,

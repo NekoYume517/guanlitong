@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,7 +36,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,6 +73,10 @@ import com.sdmu.guanlitong.data.sdgy.SdgyRepository
 import com.sdmu.guanlitong.data.sdgy.SdgyFreeClassroomCodec
 import com.sdmu.guanlitong.data.sdgy.SdgyFreeClassroomContext
 import com.sdmu.guanlitong.data.sdgy.SdgyFreeClassroomQuery
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.CenteredMessage
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.theme.Dimens
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.components.MultiTabGroup
 import com.sdmu.guanlitong.ui.components.TabGroup
@@ -289,14 +291,12 @@ fun SdgyFreeClassroomScreen(
                         })
                     }
                     if (loadingMore) {
-                        item { Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                        } }
+                        item { CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
                     }
                     if (!hasMore && rooms.isNotEmpty()) {
                         item { Text("已显示全部结果", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) }
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
                     }
                 }
             }
@@ -410,7 +410,7 @@ internal fun ClassroomScheduleScreen(
             if (current != null && refreshing) {
                 // 与 IconButton 同为 48dp，刷新时标题不会左右跳动。
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    InlineLoading(size = Dimens.SizeM)
                 }
             } else {
                 IconButton(onClick = { tick++ }, enabled = !refreshing) {
@@ -424,9 +424,7 @@ internal fun ClassroomScheduleScreen(
                 when {
                     refreshing -> SdgyLoading("正在加载课表…")
                     isSdgyLoginProblem(error) -> LoginRequired(onLogin = onOpenAccount, serviceId = "sdgy")
-                    else -> Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        ErrorState(error.orEmpty(), onRetry = { tick++ })
-                    }
+                    else -> CenteredMessage(error.orEmpty(), onRetry = { tick++ })
                 }
             } else {
                 if (error != null) {
@@ -517,7 +515,7 @@ private fun ClassroomCard(room: String, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                Icon(Icons.Outlined.MeetingRoom, null, modifier = Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Outlined.MeetingRoom, null, modifier = Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.width(12.dp))
             Text(room, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -528,34 +526,20 @@ private fun ClassroomCard(room: String, onClick: () -> Unit) {
 
 @Composable
 private fun LoadingState() {
-    Row(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-        Spacer(Modifier.width(10.dp))
-        Text("正在查询空闲教室", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 24.dp), "正在查询空闲教室")
 }
 
 @Composable
 private fun EmptyState() {
-    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Outlined.MeetingRoom, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        Text("这个时段没有空闲教室", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.height(6.dp))
-        Text("可以更换日期或节次再查", color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium)
-    }
+    CenteredMessage(
+        "这个时段没有空闲教室，可以更换日期或节次再查",
+        Modifier.fillMaxWidth().padding(vertical = 24.dp),
+    )
 }
 
 @Composable
 private fun ErrorState(error: String, onRetry: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-            Button(onClick = onRetry) { Text("重试") }
-        }
-    }
+    CenteredMessage(error, Modifier.fillMaxWidth().padding(vertical = 24.dp), onRetry)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -574,7 +558,7 @@ private fun FilterSheet(context: SdgyFreeClassroomContext, date: LocalDate, less
         }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("筛选", style = MaterialTheme.typography.titleLarge)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

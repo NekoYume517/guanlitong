@@ -1,6 +1,5 @@
 package com.sdmu.guanlitong.ui.account
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,14 +10,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +42,9 @@ import com.sdmu.guanlitong.data.AccountDefaults
 import com.sdmu.guanlitong.data.AccountStore
 import com.sdmu.guanlitong.data.ApiClient
 import com.sdmu.guanlitong.data.CookieUtils
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.rememberNotifier
 import kotlinx.coroutines.launch
 
 /**
@@ -63,9 +62,12 @@ fun GrabLoginCard(
     modifier: Modifier = Modifier,
     onSignedOut: () -> Unit = {},
     showTitle: Boolean = true,
+    feedback: TransientFeedbackState? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 这张卡没有自己的 Scaffold：在账号页里用它的提示条，单独使用时退回 Toast。
+    val notify = rememberNotifier(feedback)
 
     var username by remember(account.username) { mutableStateOf(account.username) }
     var password by remember(account.username, account.hasPassword) {
@@ -76,10 +78,8 @@ fun GrabLoginCard(
         mutableStateOf(AccountDefaults.REMEMBER_PASSWORD)
     }
     var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var messageIsError by remember { mutableStateOf(false) }
-
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    // 校验挂在密码框上；地址没配属于配置问题，弹一次提示。
+    var passwordError by remember { mutableStateOf<String?>(null) }
 
     if (account.loggedIn) {
         LoggedInAccountCard(
@@ -90,7 +90,7 @@ fun GrabLoginCard(
                     CookieUtils.clearFor(ApiClient.normalizeBaseUrl(grabUrl))
                 }
                 store.signOut("grab", clearPassword = false)
-                toast("已退出抢课助手")
+                notify("已退出抢课助手")
                 onSignedOut()
             },
             modifier = modifier,
@@ -106,7 +106,7 @@ fun GrabLoginCard(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (showTitle) {
                 Text(
@@ -130,10 +130,15 @@ fun GrabLoginCard(
             )
             OutlinedTextField(
                 value = password,
-                onValueChange = { password = it },
+                onValueChange = {
+                    password = it
+                    if (it.isNotBlank()) passwordError = null
+                },
                 label = { Text("密码") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                isError = passwordError != null,
+                supportingText = passwordError?.let { error -> { Text(error) } },
                 visualTransformation = if (passwordVisible) {
                     VisualTransformation.None
                 } else {
@@ -156,7 +161,7 @@ fun GrabLoginCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = rememberPassword, onCheckedChange = { rememberPassword = it })
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = "记住密码",
                     style = MaterialTheme.typography.bodyMedium,
@@ -164,59 +169,21 @@ fun GrabLoginCard(
                 )
             }
 
-            message?.let { text ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = if (messageIsError) {
-                            Icons.Outlined.ErrorOutline
-                        } else {
-                            Icons.Outlined.CheckCircle
-                        },
-                        contentDescription = null,
-                        tint = if (messageIsError) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (messageIsError) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                    )
-                }
-            }
-
             Button(
                 onClick = {
                     val user = username.trim()
                     when {
-                        user.isBlank() || password.isBlank() -> {
-                            message = "请输入账号和密码"
-                            messageIsError = true
-                        }
+                        user.isBlank() || password.isBlank() -> passwordError = "请输入账号和密码"
 
-                        grabUrl.isBlank() -> {
-                            message = "还没配置抢课助手地址"
-                            messageIsError = true
-                        }
+                        grabUrl.isBlank() -> notify("还没配置抢课助手地址")
 
                         else -> {
+                            passwordError = null
                             loading = true
-                            message = null
                             scope.launch {
                                 val result = ApiClient.login(grabUrl, user, password)
                                 loading = false
-                                message = result.message
-                                messageIsError = !result.success
+                                notify(result.message)
                                 if (result.success) {
                                     val base = ApiClient.normalizeBaseUrl(grabUrl)
                                     result.cookie?.let { CookieUtils.inject(base, it) }
@@ -230,7 +197,7 @@ fun GrabLoginCard(
                                         store.forgetPassword("grab")
                                         store.markLoggedIn(serviceId = "grab", username = user)
                                     }
-                                    toast("登录成功")
+                                    notify("登录成功")
                                     onLoggedIn()
                                 }
                             }
@@ -241,12 +208,8 @@ fun GrabLoginCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(Modifier.width(10.dp))
+                    InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
+                    Spacer(Modifier.width(8.dp))
                 }
                 Text("登录抢课助手")
             }

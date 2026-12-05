@@ -78,7 +78,7 @@ fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
                 is MdBlock.Quote -> Box(
                     Modifier
                         .fillMaxWidth()
-                        .background(codeBg.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .background(codeBg.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Text(
@@ -90,7 +90,7 @@ fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
                 is MdBlock.Code -> Box(
                     Modifier
                         .fillMaxWidth()
-                        .background(codeBg, RoundedCornerShape(8.dp))
+                        .background(codeBg, RoundedCornerShape(10.dp))
                         .horizontalScroll(rememberScrollState())
                         .padding(12.dp),
                 ) {
@@ -100,7 +100,7 @@ fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
                         fontFamily = FontFamily.Monospace,
                     )
                 }
-                MdBlock.Divider -> HorizontalDivider(Modifier.padding(vertical = 2.dp))
+                MdBlock.Divider -> HorizontalDivider(Modifier.padding(vertical = 4.dp))
             }
         }
     }

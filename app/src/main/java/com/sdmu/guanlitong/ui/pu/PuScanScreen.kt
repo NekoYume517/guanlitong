@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +49,13 @@ import com.sdmu.guanlitong.data.pu.PuActivity
 import com.sdmu.guanlitong.data.pu.PuScan
 import com.sdmu.guanlitong.data.pu.PuScanResult
 import com.sdmu.guanlitong.data.pu.mask
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
 import com.sdmu.guanlitong.ui.components.QrScannerDialog
 import com.sdmu.guanlitong.ui.sdgy.SdgyKeyValueRow
 import com.sdmu.guanlitong.ui.sdgy.SdgyScaffold
@@ -94,7 +100,10 @@ fun PuScanScreen(
     var result by remember { mutableStateOf<PuScanResult?>(null) }
     var showRaw by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var actionMessage by remember { mutableStateOf<String?>(null) }
+    // 签到结果是一次性提示，走底部提示条，不在页面里留结果卡片。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
     var authLost by remember { mutableStateOf(false) }
 
     LaunchedEffect(listKey, store.loggedIn) {
@@ -116,7 +125,6 @@ fun PuScanScreen(
                 raw = text
                 result = PuScan.classify(text)
                 showRaw = false
-                actionMessage = null
                 scanning = false
             },
         )
@@ -127,10 +135,14 @@ fun PuScanScreen(
         selectedName = name
         result = null
         raw = null
-        actionMessage = null
     }
 
-    SdgyScaffold(title = "签到员扫码", onBack = onBack, modifier = modifier) { padding ->
+    SdgyScaffold(
+        title = "签到员扫码",
+        onBack = onBack,
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
         when {
             !store.loggedIn -> PuLoginPrompt(onOpenAccount, Modifier.fillMaxSize().padding(padding))
 
@@ -156,7 +168,7 @@ fun PuScanScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 SelectedActivityCard(
                     activityId = selectedId!!,
@@ -166,13 +178,8 @@ fun PuScanScreen(
                         selectedName = ""
                         result = null
                         raw = null
-                        actionMessage = null
                     },
                 )
-
-                if (actionMessage != null) {
-                    MessageCard(actionMessage.orEmpty()) { actionMessage = null }
-                }
 
                 if (result == null) {
                     ScanIdleCard(onScan = { scanning = true })
@@ -185,18 +192,17 @@ fun PuScanScreen(
                             onSignIn = {
                                 scope.launch {
                                     busy = true
-                                    actionMessage = null
                                     when (val outcome = puCall(context) {
                                         PuActions.signInFor(selectedId!!, r.uid)
                                     }) {
                                         is PuOutcome.Ok -> {
-                                            actionMessage = "签到成功：" .plus(summary(outcome.value))
+                                            feedback.show("签到成功：" .plus(summary(outcome.value)))
                                             result = null
                                             raw = null
                                         }
 
                                         is PuOutcome.AuthLost -> authLost = true
-                                        is PuOutcome.Fail -> actionMessage = outcome.detail ?: outcome.message
+                                        is PuOutcome.Fail -> feedback.show(outcome.detail ?: outcome.message)
                                     }
                                     busy = false
                                 }
@@ -211,18 +217,17 @@ fun PuScanScreen(
                             onSignIn = {
                                 scope.launch {
                                     busy = true
-                                    actionMessage = null
                                     when (val outcome = puCall(context) {
                                         PuActions.scanSignIn(selectedId!!, raw.orEmpty())
                                     }) {
                                         is PuOutcome.Ok -> {
-                                            actionMessage = "签到已提交：" .plus(summary(outcome.value))
+                                            feedback.show("签到已提交：" .plus(summary(outcome.value)))
                                             result = null
                                             raw = null
                                         }
 
                                         is PuOutcome.AuthLost -> authLost = true
-                                        is PuOutcome.Fail -> actionMessage = outcome.detail ?: outcome.message
+                                        is PuOutcome.Fail -> feedback.show(outcome.detail ?: outcome.message)
                                     }
                                     busy = false
                                 }
@@ -236,7 +241,7 @@ fun PuScanScreen(
                         )
                     }
 
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(4.dp))
                     OutlinedButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("重新扫描")
                     }
@@ -278,11 +283,10 @@ private fun ActivityPicker(
         SdgySectionTitle("选择要签到的活动")
 
         when {
-            loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.size(10.dp))
-                Text("正在获取可签到活动…", style = MaterialTheme.typography.bodyMedium)
-            }
+            loading -> CenteredLoading(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                "正在获取可签到活动…",
+            )
 
             error != null -> PuErrorState(error, onRetry = onRetry, modifier = Modifier.fillMaxWidth())
 
@@ -291,9 +295,9 @@ private fun ActivityPicker(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
-                Column(Modifier.padding(18.dp)) {
+                Column(Modifier.padding(16.dp)) {
                     Text("没有可签到的活动", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         "当前账号不是任何活动的签到员。可以由活动发起人在官方 App 里把你设为签到员，或直接在下方手填活动 ID 尝试。",
                         style = MaterialTheme.typography.bodySmall,
@@ -314,7 +318,7 @@ private fun ActivityPicker(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         ),
                     ) {
-                        Column(Modifier.padding(14.dp)) {
+                        Column(Modifier.padding(16.dp)) {
                             Text(
                                 a.name.ifBlank { "活动 ${a.id}" },
                                 style = MaterialTheme.typography.titleSmall,
@@ -371,7 +375,7 @@ private fun SelectedActivityCard(activityId: Long, name: String, onChange: () ->
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 "活动 ID $activityId",
                 style = MaterialTheme.typography.labelSmall,
@@ -380,27 +384,6 @@ private fun SelectedActivityCard(activityId: Long, name: String, onChange: () ->
             TextButton(onClick = onChange, contentPadding = PaddingValues(0.dp)) {
                 Text("更换活动")
             }
-        }
-    }
-}
-
-@Composable
-private fun MessageCard(text: String, onDismiss: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onDismiss) { Text("知道了") }
         }
     }
 }
@@ -422,15 +405,15 @@ private fun ScanIdleCard(onScan: () -> Unit) {
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(56.dp),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             Text("扫学生的签到码", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 "对准对方的「二维码签到」页面。扫到后确认即会真实提交到服务端。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             FilledTonalButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
                 Text("打开相机扫码")
             }
@@ -449,15 +432,15 @@ private fun ResultShell(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Surface(color = accent, shape = RoundedCornerShape(8.dp)) {
                 Text(
                     kind,
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             content()
         }
     }
@@ -479,7 +462,7 @@ private fun UserResultCard(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         SdgyKeyValueRow("账号", mask(result.username))
         SdgyKeyValueRow("UID", result.uid)
         Spacer(Modifier.height(12.dp))
@@ -489,13 +472,13 @@ private fun UserResultCard(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (busy) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                InlineLoading()
             } else {
                 Text("确认签到")
             }
         }
         if (message != null) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 message,
                 style = MaterialTheme.typography.labelMedium,
@@ -523,19 +506,19 @@ private fun ActivityResultCard(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         SdgyKeyValueRow("码内活动 ID", if (result.id > 0L) result.id.toString() else "（无）")
         SdgyKeyValueRow("码类型", result.type.toString())
         if (signedOutOfRange) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 "这个码不是签到类型（type=${result.type}），只能查看活动。",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(
                 onClick = onOpenActivity,
                 enabled = result.id > 0L,
@@ -549,14 +532,14 @@ private fun ActivityResultCard(
                 modifier = Modifier.weight(1f),
             ) {
                 if (busy) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    InlineLoading()
                 } else {
                     Text("确认签到")
                 }
             }
         }
         if (message != null) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 message,
                 style = MaterialTheme.typography.labelMedium,
@@ -581,13 +564,13 @@ private fun TextResultCard(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             "内容不匹配学生个人码（xyhui://user/…）或活动签到码格式。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         TextButton(onClick = onToggleRaw, contentPadding = PaddingValues(0.dp)) {
             Text(if (showRaw) "隐藏原始内容" else "查看原始内容")
         }
@@ -602,7 +585,7 @@ private fun TextResultCard(
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(12.dp),
                 )
             }
         }

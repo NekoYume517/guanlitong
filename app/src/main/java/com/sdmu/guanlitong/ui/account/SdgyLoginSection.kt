@@ -1,6 +1,5 @@
 package com.sdmu.guanlitong.ui.account
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +19,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +52,10 @@ import com.sdmu.guanlitong.data.sdgy.SdgySession
 import com.sdmu.guanlitong.data.sdgy.SdgySessionManager
 import com.sdmu.guanlitong.data.sdgy.SdgySessionState
 import com.sdmu.guanlitong.data.sdgy.SdgySessionStore
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.rememberNotifier
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.rememberNotifier
 import com.sdmu.guanlitong.ui.sdgy.sdgyMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -69,9 +71,12 @@ import kotlinx.coroutines.withContext
 internal fun SdgyLoginSection(
     account: Account,
     store: AccountStore,
+    feedback: TransientFeedbackState? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 登录区没有自己的 Scaffold：在账号页里用它的提示条，单独使用时退回 Toast。
+    val notify = rememberNotifier(feedback)
     val sessionStore = remember { SdgySessionStore(context) }
 
     var username by remember { mutableStateOf(account.username) }
@@ -79,15 +84,13 @@ internal fun SdgyLoginSection(
     var passwordVisible by remember { mutableStateOf(false) }
     var rememberPassword by remember { mutableStateOf(AccountDefaults.REMEMBER_PASSWORD) }
     var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var messageIsError by remember { mutableStateOf(false) }
+    // 「请输入账号和密码」是表单校验，挂在密码框上。
+    var passwordError by remember { mutableStateOf<String?>(null) }
     var resetPassword by remember { mutableStateOf<SdgyPasswordResetException?>(null) }
     var resetOldPassword by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf(sessionStore.lastError()) }
     var sessionReady by remember { mutableStateOf(sessionStore.load()?.hasSession == true) }
-
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
     LaunchedEffect(account.username) {
         if (account.username.isNotBlank() && username.isBlank()) username = account.username
@@ -112,14 +115,14 @@ internal fun SdgyLoginSection(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SdgyKickNotice()
 
         if (account.loggedIn) {
             when {
                 checking -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
+                    InlineLoading()
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = "正在检查登录状态…",
                         style = MaterialTheme.typography.bodySmall,
@@ -139,7 +142,6 @@ internal fun SdgyLoginSection(
                 name = account.displayName.ifBlank { account.username },
                 onSignOut = {
                     loading = true
-                    message = null
                     scope.launch {
                         try {
                             withContext(Dispatchers.IO) {
@@ -148,8 +150,7 @@ internal fun SdgyLoginSection(
                             store.signOut("sdgy", clearPassword = false)
                             sessionReady = false
                             statusError = null
-                            message = "已退出登录"
-                            messageIsError = false
+                            notify("已退出登录")
                         } finally {
                             loading = false
                         }
@@ -173,10 +174,15 @@ internal fun SdgyLoginSection(
         )
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it },
+            onValueChange = {
+                password = it
+                if (it.isNotBlank()) passwordError = null
+            },
             label = { Text("密码") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            isError = passwordError != null,
+            supportingText = passwordError?.let { error -> { Text(error) } },
             visualTransformation = if (passwordVisible) {
                 VisualTransformation.None
             } else {
@@ -208,7 +214,7 @@ internal fun SdgyLoginSection(
                     }
                 },
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 text = "记住密码，被顶号后自动重登",
                 style = MaterialTheme.typography.bodyMedium,
@@ -216,27 +222,14 @@ internal fun SdgyLoginSection(
             )
         }
 
-        message?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (messageIsError) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-            )
-        }
-
         Button(
             onClick = {
                 val user = username.trim()
                 if (user.isBlank() || password.isBlank()) {
-                    message = "请输入账号和密码"
-                    messageIsError = true
+                    passwordError = "请输入账号和密码"
                 } else {
+                    passwordError = null
                     loading = true
-                    message = null
                     resetPassword = null
                     scope.launch {
                         val deviceId = sessionStore.deviceId()
@@ -254,16 +247,13 @@ internal fun SdgyLoginSection(
                             )
                             sessionReady = saved
                             statusError = null
-                            message = if (saved) "登录成功" else "已登录，但没能保存，重启 App 后要重新登录"
-                            messageIsError = !saved
+                            notify(if (saved) "登录成功" else "已登录，但没能保存，重启 App 后要重新登录")
                         } catch (e: SdgyPasswordResetException) {
                             resetOldPassword = password
                             resetPassword = e
-                            message = "请先更换密码"
-                            messageIsError = true
+                            notify("请先更换密码")
                         } catch (e: SdgyException) {
-                            message = e.sdgyMessage()
-                            messageIsError = true
+                            notify(e.sdgyMessage())
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: java.io.IOException) {
@@ -274,15 +264,12 @@ internal fun SdgyLoginSection(
                                 sessionStore.setError(text)
                                 statusError = text
                                 sessionReady = false
-                                message = text
-                                messageIsError = true
+                                notify(text)
                             } else {
-                                message = "连不上山管服务器，联网后再试"
-                                messageIsError = true
+                                notify("连不上山管服务器，联网后再试")
                             }
                         } catch (e: Exception) {
-                            message = e.sdgyMessage()
-                            messageIsError = true
+                            notify(e.sdgyMessage())
                         } finally {
                             loading = false
                         }
@@ -293,12 +280,8 @@ internal fun SdgyLoginSection(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(10.dp))
+                InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(8.dp))
             }
             Text(
                 if (account.loggedIn) "重新登录山管 App" else "登录山管 App",
@@ -336,7 +319,7 @@ internal fun SdgyLoginSection(
                 statusError = null
                 sessionReady = false
                 resetPassword = null
-                toast("密码已更换，请用新密码登录")
+                notify("密码已更换，请用新密码登录")
             },
         )
     }
@@ -379,12 +362,15 @@ private fun SdgyKickNotice() {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(modifier = Modifier.padding(16.dp)) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.size(20.dp),
-            )
+            // 图标对齐标题首行的垂直中心（titleSmall 行高 20dp），而不是对齐整段文字。
+            Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(
@@ -413,12 +399,14 @@ private fun SdgyRetainedCard(text: String) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(modifier = Modifier.padding(16.dp)) {
-            Icon(
-                imageVector = Icons.Outlined.ErrorOutline,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.size(20.dp),
-            )
+            Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(

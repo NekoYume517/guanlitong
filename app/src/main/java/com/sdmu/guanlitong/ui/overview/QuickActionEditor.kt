@@ -169,7 +169,7 @@ fun QuickActionEditorSheet(
                 .navigationBarsPadding(),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -187,14 +187,14 @@ fun QuickActionEditorSheet(
                 TextButton(onClick = { if (!isReordering) pendingDismiss = true }) { Text("完成") }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             if (features.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(72.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text("添加快捷功能") }
             } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     // ReorderableItem 是自定义子 Layout，weight 不会传给外层 Row，必须显式给槽宽。
                     val gap = 8.dp
                     val tileWidth = (maxWidth - gap * (features.size - 1)) / features.size
@@ -256,7 +256,7 @@ fun QuickActionEditorSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 placeholder = { Text("搜索功能") },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 trailingIcon = if (query.isNotEmpty()) {
@@ -379,7 +379,7 @@ private fun EditorSelectedTile(
 ) {
     Box(modifier = modifier) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = if (highlighted) {
                 MaterialTheme.colorScheme.secondaryContainer
             } else {
@@ -394,8 +394,8 @@ private fun EditorSelectedTile(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    QuickActionIcon(feature = feature, size = 36.dp)
-                    Spacer(Modifier.height(7.dp))
+                    QuickActionIcon(feature = feature, size = 40.dp)
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         feature.title,
                         style = MaterialTheme.typography.labelMedium,
@@ -437,10 +437,10 @@ private fun EditorCandidateRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .clickable(enabled = selected || canAdd, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        QuickActionIcon(feature = feature, size = 36.dp)
+        QuickActionIcon(feature = feature, size = 40.dp)
         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(feature.title, style = MaterialTheme.typography.bodyLarge)
             Text(
@@ -471,7 +471,7 @@ private fun EditorCandidateRow(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -497,7 +497,7 @@ private fun QuickActionIcon(feature: ServiceFeature, size: androidx.compose.ui.u
                 bitmap = officialIcon,
                 contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(24.dp),
             )
         } else {
             Icon(

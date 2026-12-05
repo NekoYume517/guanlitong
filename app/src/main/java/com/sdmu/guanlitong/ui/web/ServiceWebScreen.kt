@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -23,7 +22,6 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.sdmu.guanlitong.data.CookieUtils
 import com.sdmu.guanlitong.data.SchoolService
+import com.sdmu.guanlitong.ui.components.WebPageLoading
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,6 +59,8 @@ fun ServiceWebScreen(
     // 可观察的「网页是否有历史」：由页面导航回调驱动，决定 BackHandler 是否接管。
     // 无历史时 enabled=false，手势/返回键交给 NavHost 的预测返回预览并弹栈。
     var canGoBack by remember { mutableStateOf(false) }
+    // 首屏加载完过一次之后，页面内跳转就只在顶部显示进度条，不再整屏转圈。
+    var pageShown by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -136,17 +137,11 @@ fun ServiceWebScreen(
             return@Scaffold
         }
 
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (progress in 1..99) {
-                LinearProgressIndicator(
-                    progress = { progress / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -177,6 +172,7 @@ fun ServiceWebScreen(
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
                                 progress = 100
+                                pageShown = true
                                 val landed = url ?: currentUrl
                                 currentUrl = landed
                                 canGoBack = view?.canGoBack() == true
@@ -213,6 +209,11 @@ fun ServiceWebScreen(
                         webView = this
                     }
                 },
+            )
+            WebPageLoading(
+                loading = progress in 1..99,
+                pageShown = pageShown,
+                progress = { progress / 100f },
             )
         }
     }

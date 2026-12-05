@@ -42,7 +42,7 @@ fun RatingPrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 .fillMaxSize()
                 .padding(padding),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { Lead("这门课的老师值不值得选，只有上过的人最清楚。评价只为帮同学在选课时做参考：不问「学到了多少」，只看老师怎么上课、怎么点名、怎么给分。所以我们会尽量少收集，并且只把结果留给要选课的同学看。") }
 

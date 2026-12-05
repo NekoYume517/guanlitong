@@ -76,7 +76,7 @@ fun UpdateDialog(
             icon = { Icon(Icons.Outlined.SystemUpdate, contentDescription = null) },
             title = { Text("发现新版本 ${state.info.version}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (state.info.notes.isNotBlank()) {
                         Column(
                             modifier = Modifier

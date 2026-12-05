@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -27,6 +26,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -70,6 +74,7 @@ import com.sdmu.guanlitong.data.cx.cxSignActionLabel
 import com.sdmu.guanlitong.data.cx.cxSignPageState
 import com.sdmu.guanlitong.data.cx.signAccountKey
 import com.sdmu.guanlitong.data.cx.successfulCheckinIds
+import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.navigation.CxInboxDetailRequests
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
@@ -126,7 +131,10 @@ fun CxSignScreen(
     // 只用于 debug 构建的扫描摘要，不额外发请求。
     var scanSummary by remember { mutableStateOf<CxSignScanResult?>(null) }
     var history by remember { mutableStateOf(emptyList<CxSignHistoryEntry>()) }
-    var pageMessage by remember { mutableStateOf<String?>(null) }
+    // 打开课程失败是一次性提示，走底部提示条。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
     var restriction by remember { mutableStateOf<CxSignRestriction?>(null) }
     var openingCourse by remember { mutableStateOf(false) }
 
@@ -161,7 +169,6 @@ fun CxSignScreen(
         if (scanning || !repo.loggedIn) return
         scanning = true
         scanError = null
-        pageMessage = null
         scope.launch {
             try {
                 val key = repo.withSession { signAccountKey(it) }
@@ -211,18 +218,17 @@ fun CxSignScreen(
     fun openCourse(entry: CxSignHistoryEntry) {
         if (entry.courseId.isBlank() || openingCourse) return
         openingCourse = true
-        pageMessage = null
         scope.launch {
             try {
                 val course = repo.courses().firstOrNull { it.courseId == entry.courseId }
                 if (course != null) {
                     onOpenCourse(course)
                 } else {
-                    pageMessage = "没找到这门课程，可能已经结课"
+                    feedback.show("没找到这门课程，可能已经结课")
                 }
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
-                pageMessage = e.cxMessage()
+                feedback.show(e.cxMessage())
             } finally {
                 openingCourse = false
             }
@@ -270,6 +276,7 @@ fun CxSignScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -304,8 +311,10 @@ fun CxSignScreen(
         }
 
         val pullState = rememberPullToRefreshState()
+        // 还没有内容可显示时，加载态由列表里正中的转圈承担；只有内容已在屏的重扫才用下拉刷新指示，避免双转圈。
+        val showPullIndicator = scanning && state.listState == CxSignListState.LIST
         PullToRefreshBox(
-            isRefreshing = scanning,
+            isRefreshing = showPullIndicator,
             onRefresh = ::scan,
             state = pullState,
             modifier = Modifier
@@ -314,7 +323,7 @@ fun CxSignScreen(
             indicator = {
                 PullToRefreshDefaults.LoadingIndicator(
                     state = pullState,
-                    isRefreshing = scanning,
+                    isRefreshing = showPullIndicator,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             },
@@ -327,7 +336,7 @@ fun CxSignScreen(
                     top = 8.dp,
                     bottom = 24.dp + padding.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
                     CxSignMonitorRow(
@@ -373,7 +382,7 @@ fun CxSignScreen(
                         )
                     }
 
-                    CxSignListState.LOADING -> item { CxSignLoadingRow() }
+                    CxSignListState.LOADING -> item { CxSignLoading() }
 
                     // 受限时横幅已经说明原因，不能再叠「暂无进行中的签到」误导用户。
                     CxSignListState.EMPTY -> if (restriction == null) item {
@@ -433,17 +442,6 @@ fun CxSignScreen(
                         )
                     }
                 }
-
-                pageMessage?.let { text ->
-                    item {
-                        Text(
-                            text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        )
-                    }
-                }
             }
         }
     }
@@ -465,7 +463,7 @@ private fun CxSignMonitorRow(monitorEnabled: Boolean, onOpenSettings: () -> Unit
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -483,7 +481,7 @@ private fun CxSignMonitorRow(monitorEnabled: Boolean, onOpenSettings: () -> Unit
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
             if (!monitorEnabled) {
@@ -505,24 +503,11 @@ private fun CxSignSectionTitle(text: String) {
 }
 
 @Composable
-private fun CxSignLoadingRow() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(18.dp),
-            strokeWidth = 2.dp,
-        )
-        Text(
-            "正在获取签到…",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+private fun CxSignLoading() {
+    CenteredLoading(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        text = "正在获取签到…",
+    )
 }
 
 /** 最近记录的一行：成功/失败用不同颜色区分，有课程 id 才可点回课程详情。 */
@@ -573,7 +558,7 @@ private fun CxSignHistoryCard(entry: CxSignHistoryEntry, onClick: () -> Unit) {
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = resultColor,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
             if (clickable) {
@@ -581,7 +566,7 @@ private fun CxSignHistoryCard(entry: CxSignHistoryEntry, onClick: () -> Unit) {
                     Icons.Outlined.ChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

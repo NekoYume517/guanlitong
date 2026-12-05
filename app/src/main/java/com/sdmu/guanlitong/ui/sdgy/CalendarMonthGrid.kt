@@ -95,7 +95,7 @@ fun CalendarMonthGrid(
                     )
                 }
             }
-            HorizontalDivider(Modifier.padding(horizontal = 6.dp), color = lineColor)
+            HorizontalDivider(Modifier.padding(horizontal = 8.dp), color = lineColor)
 
             weeks.forEachIndexed { index, week ->
                 // 今天所在的这一周，周次用主题色标出。
@@ -134,7 +134,7 @@ fun CalendarMonthGrid(
                 }
                 if (index < weeks.lastIndex) {
                     HorizontalDivider(
-                        Modifier.padding(start = WeekColumnWidth, end = 6.dp),
+                        Modifier.padding(start = WeekColumnWidth, end = 8.dp),
                         color = rowLineColor,
                     )
                 }
@@ -165,7 +165,7 @@ private fun DayCell(date: LocalDate, isToday: Boolean, inTerm: Boolean, marked: 
                 },
             )
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(4.dp))
         Box(
             Modifier
                 .size(5.dp)

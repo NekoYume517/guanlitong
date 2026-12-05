@@ -9,6 +9,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -25,6 +27,8 @@ import com.sdmu.guanlitong.data.zhs.ZhsAnswerPage
 import com.sdmu.guanlitong.data.zhs.ZhsCourse
 import com.sdmu.guanlitong.data.zhs.ZhsQuestion
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
 import kotlinx.coroutines.Job
 
 /**
@@ -41,11 +45,11 @@ internal class QaAnswerState {
 
     var draft by mutableStateOf("")
     var submitting by mutableStateOf(false)
-    var submitError by mutableStateOf<String?>(null)
-    var submitNotice by mutableStateOf<String?>(null)
+
+    /** 提交、AI 生成的结果：一次性提示，不留在页面里。 */
+    val feedback = TransientFeedbackState()
 
     var aiAnswerLoading by mutableStateOf(false)
-    var aiAnswerError by mutableStateOf<String?>(null)
     var aiAnswerJob: Job? = null
 
     fun cancelAiAnswer() {
@@ -72,11 +76,14 @@ fun ZhsQaAnswerScreen(
     val context = LocalContext.current
     val repo = remember(context) { ZhsRepository(context.applicationContext) }
     val qa = remember(questionId) { QaAnswerState() }
+    val snackbar = remember { SnackbarHostState() }
+    qa.feedback.connectSnackbar(snackbar)
     // 大标题在滚动时平滑收进标准标题栏；回答列表从顶栏下方滚过。
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(course.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },

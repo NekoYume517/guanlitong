@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -62,6 +61,13 @@ import com.sdmu.guanlitong.data.srun.SrunStore
 import com.sdmu.guanlitong.data.srun.SrunStatus
 import com.sdmu.guanlitong.data.srun.formatSrunBytes
 import com.sdmu.guanlitong.data.srun.srunMessage
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
+import com.sdmu.guanlitong.ui.theme.Dimens
 import com.sdmu.guanlitong.ui.format.formatMonthDayTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -98,8 +104,13 @@ fun SrunScreen(
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf<Job?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var messageIsError by remember { mutableStateOf(false) }
+    // 登录/注销结果是一次性提示，走底部提示条。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
+    // 「填写账号后才会保存」「请先填写账号和密码」是表单校验，挂在输入框上。
+    var usernameError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf(savedPassword == null) }
     var hasSavedPassword by remember { mutableStateOf(savedPassword != null) }
     val online = status?.portal?.online == true
@@ -122,8 +133,7 @@ fun SrunScreen(
     fun saveCredentials(remember: Boolean = rememberPassword) {
         val account = username.trim()
         if (account.isBlank()) {
-            message = "填写账号后才会保存"
-            messageIsError = true
+            usernameError = "填写账号后才会保存"
             return
         }
         // 账号编辑即保存；记住密码勾选时密码同样立即保存，取消只删密码，绝不动门户在线状态。
@@ -139,30 +149,24 @@ fun SrunScreen(
     fun login() {
         saveCredentials()
         val account = username.trim()
-        if (account.isBlank() || password.isBlank()) {
-            message = "请先填写账号和密码"
-            messageIsError = true
-            return
-        }
+        usernameError = if (account.isBlank()) "请先填写账号" else null
+        passwordError = if (password.isBlank()) "请先填写密码" else null
+        if (usernameError != null || passwordError != null) return
         busy = true
         progress = "正在登录"
-        message = null
         running = scope.launch {
             try {
                 val outcome = repository.login(account, password, rememberPassword) { attempt, total ->
                     // 第一次不用报次数；从第二次起让人知道还要等多久。
                     progress = if (attempt > 1) "第 $attempt 次尝试登录（共 $total 次）" else "正在登录"
                 }
-                message = loginMessage(outcome)
-                messageIsError = !outcome.online
+                feedback.show(loginMessage(outcome))
                 if (outcome.online) editing = false
             } catch (e: CancellationException) {
-                message = "已取消"
-                messageIsError = false
+                feedback.show("已取消")
                 throw e
             } catch (e: Throwable) {
-                message = e.srunMessage()
-                messageIsError = true
+                feedback.show(e.srunMessage())
             } finally {
                 busy = false
                 progress = null
@@ -176,19 +180,15 @@ fun SrunScreen(
     fun logout() {
         busy = true
         progress = "正在注销"
-        message = null
         running = scope.launch {
             try {
                 val result = repository.logout(username.trim())
-                message = result.message
-                messageIsError = !result.ok
+                feedback.show(result.message)
             } catch (e: CancellationException) {
-                message = "已取消"
-                messageIsError = false
+                feedback.show("已取消")
                 throw e
             } catch (e: Throwable) {
-                message = e.srunMessage()
-                messageIsError = true
+                feedback.show(e.srunMessage())
             } finally {
                 busy = false
                 progress = null
@@ -204,6 +204,7 @@ fun SrunScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -254,22 +255,28 @@ fun SrunScreen(
                             value = username,
                             onValueChange = {
                                 username = it
+                                if (it.isNotBlank()) usernameError = null
                                 if (!busy) saveCredentials()
                             },
                             label = { Text("账号") },
                             singleLine = true,
                             enabled = !busy,
+                            isError = usernameError != null,
+                            supportingText = usernameError?.let { error -> { Text(error) } },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
                             value = password,
                             onValueChange = {
                                 password = it
+                                if (it.isNotBlank()) passwordError = null
                                 if (!busy) saveCredentials()
                             },
                             label = { Text("密码") },
                             singleLine = true,
                             enabled = !busy,
+                            isError = passwordError != null,
+                            supportingText = passwordError?.let { error -> { Text(error) } },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
@@ -291,7 +298,7 @@ fun SrunScreen(
                                 },
                                 enabled = !busy,
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = "记住密码",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -321,8 +328,8 @@ fun SrunScreen(
 
                     progress?.let { text ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(10.dp))
+                            InlineLoading()
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = text,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -331,8 +338,6 @@ fun SrunScreen(
                             TextButton(onClick = { running?.cancel() }) { Text("取消") }
                         }
                     }
-
-                    message?.let { text -> MessageRow(text = text, isError = messageIsError) }
 
                     Button(
                         onClick = { login() },
@@ -402,7 +407,7 @@ private fun StatusCard(status: SrunStatus?, loading: Boolean) {
                     contentDescription = null,
                     tint = if (online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
@@ -410,11 +415,11 @@ private fun StatusCard(status: SrunStatus?, loading: Boolean) {
                     modifier = Modifier.weight(1f),
                 )
                 if (loading) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    InlineLoading(size = Dimens.SizeM)
                 }
             }
             if (subtitle != null) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
@@ -422,7 +427,7 @@ private fun StatusCard(status: SrunStatus?, loading: Boolean) {
                 )
             }
             if (online && portal != null) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 StatusRow("账号", portal.userName)
                 StatusRow("IP", portal.onlineIp)
                 StatusRow("在线设备", portal.deviceTotal)
@@ -430,7 +435,7 @@ private fun StatusCard(status: SrunStatus?, loading: Boolean) {
                 StatusRow("已用流量", formatSrunBytes(portal.allBytes))
             }
             if (reachable != null) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = if (reachable) "联网检测：能上网" else "联网检测：上不了网",
                     style = MaterialTheme.typography.bodySmall,
@@ -458,7 +463,7 @@ private fun StatusCard(status: SrunStatus?, loading: Boolean) {
 private fun StatusRow(label: String, value: String) {
     val text = value.takeUnless { it.isBlank() || it == "<nil>" } ?: return
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
@@ -470,11 +475,3 @@ private fun StatusRow(label: String, value: String) {
     }
 }
 
-@Composable
-private fun MessageRow(text: String, isError: Boolean) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-    )
-}

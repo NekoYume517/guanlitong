@@ -20,14 +20,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +56,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sdmu.guanlitong.data.jwxt.CaptchaOcr
 import com.sdmu.guanlitong.data.jwxt.JwxtLoginClient
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.rememberNotifier
+import com.sdmu.guanlitong.ui.theme.Dimens
 import kotlinx.coroutines.launch
 
 /**
@@ -76,8 +77,11 @@ fun JwxtLoginPanel(
     onLoggedIn: (username: String, password: String, remember: Boolean, cookies: String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenWeb: (() -> Unit)? = null,
+    feedback: TransientFeedbackState? = null,
 ) {
     val scope = rememberCoroutineScope()
+    // 面板没有自己的 Scaffold（嵌在账号页、登录弹窗或选课页里），结果用一次性提示。
+    val notify = rememberNotifier(feedback)
     val client = remember(serviceUrl) { JwxtLoginClient(serviceUrl) }
 
     var username by remember { mutableStateOf(initialUsername) }
@@ -87,19 +91,19 @@ fun JwxtLoginPanel(
 
     var captcha by remember { mutableStateOf<ImageBitmap?>(null) }
     var code by remember { mutableStateOf("") }
-    var hint by remember { mutableStateOf<String?>(null) }
+    // 验证码识别进度是验证码输入框旁的提示；必填校验挂在对应输入框上。
+    var captchaHint by remember { mutableStateOf<String?>(null) }
+    var usernameError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
+    var captchaError by remember { mutableStateOf<String?>(null) }
     var captchaLoading by remember { mutableStateOf(true) }
     var captchaNonce by remember { mutableIntStateOf(0) }
     var opened by remember { mutableStateOf(false) }
 
     var loggingIn by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var isError by remember { mutableStateOf(false) }
 
     LaunchedEffect(client, captchaNonce) {
         captchaLoading = true
-        isError = false
-        message = null
         // 换图后旧验证码一定失效，先清空，识别成功再填。
         code = ""
         try {
@@ -109,7 +113,7 @@ fun JwxtLoginPanel(
                 opened = true
             }
             if (client.alreadyLoggedIn) {
-                hint = "当前登录状态仍然有效，可以直接返回课表"
+                captchaHint = "当前登录状态仍然有效，可以直接返回课表"
                 return@LaunchedEffect
             }
 
@@ -118,23 +122,22 @@ fun JwxtLoginPanel(
             captcha = bitmap?.asImageBitmap()
             captchaLoading = false
             if (bitmap == null) {
-                hint = "验证码加载失败"
+                captchaError = "验证码加载失败"
                 return@LaunchedEffect
             }
 
-            hint = "正在识别验证码…"
+            captchaHint = "正在识别验证码…"
             val recognized = runCatching { CaptchaOcr.recognize(bytes) }.getOrDefault("")
             if (recognized.length == 6) {
                 code = recognized.lowercase()
-                hint = "已自动识别：$recognized（可修改）"
+                captchaHint = "已自动识别：$recognized（可修改）"
             } else if (recognized.isBlank()) {
-                hint = "没识别出来，请输入图片中的验证码"
+                captchaHint = "没识别出来，请输入图片中的验证码"
             } else {
-                hint = "识别结果「$recognized」不完整，请手动输入验证码"
+                captchaHint = "识别结果「$recognized」不完整，请手动输入验证码"
             }
         } catch (e: Exception) {
-            message = "验证码没加载出来，检查一下网络"
-            isError = true
+            captchaError = "验证码没加载出来，检查一下网络"
         } finally {
             captchaLoading = false
         }
@@ -144,35 +147,24 @@ fun JwxtLoginPanel(
         val user = username.trim()
         val pwd = password
         val captchaCode = code.trim()
-        when {
-            user.isBlank() || pwd.isBlank() -> {
-                message = "请输入账号和密码"
-                isError = true
-                return
-            }
-
-            captchaCode.isBlank() -> {
-                message = "请输入验证码"
-                isError = true
-                return
-            }
-        }
+        usernameError = if (user.isBlank()) "请输入学号" else null
+        passwordError = if (pwd.isBlank()) "请输入密码" else null
+        captchaError = if (captchaCode.isBlank()) "请输入验证码" else null
+        if (usernameError != null || passwordError != null || captchaError != null) return
 
         scope.launch {
             loggingIn = true
-            message = null
             try {
                 val result = client.login(user, pwd, captchaCode)
-                message = result.message
-                isError = !result.success
                 if (result.success) {
                     onLoggedIn(user, pwd, remember, result.cookies)
-                } else if (result.captchaWrong) {
-                    captchaNonce++
+                } else {
+                    // 账号密码错误不挂在输入框上：原因由服务端给，弹一次即可。
+                    notify(result.message)
+                    if (result.captchaWrong) captchaNonce++
                 }
             } catch (e: Exception) {
-                message = "登录没成功，再试一次"
-                isError = true
+                notify("登录没成功，再试一次")
             } finally {
                 loggingIn = false
             }
@@ -191,19 +183,29 @@ fun JwxtLoginPanel(
 
         OutlinedTextField(
             value = username,
-            onValueChange = { username = it },
+            onValueChange = {
+                username = it
+                if (it.isNotBlank()) usernameError = null
+            },
             label = { Text("学号") },
             singleLine = true,
+            isError = usernameError != null,
+            supportingText = usernameError?.let { error -> { Text(error) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
             modifier = Modifier.fillMaxWidth(),
         )
 
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it },
+            onValueChange = {
+                password = it
+                if (it.isNotBlank()) passwordError = null
+            },
             label = { Text("密码") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            isError = passwordError != null,
+            supportingText = passwordError?.let { error -> { Text(error) } },
             visualTransformation = if (passwordVisible) {
                 VisualTransformation.None
             } else {
@@ -232,10 +234,17 @@ fun JwxtLoginPanel(
                 value = code,
                 onValueChange = { value ->
                     code = value.filter { it.isLetterOrDigit() }.take(8)
+                    if (value.isNotBlank()) captchaError = null
                 },
                 label = { Text("验证码") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                isError = captchaError != null,
+                supportingText = {
+                    // 必填校验优先；否则显示识别进度。加载中不占位，避免高度跳动。
+                    val text = captchaError ?: captchaHint
+                    if (text != null && (captchaError != null || !captchaLoading)) Text(text)
+                },
                 modifier = Modifier.weight(1f),
             )
 
@@ -251,10 +260,7 @@ fun JwxtLoginPanel(
                 Box(contentAlignment = Alignment.Center) {
                     val bitmap = captcha
                     when {
-                        captchaLoading -> CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
+                        captchaLoading -> InlineLoading(size = Dimens.SizeM)
 
                         bitmap != null -> Image(
                             bitmap = bitmap,
@@ -284,7 +290,7 @@ fun JwxtLoginPanel(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(checked = remember, onCheckedChange = { remember = it })
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 text = "记住密码",
                 style = MaterialTheme.typography.bodyMedium,
@@ -292,28 +298,14 @@ fun JwxtLoginPanel(
             )
         }
 
-        hint?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        message?.let { LoginMessage(text = it, isError = isError) }
-
         Button(
             onClick = { submit() },
             enabled = !loggingIn && !captchaLoading && captcha != null,
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (loggingIn) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(10.dp))
+                InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(8.dp))
             }
             Text("登录教务系统")
         }
@@ -356,8 +348,8 @@ fun JwxtLoginDialog(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -387,22 +379,3 @@ fun JwxtLoginDialog(
     }
 }
 
-@Composable
-private fun LoginMessage(text: String, isError: Boolean) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(
-            imageVector = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
-            contentDescription = null,
-            tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-        )
-    }
-}

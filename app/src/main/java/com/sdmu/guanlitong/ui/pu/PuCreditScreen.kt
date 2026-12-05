@@ -101,7 +101,7 @@ fun PuCreditScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Modi
                 LazyColumn(
                     Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item { TotalCard(total = s.total.total, rawSum = s.rawSum) }
 
@@ -109,14 +109,14 @@ fun PuCreditScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Modi
                         item {
                             Card(
                                 Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                 ),
                             ) {
-                                Column(Modifier.padding(14.dp)) {
+                                Column(Modifier.padding(16.dp)) {
                                     SdgySectionTitle("按年聚合")
-                                    Spacer(Modifier.height(10.dp))
+                                    Spacer(Modifier.height(12.dp))
                                     YearBars(s.years.map { Triple(it.year, it.count, it.sum) })
                                 }
                             }
@@ -156,12 +156,12 @@ fun PuCreditScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Modi
 private fun TotalCard(total: Double, rawSum: Double) {
     Card(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
         ),
     ) {
-        Column(Modifier.padding(20.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Text(
                 "累计学时",
                 style = MaterialTheme.typography.labelMedium,
@@ -181,13 +181,13 @@ private fun TotalCard(total: Double, rawSum: Double) {
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Surface(
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Text(
                         "服务端统计：${creditText(total)} 学时",
                         style = MaterialTheme.typography.labelMedium,
@@ -228,7 +228,7 @@ private fun YearBars(years: List<Triple<String, Int, Double>>) {
                             .height(10.dp)
                             .background(
                                 MaterialTheme.colorScheme.surfaceContainerHighest,
-                                RoundedCornerShape(5.dp),
+                                RoundedCornerShape(6.dp),
                             ),
                     ) {
                         Box(
@@ -237,7 +237,7 @@ private fun YearBars(years: List<Triple<String, Int, Double>>) {
                                 .height(10.dp)
                                 .background(
                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                                    RoundedCornerShape(5.dp),
+                                    RoundedCornerShape(6.dp),
                                 ),
                         )
                     }

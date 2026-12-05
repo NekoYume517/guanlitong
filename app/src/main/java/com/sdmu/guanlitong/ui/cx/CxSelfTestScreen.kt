@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -57,6 +56,7 @@ import com.sdmu.guanlitong.data.cx.CxSelfTestPreviewCache
 import com.sdmu.guanlitong.data.cx.CxSelfTestRepository
 import com.sdmu.guanlitong.data.cx.CxSelfTestStatus
 import com.sdmu.guanlitong.data.cx.cxMessage
+import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -214,7 +214,7 @@ fun CxSelfTestScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -223,7 +223,7 @@ fun CxSelfTestScreen(
                     modifier = Modifier.weight(1f),
                 )
                 FilledTonalButton(onClick = onCreate) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.size(4.dp))
                     Text("新建自测")
                 }
@@ -264,7 +264,7 @@ fun CxSelfTestScreen(
                             top = 4.dp,
                             bottom = 24.dp + padding.calculateBottomPadding(),
                         ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         itemsIndexed(
                             list.sortedBy { if (it.status == CxSelfTestStatus.PENDING) 0 else 1 },
@@ -320,11 +320,7 @@ fun CxSelfTestScreen(
             onDismissRequest = {},
             title = { Text("进入自测") },
             text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.size(10.dp))
-                    Text("正在进入自测…")
-                }
+                CenteredLoading(modifier = Modifier.fillMaxWidth(), text = "正在进入自测…")
             },
             confirmButton = {},
         )
@@ -347,7 +343,7 @@ private fun SelfTestCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -359,7 +355,7 @@ private fun SelfTestCard(
                 Text(
                     "模拟\n自测",
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                 )
             }
             Column(Modifier.weight(1f)) {

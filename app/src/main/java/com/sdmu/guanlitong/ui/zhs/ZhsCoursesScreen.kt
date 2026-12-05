@@ -259,7 +259,7 @@ fun ZhsCoursesScreen(
                         top = 8.dp,
                         bottom = 24.dp + padding.calculateBottomPadding(),
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
                         CourseTabs(
@@ -352,7 +352,7 @@ private fun ZhsCourseCard(course: ZhsCourse, onClick: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -411,7 +411,7 @@ private fun ZhsCourseCard(course: ZhsCourse, onClick: () -> Unit) {
                         progress = { progress / 100f },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 2.dp),
+                            .padding(top = 4.dp),
                     )
                     Text(
                         "已学 $progress%",
@@ -485,7 +485,7 @@ private fun HomeworkContent(
                     top = 8.dp,
                     bottom = 24.dp + bottomPadding,
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(list) { item -> HomeworkCard(item) }
             }
@@ -516,7 +516,7 @@ private fun HomeworkCard(item: ZhsHomework) {
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     item.title,
                     style = MaterialTheme.typography.titleSmall,

@@ -1,19 +1,16 @@
 package com.sdmu.guanlitong.ui.account
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +37,9 @@ import com.sdmu.guanlitong.data.SchoolService
 import com.sdmu.guanlitong.data.cx.CxRepository
 import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.data.cx.maskPhone
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.rememberNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -58,8 +58,11 @@ fun CxLoginSection(
     account: Account?,
     store: AccountStore,
     modifier: Modifier = Modifier,
+    feedback: TransientFeedbackState? = null,
 ) {
     val context = LocalContext.current
+    // 登录区没有自己的 Scaffold：在账号页里用它的提示条，单独使用时退回 Toast。
+    val notify = rememberNotifier(feedback)
     val scope = rememberCoroutineScope()
     val sid = service.id
     val current = account ?: store.accountOf(sid)
@@ -73,16 +76,12 @@ fun CxLoginSection(
     var remembered by remember(sid) { mutableStateOf(savedPassword != null) }
     var passwordVisible by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var messageIsError by remember { mutableStateOf(false) }
+    // 「请输入手机号 / 密码」是表单校验，挂在对应输入框上。
+    var phoneError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
 
     // 只读快照：会话是否还在本机。登录/退出都会改 loading，重组时能拿到最新值。
     val sessionReady = repo.loggedIn
-
-    fun showError(text: String?) {
-        message = text ?: "登录失败"
-        messageIsError = true
-    }
 
     fun forget() {
         repo.forgetPassword()
@@ -105,8 +104,7 @@ fun CxLoginSection(
                     password = ""
                     rememberPassword = false
                     remembered = false
-                    message = "已退出登录"
-                    messageIsError = false
+                    notify("已退出登录")
                 },
             )
 
@@ -133,9 +131,14 @@ fun CxLoginSection(
 
         OutlinedTextField(
             value = phone,
-            onValueChange = { phone = it },
+            onValueChange = {
+                phone = it
+                if (it.isNotBlank()) phoneError = null
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("手机号") },
+            isError = phoneError != null,
+            supportingText = phoneError?.let { error -> { Text(error) } },
             placeholder = { Text("学习通登录手机号") },
             singleLine = true,
             enabled = !loading,
@@ -144,9 +147,14 @@ fun CxLoginSection(
 
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it },
+            onValueChange = {
+                password = it
+                if (it.isNotBlank()) passwordError = null
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("密码") },
+            isError = passwordError != null,
+            supportingText = passwordError?.let { error -> { Text(error) } },
             singleLine = true,
             enabled = !loading,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -180,47 +188,36 @@ fun CxLoginSection(
             )
         }
 
-        message?.let { text ->
-            Text(
-                text,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (messageIsError) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-            )
-        }
-
         Button(
             onClick = {
                 val user = phone.trim()
                 val pw = password
                 when {
-                    user.isEmpty() -> showError("请输入手机号")
-                    pw.isEmpty() -> showError("请输入密码")
-                    else -> scope.launch {
-                        loading = true
-                        message = null
-                        try {
-                            repo.login(user, pw, rememberPassword = rememberPassword)
-                            store.markLoggedIn(
-                                serviceId = sid,
-                                username = user,
-                                nickname = maskPhone(user),
-                            )
-                            remembered = rememberPassword
-                            phone = user
-                            if (!rememberPassword) password = ""
-                            message = "登录成功"
-                            messageIsError = false
-                            Toast.makeText(context, "登录成功", Toast.LENGTH_SHORT).show()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
-                            showError(e.cxMessage())
-                        } finally {
-                            loading = false
+                    user.isEmpty() -> phoneError = "请输入手机号"
+                    pw.isEmpty() -> passwordError = "请输入密码"
+                    else -> {
+                        phoneError = null
+                        passwordError = null
+                        scope.launch {
+                            loading = true
+                            try {
+                                repo.login(user, pw, rememberPassword = rememberPassword)
+                                store.markLoggedIn(
+                                    serviceId = sid,
+                                    username = user,
+                                    nickname = maskPhone(user),
+                                )
+                                remembered = rememberPassword
+                                phone = user
+                                if (!rememberPassword) password = ""
+                                notify("登录成功")
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
+                                notify(e.cxMessage() ?: "登录失败")
+                            } finally {
+                                loading = false
+                        }
                         }
                     }
                 }
@@ -229,12 +226,8 @@ fun CxLoginSection(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (loading) {
-                CircularProgressIndicator(
-                    Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(10.dp))
+                InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(8.dp))
             }
             Text(if (current.loggedIn) "重新登录学习通" else "登录学习通")
         }

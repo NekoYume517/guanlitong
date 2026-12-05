@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,7 @@ import com.sdmu.guanlitong.data.pu.PuCredStore
 import com.sdmu.guanlitong.data.pu.PuException
 import com.sdmu.guanlitong.data.pu.PuRuntime
 import com.sdmu.guanlitong.data.pu.puMessage
+import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
@@ -193,12 +195,13 @@ internal fun PuEmptyState(
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
 ) {
-    Box(modifier.padding(28.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
             if (action != null) {
                 Spacer(Modifier.height(12.dp))
@@ -280,7 +283,7 @@ internal fun PuActivityCard(
                 )
             },
             supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val place = activity.signPlace.ifBlank { activity.address }
                     if (place.isNotBlank()) PuActivityMetaRow(Icons.Outlined.Place, place)
                     PuActivityMetaRow(
@@ -293,7 +296,7 @@ internal fun PuActivityCard(
             trailingContent = {
                 Column(
                     horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (activity.credit > 0.0) PuCreditBadge(activity.credit)
                     if (trailing != null) {
@@ -367,7 +370,7 @@ internal fun PuCreditBadge(credit: Double) {
             "${creditText(credit)} 学时",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
 }
@@ -382,7 +385,7 @@ internal fun PuStatusChip(text: String) {
             text,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onTertiaryContainer,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             maxLines = 1,
         )
     }
@@ -472,23 +475,20 @@ internal fun PuListFooter(
     onLoadMore: () -> Unit,
     emptyHint: String = "没有更多了",
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when {
-            loadingMore -> Text(
-                "正在加载…",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            !hasMore -> Text(
+    when {
+        loadingMore -> CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        !hasMore -> Row(
+            Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(
                 emptyHint,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            else -> TextButton(onClick = onLoadMore) { Text("加载更多") }
+        }
+        else -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TextButton(onClick = onLoadMore) { Text("加载更多") }
         }
     }
 }

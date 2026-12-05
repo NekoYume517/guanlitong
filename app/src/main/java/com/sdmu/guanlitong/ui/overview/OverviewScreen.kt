@@ -112,8 +112,6 @@ import com.sdmu.guanlitong.data.QuickActionStore
 import com.sdmu.guanlitong.data.SchoolService
 import com.sdmu.guanlitong.data.ServiceCatalog
 import com.sdmu.guanlitong.data.ServiceFeature
-import com.sdmu.guanlitong.data.WidgetCardPadding
-import com.sdmu.guanlitong.data.WidgetCardPaddingSmall
 import com.sdmu.guanlitong.data.WidgetSize
 import com.sdmu.guanlitong.data.WidgetTitleGap
 import com.sdmu.guanlitong.data.WidgetTitleGapCompact
@@ -263,7 +261,7 @@ fun OverviewScreen(
                         Modifier
                     },
                 )
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 16.dp),
         ) {
             // 标题固定，不跟着小组件一起滚走。
             OverviewHeader(
@@ -499,7 +497,7 @@ fun OverviewScreen(
                         } else {
                             MaterialTheme.colorScheme.onErrorContainer
                         },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
@@ -1291,7 +1289,6 @@ private fun WidgetContent(
             // 宿主只提供圆角容器、背景与“点击进插件页”；内部布局完全由插件决定。
             val pageId = descriptor.pageId
             PluginWidgetFrame(
-                size = item.size,
                 spanY = item.rows,
                 onClick = pageId?.let { target ->
                     { PluginNavigator.open(context, pluginId, target) }
@@ -1393,7 +1390,6 @@ private fun WidgetContent(
  */
 @Composable
 private fun PluginWidgetFrame(
-    size: WidgetSize,
     spanY: Int,
     onClick: (() -> Unit)?,
     content: @Composable () -> Unit,
@@ -1410,7 +1406,7 @@ private fun PluginWidgetFrame(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(if (size == WidgetSize.Small) WidgetCardPaddingSmall else WidgetCardPadding),
+                .padding(16.dp),
         ) {
             content()
         }
@@ -1447,11 +1443,11 @@ internal fun WidgetCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
-                        start = WidgetCardPaddingSmall,
+                        start = 16.dp,
                         // 标题行右侧有 40dp 图标时，图标自带垂直留白，顶部内边距相应收紧。
-                        top = if (actionIcon != null) 0.dp else WidgetCardPaddingSmall,
-                        end = WidgetCardPaddingSmall,
-                        bottom = WidgetCardPaddingSmall,
+                        top = if (actionIcon != null) 0.dp else 16.dp,
+                        end = 16.dp,
+                        bottom = 16.dp,
                     ),
             ) {
                 WidgetTitle(
@@ -1470,7 +1466,7 @@ internal fun WidgetCard(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         content = content,
                     )
                 }
@@ -1479,13 +1475,13 @@ internal fun WidgetCard(
             Column(
                 modifier = if (compactHeader) {
                     Modifier.padding(
-                        start = WidgetCardPadding,
+                        start = 16.dp,
                         top = headerTopPadding,
-                        end = WidgetCardPadding,
-                        bottom = WidgetCardPaddingSmall,
+                        end = 16.dp,
+                        bottom = 16.dp,
                     )
                 } else {
-                    Modifier.padding(WidgetCardPadding)
+                    Modifier.padding(16.dp)
                 },
             ) {
                 WidgetTitle(
@@ -1543,7 +1539,7 @@ private fun WidgetTitle(
                     imageVector = actionIcon,
                     contentDescription = actionText ?: "编辑",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         } else if (actionContent != null) {
@@ -1641,9 +1637,9 @@ private fun TodayCoursesWidget(
                     jcTimes = timetable.jcTimes,
                     visibleCount = visible.size,
                     now = rememberNow().toLocalTime(),
-                    modifier = Modifier.padding(bottom = 6.dp),
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     visible.forEach { course ->
                         TodayCourseRow(
                             course = course,
@@ -1669,7 +1665,7 @@ private fun TodayCoursesWidget(
 private fun TodayCourseRow(course: Course, timeLabel: String?, compact: Boolean = false) {
     if (compact) {
         // 半宽卡片放不下三列：第一行课名占满，第二行「节次 | 开始时间」，左右边缘对齐。
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = course.name,
                 style = MaterialTheme.typography.titleSmall,
@@ -1740,7 +1736,7 @@ private fun PeriodChip(course: Course, width: Dp, compact: Boolean = false) {
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(9.dp),
+            shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.secondaryContainer,
         ) {
             Text(
@@ -1754,8 +1750,8 @@ private fun PeriodChip(course: Course, width: Dp, compact: Boolean = false) {
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 modifier = Modifier.padding(
-                    horizontal = if (compact) 3.dp else 6.dp,
-                    vertical = 5.dp,
+                    horizontal = if (compact) 4.dp else 8.dp,
+                    vertical = 4.dp,
                 ),
             )
         }
@@ -1880,7 +1876,7 @@ private fun NextClassWidget(
 
             else -> {
                 val visible = upcoming.take(if (size == WidgetSize.Medium) 2 else 3)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     visible.forEachIndexed { index, item ->
                         NextTimelineRow(
                             item = item,
@@ -1940,14 +1936,14 @@ private fun NextTimelineRow(
                     maxLines = 1,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = "${item.course.name} · ${startLabel(item, today)}",
@@ -2019,7 +2015,7 @@ private fun MiniActionTile(
         ) {
             FeatureGlyph(feature, accent, 16.dp)
         }
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = feature.title,
             style = MaterialTheme.typography.labelSmall,
@@ -2046,21 +2042,21 @@ private fun QuickActionTile(
     ) {
         Column(
             modifier = Modifier.padding(
-                vertical = if (compact) 9.dp else 12.dp,
+                vertical = if (compact) 8.dp else 12.dp,
                 horizontal = 4.dp,
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .size(if (compact) 28.dp else 36.dp)
+                    .size(if (compact) 32.dp else 40.dp)
                     .clip(CircleShape)
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                FeatureGlyph(feature, accent, if (compact) 16.dp else 19.dp)
+                FeatureGlyph(feature, accent, if (compact) 16.dp else 20.dp)
             }
-            Spacer(Modifier.height(if (compact) 4.dp else 7.dp))
+            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
             Text(
                 text = feature.title,
                 style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
@@ -2079,10 +2075,10 @@ private fun QuickActionCard(
 ) {
     val accent = accentOf(feature)
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -2096,9 +2092,9 @@ private fun QuickActionCard(
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                FeatureGlyph(feature, accent, 17.dp)
+                FeatureGlyph(feature, accent, 16.dp)
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = feature.title,
@@ -2193,9 +2189,9 @@ private fun SemesterWidget(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 WeekdayLoad(timetable)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 val weekCourses = timetable.coursesInWeek(timetable.currentWeek)
                 val updated = cached.savedAt
                     .takeIf { it > 0 }
@@ -2217,7 +2213,7 @@ private fun WeekdayLoad(timetable: Timetable) {
     val labels = listOf("一", "二", "三", "四", "五", "六", "日")
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         labels.forEachIndexed { index, label ->
             val count = weekCourses.count { it.dayOfWeek == index + 1 }
@@ -2242,7 +2238,7 @@ private fun WeekdayLoad(timetable: Timetable) {
                         )
                     }
                 }
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
@@ -2301,7 +2297,7 @@ private fun AccountsWidget(
             return@WidgetCard
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             services.forEach { service ->
                 // 唯一账号入口的状态跟随当前教务数据来源。
                 val account = accountOf(service, accounts, jwxtSource)
@@ -2314,7 +2310,7 @@ private fun AccountsWidget(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ServiceBadge(service = service, size = 32.dp)
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = service.name,
@@ -2385,7 +2381,7 @@ private fun WidgetGallery(
             }
             TextButton(onClick = onDismiss) { Text("完成") }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         LazyColumn(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -2406,7 +2402,7 @@ private fun WidgetGallery(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                             // 小号在首页是两块并排，预览也用同一条半宽。
                             val previewWidth = if (size == WidgetSize.Small) {
@@ -2416,7 +2412,7 @@ private fun WidgetGallery(
                             }
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
                                 descriptors.forEach { descriptor ->
                                     // 内置组件走 when 渲染，插件组件要求提供 overviewContent。
@@ -2505,7 +2501,7 @@ private fun WidgetPreview(
                     .semantics { contentDescription = "添加${descriptor.title}" },
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()

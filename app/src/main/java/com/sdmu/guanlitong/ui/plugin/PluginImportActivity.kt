@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import com.sdmu.guanlitong.plugin.PluginInstaller
 import com.sdmu.guanlitong.plugin.PluginPreview
+import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.theme.GuanLiTongTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -147,10 +147,10 @@ private fun ImportScreen(uri: Uri, onClose: () -> Unit) {
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
             when (val current = state) {
-                ImportState.Loading -> LoadingCard("正在读取插件包…")
-                is ImportState.Installing -> LoadingCard("正在添加插件…")
+                ImportState.Loading -> CenteredLoading(Modifier.fillMaxWidth(), "正在读取插件包…")
+                is ImportState.Installing -> CenteredLoading(Modifier.fillMaxWidth(), "正在添加插件…")
                 is ImportState.Invalid -> MessageCard(
                     title = "无法添加插件",
                     body = current.message,
@@ -175,23 +175,6 @@ private fun ImportScreen(uri: Uri, onClose: () -> Unit) {
 }
 
 @Composable
-private fun LoadingCard(text: String) {
-    Card(
-        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
-        Column(
-            Modifier.padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            CircularProgressIndicator()
-            Text(text, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
 private fun ConfirmCard(
     preview: PluginPreview,
     onConfirm: () -> Unit,
@@ -202,13 +185,13 @@ private fun ConfirmCard(
         modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        Column(Modifier.padding(22.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
             Text(
                 "添加插件「${manifest.name}」？",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             InfoRow("标识", manifest.id)
             InfoRow("版本", "v${manifest.version}")
             InfoRow("大小", formatSize(preview.sizeBytes))
@@ -253,9 +236,9 @@ private fun MessageCard(
         modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        Column(Modifier.padding(22.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 body,
                 style = MaterialTheme.typography.bodyMedium,
@@ -271,7 +254,7 @@ private fun MessageCard(
 
 @Composable
 private fun InfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium,

@@ -10,12 +10,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,19 +26,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.sdmu.guanlitong.data.sdgy.SdgyException
 import com.sdmu.guanlitong.data.sdgy.SdgyPasswordResetException
 import com.sdmu.guanlitong.data.sdgy.SdgyRepository
-import com.sdmu.guanlitong.ui.components.ExpressiveLoading
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.CenteredMessage
 import kotlinx.coroutines.CancellationException
 import org.json.JSONException
 import java.io.IOException
@@ -58,10 +54,13 @@ fun SdgyScaffold(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     actions: @Composable () -> Unit = {},
+    /** 页面要弹操作反馈时传入；不传则没有底部提示条。 */
+    snackbarHost: (@Composable () -> Unit)? = null,
     content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit,
 ) {
     Scaffold(
         modifier = modifier,
+        snackbarHost = { snackbarHost?.invoke() },
         topBar = {
             TopAppBar(
                 title = { Text(title) },
@@ -82,41 +81,20 @@ fun rememberSdgyRepository(): SdgyRepository {
     return remember(context) { SdgyRepository(context) }
 }
 
+/** 山管与第二课堂页面的整块加载态：正中转圈，下方一行说明。 */
 @Composable
 fun SdgyLoading(text: String = "加载中…", modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            ExpressiveLoading()
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    CenteredLoading(modifier, text)
 }
 
+/** 山管与第二课堂页面共用的空态 / 错误态；实现见 [CenteredMessage]。 */
 @Composable
 fun SdgyMessage(
     text: String,
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
 ) {
-    Box(modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            if (onRetry != null) {
-                Spacer(Modifier.height(12.dp))
-                androidx.compose.material3.TextButton(onClick = onRetry) { Text("重试") }
-            }
-        }
-    }
+    CenteredMessage(text, modifier, onRetry)
 }
 
 /** 把一段文本编码成二维码。纯离线生成，不上传任何内容。 */
@@ -143,7 +121,7 @@ fun QrImage(text: String, modifier: Modifier = Modifier, sizePx: Int = 720) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = "二维码",
-            modifier = Modifier.fillMaxSize().padding(10.dp),
+            modifier = Modifier.fillMaxSize().padding(12.dp),
         )
     }
 }

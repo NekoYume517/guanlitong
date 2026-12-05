@@ -119,7 +119,7 @@ internal fun CxSignWidget(size: WidgetSize, onOpen: () -> Unit) {
         onClick = onOpen,
     ) {
         when {
-            restriction != null -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            restriction != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("受限中", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = error)
                 val until = formatMonthDayTime(restriction.restrictionUntilMs)
                 Text(
@@ -152,7 +152,7 @@ private fun SignOngoing(size: WidgetSize, ongoing: List<CxSignBrief>, now: Long,
     if (size == WidgetSize.Small) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Ring(progress = ratio, color = accent, modifier = Modifier.size(52.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -192,7 +192,7 @@ private fun SignOngoing(size: WidgetSize, ongoing: List<CxSignBrief>, now: Long,
                     Text("分钟", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "${ongoing.size} 个进行中",
                     style = MaterialTheme.typography.labelMedium,
@@ -224,7 +224,7 @@ private fun SignOngoing(size: WidgetSize, ongoing: List<CxSignBrief>, now: Long,
 private fun SignLastResult(size: WidgetSize, snapshot: CxSignSnapshot) {
     val success = snapshot.lastResultLabel == "成功"
     val color = if (success) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = snapshot.lastResultLabel,
             style = MaterialTheme.typography.titleMedium,
@@ -272,7 +272,7 @@ internal fun CxInboxWidget(size: WidgetSize, onOpen: () -> Unit) {
                 val unread = summary.unread
                 val unreadColor = if (unread > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                 if (size == WidgetSize.Small) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = "$unread",
                             style = MaterialTheme.typography.headlineMedium,
@@ -301,15 +301,15 @@ internal fun CxInboxWidget(size: WidgetSize, onOpen: () -> Unit) {
                             text = if (unread > 0) " 条未读" else " 全部已读",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 3.dp),
+                            modifier = Modifier.padding(bottom = 4.dp),
                         )
                     }
                     if (unread > 0) {
-                        InboxStackedBar(groups, Modifier.padding(top = 6.dp))
+                        InboxStackedBar(groups, Modifier.padding(top = 8.dp))
                         InboxLegend(groups)
                     }
                     if (size == WidgetSize.Large) {
-                        Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             summary.latest.take(3).forEach { notice ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
@@ -370,9 +370,9 @@ private fun InboxLegend(groups: Map<CxInboxGroup, Int>) {
         CxInboxGroup.Work to MaterialTheme.colorScheme.tertiary,
         CxInboxGroup.Notice to MaterialTheme.colorScheme.secondary,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
         groups.entries.filter { it.value > 0 }.forEach { (group, count) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(colors.getValue(group)))
                 Text(
                     text = "${group.label} $count",
@@ -443,7 +443,7 @@ private fun GradeSmall(board: GradeBoard) {
         Text("暂无成绩", style = MaterialTheme.typography.bodyMedium)
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = top.grade.name,
@@ -487,7 +487,7 @@ private fun GradeMedium(board: GradeBoard, config: GradeWidgetConfig, fresh: Str
 
 @Composable
 private fun GradeLarge(board: GradeBoard, config: GradeWidgetConfig, fresh: String?) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GradeAverage(board, fresh)
         if (config.style == GradeWidgetStyle.Courses) {
             GradeRankingRows(board, limit = 6)
@@ -520,7 +520,7 @@ private fun GradeAverage(board: GradeBoard, fresh: String?) {
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 3.dp),
+            modifier = Modifier.padding(bottom = 4.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -538,7 +538,7 @@ private fun formatClock(ms: Long): String =
 
 @Composable
 private fun GradeRankingRows(board: GradeBoard, limit: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         board.ranking.take(limit).forEach { row ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RankBadge(row.rank, 24.dp)
@@ -610,7 +610,7 @@ private fun BucketBars(buckets: Map<ScoreBucket, Int>, height: Dp) {
     val barHeight = height - 26.dp
     Row(
         modifier = Modifier.fillMaxWidth().height(height),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         ScoreBucket.entries.forEachIndexed { index, bucket ->
@@ -624,7 +624,7 @@ private fun BucketBars(buckets: Map<ScoreBucket, Int>, height: Dp) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height((barHeight * (count.toFloat() / max)).coerceAtLeast(2.dp))
-                        .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                         .background(if (count == 0) MaterialTheme.colorScheme.outlineVariant else colors[index]),
                 )
                 Text(
@@ -716,10 +716,10 @@ private fun GradeWidgetDialog(
         text = {
             Column(
                 modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("学期", style = MaterialTheme.typography.labelMedium)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = semesterKey.isBlank(),
                         onClick = { semesterKey = "" },
@@ -797,7 +797,7 @@ internal fun PuWidget(size: WidgetSize, onOpen: () -> Unit) {
         val ratio = summary.creditRatio()
         val fresh = staleUpdateLabel(cached.savedAt)
         if (size == WidgetSize.Small) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = formatCredit(cached.totalCredit),
@@ -809,7 +809,7 @@ internal fun PuWidget(size: WidgetSize, onOpen: () -> Unit) {
                         text = " / ${formatCredit(summary.targetCredit)} 学时",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 3.dp),
+                        modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
                 LinearTape(ratio)
@@ -822,7 +822,7 @@ internal fun PuWidget(size: WidgetSize, onOpen: () -> Unit) {
                 )
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = formatCredit(cached.totalCredit),
@@ -834,14 +834,14 @@ internal fun PuWidget(size: WidgetSize, onOpen: () -> Unit) {
                         text = " / ${formatCredit(summary.targetCredit)} 学时",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 3.dp),
+                        modifier = Modifier.padding(bottom = 4.dp),
                     )
                     if (fresh != null) {
                         Text(
                             text = fresh,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(start = 6.dp, bottom = 3.dp),
+                            modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
                         )
                     }
                 }
@@ -851,9 +851,9 @@ internal fun PuWidget(size: WidgetSize, onOpen: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                PuCategoryBar(summary, Modifier.padding(top = 2.dp))
+                PuCategoryBar(summary, Modifier.padding(top = 4.dp))
                 if (size == WidgetSize.Large) {
-                    Column(modifier = Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         (summary.ongoing + summary.upcoming).take(3).forEach { activity ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -899,9 +899,9 @@ private fun PuCategoryBar(summary: PuSummary, modifier: Modifier) {
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(top = 4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
             slices.forEachIndexed { index, slice ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(colors[index % colors.size]))
                     Text(
                         text = "${slice.label} ${slice.count}",
@@ -953,7 +953,7 @@ internal fun CxStudyWidget(size: WidgetSize, onOpen: () -> Unit) {
             return@WidgetCard
         }
         if (size == WidgetSize.Small) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Ring(progress = ratio, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp)) {
                     Text(
                         text = statusLabel,
@@ -982,7 +982,7 @@ internal fun CxStudyWidget(size: WidgetSize, onOpen: () -> Unit) {
                 }
             }
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Ring(progress = ratio, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(76.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -999,7 +999,7 @@ internal fun CxStudyWidget(size: WidgetSize, onOpen: () -> Unit) {
                         }
                     }
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = courseName.ifBlank { "刷课任务" },
                         style = MaterialTheme.typography.titleSmall,
@@ -1172,7 +1172,7 @@ private fun Ring(
 /** 空态：主指标占位 + 如实说明，不画装饰图形。 */
 @Composable
 private fun EmptyHint(headline: String, title: String, caption: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(headline, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.outline)
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

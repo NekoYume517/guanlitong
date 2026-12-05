@@ -114,26 +114,26 @@ internal fun QuickActionsContent(
             // 窄的时候并排两列会把「成绩查询」这类四字标题压成省略号，改成整行入口。
             val narrow = maxWidth < 200.dp
             if (narrow) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     visible.forEachIndexed { index, feature ->
                         Entry(index, feature, Modifier.fillMaxWidth(), QuickActionKind.Mini)
                     }
                 }
             } else {
                 when (size) {
-                    WidgetSize.Small -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WidgetSize.Small -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         visible.forEachIndexed { index, feature ->
                             Entry(index, feature, Modifier.fillMaxWidth())
                         }
                     }
-                    WidgetSize.Medium -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    WidgetSize.Medium -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         visible.forEachIndexed { index, feature ->
                             Entry(index, feature, Modifier.weight(1f))
                         }
                     }
-                    WidgetSize.Large -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    WidgetSize.Large -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         visible.chunked(2).forEachIndexed { rowIndex, row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 row.forEachIndexed { columnIndex, feature ->
                                     Entry(rowIndex * 2 + columnIndex, feature, Modifier.weight(1f))
                                 }
@@ -167,8 +167,8 @@ internal fun QuickActionVisual(feature: ServiceFeature, kind: QuickActionKind) {
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ActionIcon(feature, accent, 24.dp, 14.dp)
-            Spacer(Modifier.width(6.dp))
+            ActionIcon(feature, accent, 24.dp, 16.dp)
+            Spacer(Modifier.width(8.dp))
             ActionText(feature.title, MaterialTheme.typography.labelSmall)
         }
         QuickActionKind.Tile -> Surface(
@@ -177,16 +177,16 @@ internal fun QuickActionVisual(feature: ServiceFeature, kind: QuickActionKind) {
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
+                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ActionIcon(feature, accent, 28.dp, 16.dp)
+                ActionIcon(feature, accent, 32.dp, 20.dp)
                 Spacer(Modifier.height(4.dp))
                 ActionText(feature.title, MaterialTheme.typography.labelSmall)
             }
         }
         QuickActionKind.Card -> Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -194,7 +194,7 @@ internal fun QuickActionVisual(feature: ServiceFeature, kind: QuickActionKind) {
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ActionIcon(feature, accent, 36.dp, 19.dp)
+                ActionIcon(feature, accent, 40.dp, 20.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     ActionText(feature.title, MaterialTheme.typography.titleSmall, FontWeight.Medium)

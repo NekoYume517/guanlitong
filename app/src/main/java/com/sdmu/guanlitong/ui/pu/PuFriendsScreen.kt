@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.pu.PuActions
 import com.sdmu.guanlitong.data.pu.PuFriend
 import com.sdmu.guanlitong.data.pu.asFriend
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.InlineLoading
 import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.sdgy.SdgyLoading
 import com.sdmu.guanlitong.ui.sdgy.SdgyScaffold
@@ -194,7 +195,7 @@ fun PuFriendsScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Mod
                         else -> LazyColumn(
                             Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             items(items, key = { it.uid }) { friend ->
                                 FriendRow(
@@ -245,7 +246,7 @@ private fun FriendRow(
         ),
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AvatarBadge(friend.nickname)
@@ -266,7 +267,7 @@ private fun FriendRow(
             }
             Spacer(Modifier.width(8.dp))
             if (busy) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                InlineLoading()
             } else {
                 OutlinedButton(onClick = onToggle) {
                     Text(if (friend.isFollowee) "取关" else "关注")
@@ -329,11 +330,7 @@ private fun FriendProfileDialog(
         text = {
             Column {
                 when {
-                    loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text("正在读取…", style = MaterialTheme.typography.bodySmall)
-                    }
+                    loading -> CenteredLoading(Modifier.fillMaxWidth(), "正在读取…")
 
                     error != null -> Text(
                         error!!,
@@ -357,7 +354,7 @@ private fun FriendProfileDialog(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(16.dp))
                         Text(
                             "UID $uid",
                             style = MaterialTheme.typography.labelSmall,
@@ -370,7 +367,7 @@ private fun FriendProfileDialog(
         confirmButton = {
             if (friend != null && !loading) {
                 if (busy) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    InlineLoading()
                 } else {
                     TextButton(onClick = { onToggle(friend!!) }) {
                         Text(if (friend!!.isFollowee) "取消关注" else "关注")

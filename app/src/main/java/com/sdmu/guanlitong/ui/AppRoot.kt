@@ -668,7 +668,7 @@ fun AppRoot(repository: AppRepository) {
                     .align(androidx.compose.ui.Alignment.BottomCenter)
                     .padding(
                         bottom = if (isRootPage) {
-                            with(density) { rootBottomBarHeightPx.toDp() } + 14.dp
+                            with(density) { rootBottomBarHeightPx.toDp() } + 16.dp
                         } else {
                             24.dp
                         },

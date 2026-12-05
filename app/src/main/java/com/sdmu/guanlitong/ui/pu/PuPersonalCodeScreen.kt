@@ -191,7 +191,7 @@ fun PuPersonalCodeScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
 
                     val fraction = (remaining.toFloat() / refreshSeconds.toFloat()).coerceIn(0f, 1f)
                     LinearProgressIndicator(
@@ -223,7 +223,7 @@ fun PuPersonalCodeScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             Row(
-                                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -237,7 +237,7 @@ fun PuPersonalCodeScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier
                         }
                     }
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(20.dp))
                     Text(
                         "让签到员用「签到员扫码」对准这个二维码，扫到即完成签到。二维码每 $refreshSeconds 秒自动更换，截图会过期。",
                         style = MaterialTheme.typography.labelSmall,

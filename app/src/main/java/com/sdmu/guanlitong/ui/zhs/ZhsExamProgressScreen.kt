@@ -92,7 +92,7 @@ fun ZhsExamProgressScreen(
                 .fillMaxSize()
                 .padding(padding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "summary") { SummaryCard(current) }
             if (current.aiQuestion.isNotBlank() || current.aiOptions.isNotEmpty()) {
@@ -125,7 +125,7 @@ private fun SummaryCard(state: ZhsExamTaskState) {
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.chapter.isNotBlank()) {
                 Text(
                     state.chapter,
@@ -256,7 +256,7 @@ private fun AiQuestionCard(state: ZhsExamTaskState) {
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 "当前题目",
                 style = MaterialTheme.typography.labelMedium,
@@ -271,7 +271,7 @@ private fun AiQuestionCard(state: ZhsExamTaskState) {
                 )
             }
             if (state.aiOptions.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     state.aiOptions.forEachIndexed { index, text ->
                         Text(
                             "${'A' + index}. $text",

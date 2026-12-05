@@ -1,6 +1,5 @@
 package com.sdmu.guanlitong.ui.account
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -72,6 +70,10 @@ import com.sdmu.guanlitong.data.pu.PuSchoolsApi
 import com.sdmu.guanlitong.data.pu.filterSchools
 import com.sdmu.guanlitong.data.pu.mask
 import com.sdmu.guanlitong.data.pu.puMessage
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.rememberNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -102,9 +104,12 @@ fun PuLoginSection(
     account: Account?,
     store: AccountStore,
     modifier: Modifier = Modifier,
+    feedback: TransientFeedbackState? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 登录区没有自己的 Scaffold：在账号页里用它的提示条，单独使用时退回 Toast。
+    val notify = rememberNotifier(feedback)
     val sid = service.id
     val current = account ?: store.accountOf(sid)
     // PuCredStore 由阶段 A 提供（§6.3），内部自己用 applicationContext 落 Keystore。
@@ -122,8 +127,10 @@ fun PuLoginSection(
     var passwordVisible by remember { mutableStateOf(false) }
     var rememberPassword by remember(sid) { mutableStateOf(AccountDefaults.REMEMBER_PASSWORD) }
     var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var messageIsError by remember { mutableStateOf(false) }
+    // 「请输入学号 / 密码 / 选择学校」是表单校验，挂在对应输入框上。
+    var usernameError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
+    var schoolError by remember { mutableStateOf<String?>(null) }
 
     // token 是否还在 Keystore 里。登录/退出会显式更新；账号态已登录但 token 丢失时，
     // 下面的 LaunchedEffect 会用保存的密码静默重登一次，成功后置 true 让提示卡消失。
@@ -136,11 +143,6 @@ fun PuLoginSection(
         if (PuRelogin.ensure(context.applicationContext)) {
             tokenReady = true
         }
-    }
-
-    fun showError(text: String?) {
-        message = text ?: "登录失败"
-        messageIsError = true
     }
 
     // 学校列表一次取全量，本地搜索；打开对话框时才拉取，列表为空才请求。
@@ -211,8 +213,7 @@ fun PuLoginSection(
                         store.signOut(sid, clearPassword = false)
                         tokenReady = false
                         password = ""
-                        message = "已退出登录"
-                        messageIsError = false
+                        notify("已退出登录")
                         loading = false
                     }
                 },
@@ -230,9 +231,14 @@ fun PuLoginSection(
 
         OutlinedTextField(
             value = username,
-            onValueChange = { username = it },
+            onValueChange = {
+                username = it
+                if (it.isNotBlank()) usernameError = null
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("学号 / 账号") },
+            isError = usernameError != null,
+            supportingText = usernameError?.let { error -> { Text(error) } },
             placeholder = { Text("第二课堂登录账号") },
             singleLine = true,
             enabled = !loading,
@@ -240,9 +246,14 @@ fun PuLoginSection(
 
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it },
+            onValueChange = {
+                password = it
+                if (it.isNotBlank()) passwordError = null
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("密码") },
+            isError = passwordError != null,
+            supportingText = passwordError?.let { error -> { Text(error) } },
             singleLine = true,
             enabled = !loading,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -264,7 +275,11 @@ fun PuLoginSection(
         SchoolSelectionField(
             schoolName = selectedSchool.name,
             enabled = !loading,
-            onClick = { schoolDialogOpen = true },
+            onClick = {
+                schoolError = null
+                schoolDialogOpen = true
+            },
+            isError = schoolError != null,
         )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -280,23 +295,11 @@ fun PuLoginSection(
                     }
                 },
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 "记住密码（密钥库加密保存，仅用于本页重新登录）",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        message?.let { text ->
-            Text(
-                text,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (messageIsError) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
             )
         }
 
@@ -306,49 +309,51 @@ fun PuLoginSection(
                 val pw = password
                 val goId = selectedSchool.goId.toLongOrNull()?.takeIf { it > 0L }
                 when {
-                    user.isEmpty() -> showError("请输入学号或账号")
-                    pw.isEmpty() -> showError("请输入密码")
-                    goId == null -> showError("请选择学校")
-                    else -> scope.launch {
-                        loading = true
-                        message = null
-                        try {
-                            val session = PuLoginApi.login(user, pw, goId)
-                            // 先落 token，再落账号态：任何一步失败都不会留下「已登录但没有 token」的组合。
-                            cred.save(session)
-                            if (rememberPassword) {
-                                store.rememberPassword(sid, pw)
-                            } else {
-                                store.forgetPassword(sid)
-                            }
-                            store.markLoggedIn(
-                                serviceId = sid,
-                                username = session.account.ifBlank { user },
-                                nickname = session.name,
-                                password = if (rememberPassword) pw else null,
-                            )
-                            username = session.account.ifBlank { user }
-                            password = if (rememberPassword) pw else ""
-                            tokenReady = true
-                            message = "登录成功，正在同步账号信息"
-                            messageIsError = false
-                            Toast.makeText(context, "登录成功", Toast.LENGTH_SHORT).show()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: PuException) {
-                            if (e.code == 401) {
-                                // 登录被拒：清掉残留的旧 token / 旧账号态，提示用服务端原因。
-                                runCatching { cred.clear() }
-                                runCatching { store.signOut(sid, clearPassword = false) }
-                                tokenReady = false
-                                showError(e.message?.takeIf { it.isNotBlank() } ?: PU_LOGIN_LOST)
-                            } else {
-                                showError(e.puMessage())
-                            }
-                        } catch (e: Throwable) {
-                            showError(e.puMessage())
-                        } finally {
-                            loading = false
+                    user.isEmpty() -> usernameError = "请输入学号或账号"
+                    pw.isEmpty() -> passwordError = "请输入密码"
+                    goId == null -> schoolError = "请选择学校"
+                    else -> {
+                        usernameError = null
+                        passwordError = null
+                        schoolError = null
+                        scope.launch {
+                            loading = true
+                            try {
+                                val session = PuLoginApi.login(user, pw, goId)
+                                // 先落 token，再落账号态：任何一步失败都不会留下「已登录但没有 token」的组合。
+                                cred.save(session)
+                                if (rememberPassword) {
+                                    store.rememberPassword(sid, pw)
+                                } else {
+                                    store.forgetPassword(sid)
+                                }
+                                store.markLoggedIn(
+                                    serviceId = sid,
+                                    username = session.account.ifBlank { user },
+                                    nickname = session.name,
+                                    password = if (rememberPassword) pw else null,
+                                )
+                                username = session.account.ifBlank { user }
+                                password = if (rememberPassword) pw else ""
+                                tokenReady = true
+                                notify("登录成功")
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: PuException) {
+                                if (e.code == 401) {
+                                    // 登录被拒：清掉残留的旧 token / 旧账号态，提示用服务端原因。
+                                    runCatching { cred.clear() }
+                                    runCatching { store.signOut(sid, clearPassword = false) }
+                                    tokenReady = false
+                                    notify(e.message?.takeIf { it.isNotBlank() } ?: PU_LOGIN_LOST)
+                                } else {
+                                    notify(e.puMessage())
+                                }
+                            } catch (e: Throwable) {
+                                notify(e.puMessage())
+                            } finally {
+                                loading = false
+                        }
                         }
                     }
                 }
@@ -357,12 +362,8 @@ fun PuLoginSection(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (loading) {
-                CircularProgressIndicator(
-                    Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(10.dp))
+                InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(8.dp))
             }
             Text(if (current.loggedIn) "重新登录第二课堂" else "登录第二课堂")
         }
@@ -380,18 +381,20 @@ fun PuLoginSection(
 private fun TokenNotice() {
     Card(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
         ),
     ) {
         Row(Modifier.padding(16.dp)) {
-            Icon(
-                Icons.Outlined.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.size(20.dp),
-            )
+            Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(
@@ -417,19 +420,21 @@ private fun TokenNotice() {
 private fun StaleTokenCard() {
     Card(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
         ),
     ) {
-        Row(Modifier.padding(14.dp)) {
-            Icon(
-                Icons.Outlined.ErrorOutline,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
+        Row(Modifier.padding(16.dp)) {
+            Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Outlined.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Column {
                 Text(
                     "账号已登录，需要重新验证",
@@ -437,7 +442,7 @@ private fun StaleTokenCard() {
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     "账号信息已保留，重新输入密码登录即可恢复。",
                     style = MaterialTheme.typography.bodySmall,
@@ -453,6 +458,7 @@ private fun SchoolSelectionField(
     schoolName: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    isError: Boolean = false,
 ) {
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -464,7 +470,10 @@ private fun SchoolSelectionField(
             label = { Text("学校") },
             leadingIcon = { Icon(Icons.Outlined.School, contentDescription = null) },
             trailingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            supportingText = { Text("默认山东管理学院，可按校名或拼音首字母搜索更换。") },
+            isError = isError,
+            supportingText = {
+                Text(if (isError) "请选择学校" else "默认山东管理学院，可按校名或拼音首字母搜索更换。")
+            },
             singleLine = true,
         )
         Box(
@@ -512,10 +521,9 @@ private fun SchoolSearchDialog(
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 )
                 when {
-                    loading && schools.isEmpty() -> Box(
+                    loading && schools.isEmpty() -> CenteredLoading(
                         Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp) }
+                    )
 
                     error != null && schools.isEmpty() -> Column(
                         Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -544,7 +552,7 @@ private fun SchoolSearchDialog(
                                         group,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                                     )
                                 }
                                 items(items, key = { it.goId }) { school ->

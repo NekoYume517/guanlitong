@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -65,6 +65,8 @@ import com.sdmu.guanlitong.data.pu.PuActions
 import com.sdmu.guanlitong.data.pu.PuActivity
 import com.sdmu.guanlitong.data.pu.PuSignEntry
 import com.sdmu.guanlitong.data.pu.PuSignStatus
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.theme.Dimens
 import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
 import com.sdmu.guanlitong.ui.sdgy.SdgyLoading
 import com.sdmu.guanlitong.ui.sdgy.hasPermission
@@ -104,7 +106,6 @@ fun PuActivityDetailScreen(
 
     var busy by remember { mutableStateOf(false) }
     var locating by remember { mutableStateOf(false) }
-    var actionMessage by remember { mutableStateOf<String?>(null) }
     var address by remember { mutableStateOf("") }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -135,7 +136,6 @@ fun PuActivityDetailScreen(
     fun runAction(successText: String, onSuccess: () -> Unit = {}, block: suspend () -> Unit) {
         scope.launch {
             busy = true
-            actionMessage = null
             when (val r = puCall(context) { block() }) {
                 is PuOutcome.Ok -> {
                     onSuccess()
@@ -143,7 +143,7 @@ fun PuActivityDetailScreen(
                     refresh++
                 }
                 is PuOutcome.AuthLost -> authLost = true
-                is PuOutcome.Fail -> actionMessage = r.detail ?: r.message
+                is PuOutcome.Fail -> toast(context, r.detail ?: r.message)
             }
             busy = false
         }
@@ -238,10 +238,6 @@ fun PuActivityDetailScreen(
                         )
                     }
 
-                    if (actionMessage != null) {
-                        item { ActionMessageCard(actionMessage.orEmpty()) { actionMessage = null } }
-                    }
-
                     item {
                         ActionSection(
                             busy = busy,
@@ -334,7 +330,7 @@ private fun ActivitySummary(activity: PuActivity, status: PuSignStatus?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             activity.statusChipText?.let { PuStatusChip(it) }
             activity.categoryNameText?.let { PuTagChip(it) }
@@ -370,7 +366,7 @@ private fun PuTagChip(text: String) {
             text,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
 }
@@ -475,7 +471,7 @@ private fun SignAddressSurface(
     ) {
         Column(Modifier.padding(16.dp)) {
             Text("签到地址", style = MaterialTheme.typography.titleMediumEmphasized)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = address,
                 onValueChange = onAddressChange,
@@ -486,17 +482,14 @@ private fun SignAddressSurface(
                 trailingIcon = {
                     IconButton(onClick = onLocate, enabled = !locating) {
                         if (locating) {
-                            CircularProgressIndicator(
-                                Modifier.width(18.dp).height(18.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            InlineLoading(size = Dimens.SizeM)
                         } else {
                             Icon(Icons.Outlined.MyLocation, contentDescription = "定位")
                         }
                     }
                 },
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 "留空时使用活动签到地点；已签到/已签退的记录不会覆盖。",
                 style = MaterialTheme.typography.labelSmall,
@@ -506,27 +499,6 @@ private fun SignAddressSurface(
     }
 }
 
-@Composable
-private fun ActionMessageCard(text: String, onDismiss: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onDismiss) { Text("知道了") }
-        }
-    }
-}
 
 @Composable
 private fun ActionSection(
@@ -540,12 +512,12 @@ private fun ActionSection(
     onSignOut: () -> Unit,
 ) {
     var code by rememberSaveable { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FilledTonalButton(onClick = onJoin, enabled = !busy) { Text("报名") }
             OutlinedButton(onClick = onCancel, enabled = !busy) { Text("取消报名") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             when (signEntry) {
                 PuSignEntry.PERSONAL_QR -> FilledTonalButton(
                     onClick = onShowPersonalCode,
@@ -587,10 +559,7 @@ private fun ActionSection(
         }
         if (busy) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    Modifier.width(16.dp).height(16.dp),
-                    strokeWidth = 2.dp,
-                )
+                InlineLoading()
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "正在提交…",
@@ -619,7 +588,7 @@ private fun SignCodeCard(onOpenSignCode: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             FilledTonalButton(onClick = onOpenSignCode) { Text("打开签到码") }
         }
     }

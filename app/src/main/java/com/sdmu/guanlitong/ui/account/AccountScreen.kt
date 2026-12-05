@@ -1,6 +1,5 @@
 package com.sdmu.guanlitong.ui.account
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,15 +21,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +37,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,11 +69,14 @@ import com.sdmu.guanlitong.data.jwxt.JwxtCache
 import com.sdmu.guanlitong.data.jwxt.JwxtOrigin
 import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import com.sdmu.guanlitong.data.SchoolService
+import com.sdmu.guanlitong.ui.components.InlineLoading
 import com.sdmu.guanlitong.ui.components.ServiceBadge
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
 import com.sdmu.guanlitong.ui.components.StatusText
 import com.sdmu.guanlitong.ui.format.formatMonthDayTime
 import com.sdmu.guanlitong.ui.jwxt.JwxtLoginPanel
-import com.sdmu.guanlitong.ui.zhs.ZhsAccountSection
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,12 +106,10 @@ fun AccountScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var rememberPassword by remember(service.id) { mutableStateOf(AccountDefaults.REMEMBER_PASSWORD) }
     var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var messageIsError by remember { mutableStateOf(false) }
+    // 通用账密表单的校验挂在密码框上；登录结果走 Snackbar，不留在页面里。
+    var credentialFormError by remember(service.id) { mutableStateOf<String?>(null) }
     // 官方教务登录后默认只留账号卡片，需要重新登录时再展开验证码表单。
     var jwxtFormOpen by remember { mutableStateOf(false) }
-
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
     // 账号入口只有一个，顶部的登录状态跟随当前数据来源。
     val statusAccount = if (service.id == "jwxt" && jwxtSource == JwxtSource.Grab) {
@@ -120,8 +118,14 @@ fun AccountScreen(
         account
     }
 
+    // 账号页所有登录区共用同一个反馈出口：这里没有嵌套 Scaffold，结果都从底部弹出。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
+
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(service.name) },
@@ -141,7 +145,7 @@ fun AccountScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             ServiceHeader(service = service, account = statusAccount)
@@ -182,7 +186,7 @@ fun AccountScreen(
                             JwxtCache.clear(context)
                             store.signOut(service.id, clearPassword = false)
                             jwxtFormOpen = false
-                            toast("已退出登录")
+                            feedback.show("已退出登录")
                         },
                     )
                     TextButton(
@@ -213,8 +217,9 @@ fun AccountScreen(
                             username = user
                             rememberPassword = remember
                             jwxtFormOpen = false
-                            toast("登录成功")
+                            feedback.show("登录成功")
                         },
+                        feedback = feedback,
                     )
                     HorizontalDivider()
                 }
@@ -236,6 +241,7 @@ fun AccountScreen(
                         onOpenSportsyunPassword = onOpenSportsyunPassword,
                         onSportsyunLoginSuccess = onSportsyunLoginSuccess,
                         onGrabLoginChanged = onGrabLoginChanged,
+                        feedback = feedback,
                     )
                 )
             } else when {
@@ -251,22 +257,20 @@ fun AccountScreen(
                     onRememberPasswordChange = { rememberPassword = it },
                     loading = loading,
                     serviceUrl = serviceUrl,
-                    message = message,
-                    messageIsError = messageIsError,
+                    formError = credentialFormError,
+                    onFormErrorClear = { credentialFormError = null },
                     loggedIn = account.loggedIn,
                     onLogin = {
                         val user = username.trim()
                         if (user.isBlank() || password.isBlank()) {
-                            message = "请输入账号和密码"
-                            messageIsError = true
+                            credentialFormError = "请输入账号和密码"
                         } else {
                             loading = true
-                            message = null
+                            credentialFormError = null
                             scope.launch {
                                 val result = ApiClient.login(serviceUrl, user, password)
                                 loading = false
-                                message = result.message
-                                messageIsError = !result.success
+                                feedback.show(result.message)
                                 if (result.success) {
                                     val base = ApiClient.normalizeBaseUrl(serviceUrl)
                                     result.cookie?.let { CookieUtils.inject(base, it) }
@@ -280,7 +284,7 @@ fun AccountScreen(
                                         store.forgetPassword(service.id)
                                         store.markLoggedIn(serviceId = service.id, username = user)
                                     }
-                                    toast("登录成功")
+                                    feedback.show("登录成功")
                                 }
                             }
                         }
@@ -291,7 +295,7 @@ fun AccountScreen(
                             CookieUtils.clearFor(ApiClient.normalizeBaseUrl(serviceUrl))
                         }
                         store.signOut(service.id, clearPassword = false)
-                        toast("已退出登录")
+                        feedback.show("已退出登录")
                     },
                 )
 
@@ -311,7 +315,7 @@ fun AccountScreen(
                             JwxtCache.clear(context)
                         }
                         store.signOut(service.id, clearPassword = true)
-                        toast("已退出登录")
+                        feedback.show("已退出登录")
                     },
                 )
             }
@@ -359,7 +363,7 @@ private fun JwxtSourceSection(
                             },
                         )
                         .clickable { onSelect(option) }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -405,7 +409,7 @@ private fun ServiceHeader(service: SchoolService, account: Account) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ServiceBadge(service = service, size = 56.dp)
@@ -421,7 +425,7 @@ private fun ServiceHeader(service: SchoolService, account: Account) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 StatusText(loggedIn = account.loggedIn)
             }
         }
@@ -441,8 +445,8 @@ private fun CredentialSection(
     onRememberPasswordChange: (Boolean) -> Unit,
     loading: Boolean,
     serviceUrl: String,
-    message: String?,
-    messageIsError: Boolean,
+    formError: String?,
+    onFormErrorClear: () -> Unit,
     loggedIn: Boolean,
     onLogin: () -> Unit,
     onOpenWeb: () -> Unit,
@@ -464,7 +468,7 @@ private fun CredentialSection(
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("打开网页")
@@ -482,11 +486,16 @@ private fun CredentialSection(
     )
     OutlinedTextField(
         value = password,
-        onValueChange = onPasswordChange,
+        onValueChange = {
+            onPasswordChange(it)
+            if (it.isNotBlank()) onFormErrorClear()
+        },
         label = { Text("密码") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+        isError = formError != null,
+        supportingText = formError?.let { error -> { Text(error) } },
         trailingIcon = {
             IconButton(onClick = onTogglePasswordVisible) {
                 Icon(
@@ -499,16 +508,12 @@ private fun CredentialSection(
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Switch(checked = rememberPassword, onCheckedChange = onRememberPasswordChange)
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = "记住密码",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-
-    if (message != null) {
-        MessageRow(text = message, isError = messageIsError)
     }
 
     Button(
@@ -517,12 +522,8 @@ private fun CredentialSection(
         modifier = Modifier.fillMaxWidth(),
     ) {
         if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onPrimary,
-            )
-            Spacer(modifier = Modifier.width(10.dp))
+            InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
+            Spacer(Modifier.width(8.dp))
         }
         Text("登录")
     }
@@ -536,7 +537,7 @@ private fun CredentialSection(
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text("打开网页")
@@ -586,7 +587,7 @@ private fun WebSection(
             Icon(
                 imageVector = Icons.Outlined.CalendarMonth,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text("查看课表")
@@ -601,7 +602,7 @@ private fun WebSection(
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(20.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text("打开网页")
@@ -630,26 +631,6 @@ private fun WarningCard(text: String) {
             text = text,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(16.dp),
-        )
-    }
-}
-
-@Composable
-private fun MessageRow(text: String, isError: Boolean) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(
-            imageVector = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
-            contentDescription = null,
-            tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
         )
     }
 }

@@ -77,7 +77,7 @@ internal fun CxOpenSignCard(
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier
                         .background(MaterialTheme.colorScheme.tertiary, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
             Text(
@@ -85,12 +85,12 @@ internal fun CxOpenSignCard(
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 4.dp),
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
+                    .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

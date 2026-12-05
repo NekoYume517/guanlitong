@@ -269,7 +269,7 @@ private fun QuestionCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "$index",
@@ -280,11 +280,11 @@ private fun QuestionCard(
                     question.label,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 3.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
             Text(question.plainTitle, style = MaterialTheme.typography.bodyLarge)
-            Spacer(Modifier.size(2.dp))
+            Spacer(Modifier.size(4.dp))
             question.options.forEach { option ->
                 val selected = option.id in chosen
                 Row(
@@ -305,7 +305,7 @@ private fun QuestionCard(
                     Text(
                         option.text,
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 2.dp),
+                        modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
                     )
                 }
             }

@@ -17,7 +17,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -41,9 +40,11 @@ import com.sdmu.guanlitong.data.rating.RatingDraft
 import com.sdmu.guanlitong.data.rating.RatingLoginRequiredException
 import com.sdmu.guanlitong.data.rating.RatingRepository
 import com.sdmu.guanlitong.data.rating.RatingSummary
+import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.components.MultiTabGroup
+import com.sdmu.guanlitong.ui.components.WavyLoading
 import com.sdmu.guanlitong.ui.navigation.Routes
 import com.sdmu.guanlitong.ui.page.PageActivity
 import kotlinx.coroutines.launch
@@ -183,7 +184,7 @@ fun RatingSheet(
                 .heightIn(max = 680.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(target.courseName, style = MaterialTheme.typography.titleLarge)
             if (target.teacherName.isNotBlank()) {
@@ -237,7 +238,7 @@ fun RatingSheet(
                 },
             )
 
-            HorizontalDivider(Modifier.padding(vertical = 2.dp))
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
             OptionalScore(
                 label = "作业量",
@@ -280,7 +281,7 @@ fun RatingSheet(
             }
 
             if (submitting) {
-                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                WavyLoading(Modifier.fillMaxWidth())
             }
             Button(
                 onClick = ::submit,
@@ -311,7 +312,7 @@ fun RatingSheet(
 @Composable
 private fun SummaryBlock(summary: RatingSummary?, loading: Boolean) {
     when {
-        loading -> LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+        loading -> CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 8.dp))
         summary == null -> Unit
         !summary.sampleSufficient || summary.score == null -> Card(
             colors = CardDefaults.cardColors(
@@ -322,7 +323,7 @@ private fun SummaryBlock(summary: RatingSummary?, loading: Boolean) {
                 "样本不足（${summary.n} 条评价），暂不显示分数",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
         else -> Card(
@@ -330,7 +331,7 @@ private fun SummaryBlock(summary: RatingSummary?, loading: Boolean) {
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
             ),
         ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text(
                     "推荐分 ${formatScore(summary.score)}",
                     style = MaterialTheme.typography.titleSmall,
@@ -366,7 +367,7 @@ private fun NoticeCard(text: String, isError: Boolean = false) {
             } else {
                 MaterialTheme.colorScheme.onTertiaryContainer
             },
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
     }
 }
@@ -380,7 +381,7 @@ private fun ScoreChoice(
     onSelect: (Int) -> Unit,
 ) {
     val values = labels.keys.toList()
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         TabGroup(
             labels = values.map { labels.getValue(it) },
@@ -399,7 +400,7 @@ private fun ScoreChoice(
 
 @Composable
 private fun OptionalScore(label: String, value: Int?, onChange: (Int?) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         TabGroup(
             labels = listOf("不填", "1", "2", "3", "4", "5"),

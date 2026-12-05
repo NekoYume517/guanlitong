@@ -22,7 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +51,13 @@ import com.sdmu.guanlitong.data.sportsyun.SportsyunRepository
 import com.sdmu.guanlitong.data.sportsyun.SportsyunScore
 import com.sdmu.guanlitong.data.sportsyun.SportsyunStandardTable
 import com.sdmu.guanlitong.data.sportsyun.SportsyunStandards
-import com.sdmu.guanlitong.ui.components.ExpressiveLoading
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.data.sportsyun.sportsyunMessage
@@ -65,9 +70,12 @@ private fun SportsyunScaffold(
     title: String,
     onBack: () -> Unit,
     onRefresh: (() -> Unit)? = null,
+    /** 页面要弹操作反馈时传入；不传则没有底部提示条。 */
+    snackbarHost: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
+        snackbarHost = { snackbarHost?.invoke() },
         topBar = {
             TopAppBar(
                 title = { Text(title) },
@@ -132,11 +140,10 @@ private fun <T> SportsyunDataScreen(
                 modifier = Modifier.padding(padding),
                 serviceId = "sportsyun",
             )
-            state.loading && state.data == null -> Column(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                ExpressiveLoading()
-                Spacer(Modifier.height(12.dp))
-                Text("正在读取体测数据…")
-            }
+            state.loading && state.data == null -> CenteredLoading(
+                Modifier.fillMaxSize().padding(padding),
+                "正在读取体测数据…",
+            )
             state.data != null -> Column(Modifier.fillMaxSize().padding(padding).fillMaxWidth()) {
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
                 content(state.data!!)
@@ -176,7 +183,7 @@ private fun <T> SportsyunDataScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        if (loginBusy) CircularProgressIndicator(Modifier.width(18.dp).height(18.dp), strokeWidth = 2.dp)
+                        if (loginBusy) InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
                         else Text("重新登录")
                     }
                 }
@@ -216,7 +223,7 @@ fun SportsyunCurrentScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogi
 
 @Composable
 private fun SportsyunCurrentContent(data: SportsyunCurrent) {
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SportsyunTotal(data.totalScore, data.grade, data.bonus, data.deduction) }
         items(data.items) { item -> SportsyunScoreCard(item) }
     }
@@ -225,7 +232,7 @@ private fun SportsyunCurrentContent(data: SportsyunCurrent) {
 @Composable
 private fun SportsyunTotal(total: String, grade: String, bonus: String, deduction: String) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text("体测总成绩", style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(total, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
@@ -260,10 +267,10 @@ fun SportsyunHistoryScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogi
         if (records.isEmpty()) {
             Text("还没有历年体测记录", Modifier.padding(24.dp))
         } else {
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(records) { record: SportsyunHistoryRecord ->
                     Card(Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(record.academicYear, style = MaterialTheme.typography.titleLarge)
                                 Text("学年", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -297,7 +304,7 @@ fun SportsyunPrescriptionScreen(repo: SportsyunRepository, onBack: () -> Unit, o
 @Composable
 private fun SportsyunTextSection(title: String, body: String) {
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(body, style = MaterialTheme.typography.bodyMedium)
         }
@@ -390,18 +397,20 @@ fun SportsyunPasswordScreen(repo: SportsyunRepository, onBack: () -> Unit, onRel
     // 有会话时直接弹出原生改密；没有会话才退回网页登录改密。
     var dialogOpen by remember(hasSession) { mutableStateOf(hasSession) }
     var loggingIn by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    // 改密后自动登录的结果是一次性提示，走底部提示条。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
 
     // 改密确认成功后，直接用新密码自动登录；失败留在本页提示，不显示假成功。
     fun loginWithNewPassword(newPlain: String, remember: Boolean) {
         val user = repo.account.username
         if (user.isBlank()) {
-            message = "密码已修改，请重新登录"
+            feedback.show("密码已修改，请重新登录")
             return
         }
         scope.launch {
             loggingIn = true
-            message = null
             try {
                 repo.loginAfterPasswordChange(user, newPlain, remember)
                 Toast.makeText(context, "密码已修改，已用新密码登录", Toast.LENGTH_LONG).show()
@@ -409,7 +418,7 @@ fun SportsyunPasswordScreen(repo: SportsyunRepository, onBack: () -> Unit, onRel
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                message = "密码已修改，请用新密码登录：${e.sportsyunMessage()}"
+                feedback.show("密码已修改，请用新密码登录：${e.sportsyunMessage()}")
             } finally {
                 loggingIn = false
             }
@@ -428,8 +437,12 @@ fun SportsyunPasswordScreen(repo: SportsyunRepository, onBack: () -> Unit, onRel
         )
     }
 
-    SportsyunScaffold("修改体测密码", onBack) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SportsyunScaffold(
+        "修改体测密码",
+        onBack,
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (hasSession) {
                 Text("在应用内直接修改体测密码。修改成功后会自动用新密码登录。")
                 Button(onClick = { dialogOpen = true }, modifier = Modifier.fillMaxWidth()) {
@@ -445,12 +458,9 @@ fun SportsyunPasswordScreen(repo: SportsyunRepository, onBack: () -> Unit, onRel
             }
             if (loggingIn) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.width(18.dp).height(18.dp), strokeWidth = 2.dp)
+                    InlineLoading()
                     Text("正在用新密码登录…", style = MaterialTheme.typography.bodySmall)
                 }
-            }
-            message?.let {
-                Text(it, color = MaterialTheme.colorScheme.error)
             }
             Text("此操作会清除旧密码和登录状态。", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("取消") }

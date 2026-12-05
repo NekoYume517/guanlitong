@@ -13,11 +13,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -40,7 +38,14 @@ import com.sdmu.guanlitong.plugin.PluginInstaller
 import com.sdmu.guanlitong.plugin.PluginPreview
 import com.sdmu.guanlitong.plugin.PluginRegistry
 import com.sdmu.guanlitong.plugin.PluginSourceStore
+import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.components.MarkdownText
+import com.sdmu.guanlitong.ui.components.WavyLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,9 +70,11 @@ fun PluginMarketDetailScreen(
     var releaseError by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var previewError by remember { mutableStateOf<String?>(null) }
     var confirmPreview by remember { mutableStateOf<PluginPreview?>(null) }
+    // 安装、下载的结果是一次性提示，走底部提示条。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
     // 这个仓库若已装成插件，记录其版本与安装时的 tag，用来决定按钮是「安装/更新/已安装」。
     var installedId by remember { mutableStateOf<String?>(null) }
     var installedVersion by remember { mutableStateOf(0) }
@@ -90,20 +97,18 @@ fun PluginMarketDetailScreen(
         val target = release ?: return
         scope.launch {
             busy = true
-            message = null
-            previewError = null
             try {
                 val preview = withContext(Dispatchers.IO) { prepareReleasePreview(context, target) }
                 if (preview.ok) {
                     confirmPreview = preview
                 } else {
-                    previewError = preview.error ?: "插件包无效"
+                    feedback.show(preview.error ?: "插件包无效", actionLabel = "重试") { startInstall() }
                     PluginInstaller.discardPreview(preview)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                previewError = e.message ?: "下载失败，稍后再试"
+                feedback.show(e.message ?: "下载失败，稍后再试", actionLabel = "重试") { startInstall() }
             } finally {
                 busy = false
             }
@@ -124,11 +129,12 @@ fun PluginMarketDetailScreen(
                 installedTag = target.tag
             }
             busy = false
-            message = result.message
+            feedback.show(result.message)
         }
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("$owner/$repo") },
@@ -146,7 +152,7 @@ fun PluginMarketDetailScreen(
                     currentRelease.tag.isNotBlank() && currentRelease.tag != installedTag
                 val upToDate = installedId != null && !hasUpdate
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                    if (busy) WavyLoading(Modifier.fillMaxWidth().padding(bottom = 8.dp))
                     Button(
                         onClick = { startInstall() },
                         enabled = !busy && currentRelease != null && !upToDate,
@@ -170,7 +176,7 @@ fun PluginMarketDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(16.dp),
         ) {
             release?.let { rel ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -197,17 +203,8 @@ fun PluginMarketDetailScreen(
                 )
                 Spacer(Modifier.height(12.dp))
             }
-            previewError?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(12.dp))
-            }
-            message?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(12.dp))
-            }
-
             when {
-                loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                loading -> CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 24.dp))
                 readme.isNullOrBlank() -> Text(
                     "这个仓库没有提供 README",
                     style = MaterialTheme.typography.bodyMedium,

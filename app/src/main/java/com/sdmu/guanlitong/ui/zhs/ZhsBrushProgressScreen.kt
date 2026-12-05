@@ -98,7 +98,7 @@ fun ZhsBrushProgressScreen(
                 .fillMaxSize()
                 .padding(padding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.captcha) {
                 item(key = "captcha") { CaptchaCard() }
@@ -140,7 +140,7 @@ private fun EmptyCard(modifier: Modifier = Modifier) {
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("还没有进行中的刷课任务", style = MaterialTheme.typography.titleMedium)
             Text(
                 "到课程章节页选择「开始定时刷课」，或点某一节的「刷课」。",
@@ -160,7 +160,7 @@ private fun CaptchaCard() {
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
         ),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("需要滑块验证", style = MaterialTheme.typography.titleSmall)
             Text(
                 "批量刷课已停止。请打开智慧树 / 知到 App 完成滑块验证，再回来重新开始。",
@@ -179,7 +179,7 @@ private fun ErrorCard(message: String, expired: Boolean, onOpenAccount: () -> Un
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
         ),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(message, style = MaterialTheme.typography.bodySmall)
             if (expired) {
                 TextButton(onClick = onOpenAccount) { Text("去重新登录") }
@@ -196,7 +196,7 @@ private fun SummaryCard(state: ZhsTaskState) {
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (state.mode == ZhsTaskMode.ITEM) "单节刷课" else "定时批量刷课",
@@ -220,7 +220,7 @@ private fun SummaryCard(state: ZhsTaskState) {
                     if (state.target > 0) " / ${formatSpan(state.target)}" else " 本次新增",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
                 )
             }
             if (state.target > 0) {
@@ -292,7 +292,7 @@ private fun LessonRow(lesson: ZhsLessonTask) {
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     lesson.index,
@@ -321,7 +321,7 @@ private fun LessonRow(lesson: ZhsLessonTask) {
                 progress = { lesson.progress.coerceIn(0, 100) / 100f },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp)
+                    .padding(top = 8.dp)
                     .height(10.dp),
                 waving = lesson.status == ZhsLessonStatus.RUNNING,
             )
@@ -369,7 +369,7 @@ private fun LogCard(log: List<String>) {
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("日志", style = MaterialTheme.typography.labelLarge)
             log.takeLast(12).forEach { line ->
                 Text(

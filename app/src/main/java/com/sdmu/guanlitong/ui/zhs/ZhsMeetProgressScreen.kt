@@ -89,7 +89,7 @@ fun ZhsMeetProgressScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 .fillMaxSize()
                 .padding(padding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "summary") { MeetSummaryCard(current) }
             if (current.running) {
@@ -115,7 +115,7 @@ private fun MeetSummaryCard(state: ZhsMeetTaskState) {
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(state.title, style = MaterialTheme.typography.titleMedium)
             WavyProgress(
                 progress = { state.fraction },

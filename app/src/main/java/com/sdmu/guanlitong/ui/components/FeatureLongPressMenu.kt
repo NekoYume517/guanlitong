@@ -46,13 +46,13 @@ import kotlin.math.roundToInt
 private val MenuWidth = 236.dp
 
 /** 菜单和被长按元素之间的距离。 */
-private val MenuGap = 10.dp
+private val MenuGap = 12.dp
 
 /** 菜单离屏幕边缘至少留的距离。 */
 private val MenuMargin = 16.dp
 
 /** 菜单上下各留的内边距。 */
-private val MenuVerticalPadding = 6.dp
+private val MenuVerticalPadding = 8.dp
 
 /** 菜单项的高度。 */
 private val MenuItemHeight = 48.dp
@@ -208,7 +208,7 @@ fun LongPressMenuItem(text: String, icon: @Composable () -> Unit, onClick: () ->
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(16.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }

@@ -318,7 +318,7 @@ private fun UsageStatsCard(
     val totalInput = days.sumOf { it.input }
     val totalOutput = days.sumOf { it.output }
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -331,20 +331,20 @@ private fun UsageStatsCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = "今日 输入 ${formatTokenCount(today?.input ?: 0)} / " +
                     "输出 ${formatTokenCount(today?.output ?: 0)}",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = "近 7 天合计 输入 ${formatTokenCount(totalInput)} / " +
                     "输出 ${formatTokenCount(totalOutput)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             if (totalInput + totalOutput == 0L) {
                 Box(
                     modifier = Modifier
@@ -371,7 +371,7 @@ private fun UsageStatsCard(
                 )
                 Spacer(Modifier.height(12.dp))
                 SourceLegend(lines = lines, colors = palette)
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 Text(
                     text = "近 7 天按来源",
                     style = MaterialTheme.typography.labelMedium,
@@ -436,7 +436,7 @@ private fun buildSourceLines(
 
 @Composable
 private fun SourceLegend(lines: List<SourceLine>, colors: List<Color>) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         lines.indices.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { index ->
@@ -485,7 +485,7 @@ private fun UsageLegendDot(color: Color, label: String, modifier: Modifier = Mod
                 .clip(CircleShape)
                 .background(color),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
@@ -510,7 +510,7 @@ private fun UsageLineChart(
     Canvas(modifier = modifier) {
         if (days.isEmpty()) return@Canvas
         val left = 44.dp.toPx()
-        val right = 6.dp.toPx()
+        val right = 8.dp.toPx()
         val top = 8.dp.toPx()
         val bottom = 20.dp.toPx()
         val plotWidth = (size.width - left - right).coerceAtLeast(1f)
@@ -546,7 +546,7 @@ private fun UsageLineChart(
             val textWidth = labelPaint.measureText(text)
             drawContext.canvas.nativeCanvas.drawText(
                 text,
-                left - 6.dp.toPx() - textWidth,
+                left - 8.dp.toPx() - textWidth,
                 y + labelPaint.textSize / 3f,
                 labelPaint,
             )
@@ -639,7 +639,7 @@ private fun ConfigCard(
 ) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
@@ -655,14 +655,14 @@ private fun ConfigCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 18.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 点单选圈只切选中，不进入编辑页；卡片其他区域保持原行为。
             RadioButton(selected = selected, onClick = onSelect)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             ProviderMark(config.initial)
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -679,7 +679,7 @@ private fun ConfigCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                         ) {
                             Text(
                                 text = "使用中",
@@ -689,7 +689,7 @@ private fun ConfigCard(
                         }
                     }
                 }
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = config.model.ifBlank { "未设置模型" },
                     style = MaterialTheme.typography.bodyMedium,
@@ -697,7 +697,7 @@ private fun ConfigCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = configMetaLine(config),
                     style = MaterialTheme.typography.bodySmall,
@@ -706,7 +706,7 @@ private fun ConfigCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 balanceText?.let { line ->
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = line,
                         style = MaterialTheme.typography.bodySmall,
@@ -724,7 +724,7 @@ private fun ConfigCard(
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -807,7 +807,7 @@ private fun AddSlotCard(canAdd: Boolean, onClick: () -> Unit) {
     Card(
         onClick = { if (canAdd) onClick() },
         enabled = canAdd,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = container,
             disabledContainerColor = container,
@@ -816,7 +816,7 @@ private fun AddSlotCard(canAdd: Boolean, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -830,7 +830,7 @@ private fun AddSlotCard(canAdd: Boolean, onClick: () -> Unit) {
                     imageVector = Icons.Outlined.Add,
                     contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Spacer(Modifier.width(16.dp))
@@ -841,7 +841,7 @@ private fun AddSlotCard(canAdd: Boolean, onClick: () -> Unit) {
                     fontWeight = FontWeight.Medium,
                     color = tint,
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = if (canAdd) "选择厂商并填写地址、模型与密钥" else "删除一个已有配置后可再添加",
                     style = MaterialTheme.typography.bodySmall,

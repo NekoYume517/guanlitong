@@ -32,7 +32,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -446,10 +446,6 @@ fun CxSelfTestAnswerScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("AI 自动作答", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.weight(1f))
-                    if (submitting) {
-                        Text("正在交卷…", style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.width(8.dp))
-                    }
                     Text("生成解析", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.width(4.dp))
                     Switch(
@@ -491,23 +487,23 @@ fun CxSelfTestAnswerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(
-                        end = 20.dp,
+                        end = 16.dp,
                         bottom = with(LocalDensity.current) {
                             bottomControlsHeightPx.toDp()
                         } + 12.dp,
                     )
-                    .size(66.dp)
+                    .size(64.dp)
                     .clip(CircleShape)
                     .clickable { sheetOpen = true },
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
+                    // 已答比例是确定进度，不是加载态：用波浪进度环，与其它进度条同一形态。
+                    CircularWavyProgressIndicator(
                         progress = {
                             if (questions.isEmpty()) 0f
                             else answeredIndexes().size.toFloat() / questions.size
                         },
-                        modifier = Modifier.size(66.dp),
-                        strokeWidth = 4.dp,
+                        modifier = Modifier.size(64.dp),
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -641,7 +637,7 @@ private fun QuestionPage(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Card(
@@ -650,7 +646,7 @@ private fun QuestionPage(
                 ),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -857,8 +853,8 @@ private fun EmptyParseCard(context: Context, page: CxSelfTestAnswerPage, modifie
         ),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("没有解析到题目", style = MaterialTheme.typography.titleSmall)
             Text(

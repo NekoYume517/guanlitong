@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -213,7 +213,7 @@ fun SdgyPayScreen(
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Surface(
@@ -246,7 +246,7 @@ fun SdgyPayScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             when {
                 ui.paid != null -> PaySuccess(ui.paid!!) { reload++ }
                 ui.firstLoad && ui.error == null -> PaySkeleton()
@@ -263,14 +263,14 @@ fun SdgyPayScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 textAlign = TextAlign.Center,
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                             TextButton(onClick = { reload++ }) { Text("重试") }
                         }
                     }
                 }
                 else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
-                        Box(Modifier.padding(14.dp)) {
+                        Box(Modifier.padding(16.dp)) {
                             QrImage(ui.qr, Modifier.size(272.dp), sizePx = 720)
                         }
                     }
@@ -281,7 +281,7 @@ fun SdgyPayScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(4.dp))
                     }
                     Text(
                         "请对准扫码设备",
@@ -295,7 +295,7 @@ fun SdgyPayScreen(
                         color = MaterialTheme.colorScheme.outline,
                     )
                     ui.error?.let {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             "刷新失败，当前码仍可用",
                             color = MaterialTheme.colorScheme.error,
@@ -303,7 +303,7 @@ fun SdgyPayScreen(
                             textAlign = TextAlign.Center,
                         )
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = { reload++ },
                         enabled = !ui.refreshing,
@@ -327,7 +327,7 @@ fun SdgyPayScreen(
             text = {
                 Column {
                     ui.wallets.forEach { (name, money) ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                             Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                             Text("¥ $money", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         }
@@ -344,18 +344,18 @@ fun SdgyPayScreen(
 @Composable
 private fun PaySkeleton() {
     Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
-        Box(Modifier.padding(14.dp)) {
+        Box(Modifier.padding(16.dp)) {
             Box(
-                Modifier.size(272.dp).clip(RoundedCornerShape(8.dp))
+                Modifier.size(272.dp)
                     .background(Color(0xFFDCDCDC).copy(alpha = paySkeletonAlpha() * 1.6f)),
             )
         }
     }
     Spacer(Modifier.height(12.dp))
     PaySkeletonBar(120.dp, 14.dp)
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(8.dp))
     PaySkeletonBar(88.dp, 12.dp)
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(16.dp))
     PaySkeletonBar(0.dp, 48.dp, rounded = 12.dp, fillWidth = true)
 }
 
@@ -386,7 +386,7 @@ private fun PaySuccess(state: SdgyPayApi.PayState, onContinue: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(78.dp).clip(RoundedCornerShape(39.dp))
+            Modifier.size(80.dp).clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primaryContainer),
             Alignment.Center,
         ) {
@@ -394,12 +394,12 @@ private fun PaySuccess(state: SdgyPayApi.PayState, onContinue: () -> Unit) {
                 Icons.Outlined.CheckCircle,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(40.dp),
             )
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         Text("支付成功", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         if (state.amount > 0) {
             Text(
                 String.format(Locale.US, "¥%.2f", state.amount),
@@ -414,7 +414,7 @@ private fun PaySuccess(state: SdgyPayApi.PayState, onContinue: () -> Unit) {
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.padding(16.dp)) {
                 if (state.dealer.isNotBlank()) PayInfoLine("商户", state.dealer)
                 if (state.dealTime.isNotBlank()) PayInfoLine("时间", state.dealTime)
                 if (state.accName.isNotBlank()) PayInfoLine("账户", state.accName)
@@ -427,7 +427,7 @@ private fun PaySuccess(state: SdgyPayApi.PayState, onContinue: () -> Unit) {
 
 @Composable
 private fun PayInfoLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium,

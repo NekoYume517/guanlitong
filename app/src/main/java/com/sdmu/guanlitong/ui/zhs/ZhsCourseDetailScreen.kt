@@ -36,7 +36,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -97,7 +96,10 @@ import com.sdmu.guanlitong.data.zhs.ZhsSummary
 import com.sdmu.guanlitong.data.zhs.ZhsVideo
 import com.sdmu.guanlitong.data.zhs.progressPercent
 import com.sdmu.guanlitong.ui.components.BrushBackgroundCard
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.InlineLoading
 import com.sdmu.guanlitong.ui.components.TabGroup
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
 import com.sdmu.guanlitong.ui.sdgy.hasPermission
 import com.sdmu.guanlitong.ui.sdgy.rememberPermissionRequester
 import com.sdmu.guanlitong.data.zhs.zhsMessage
@@ -150,8 +152,10 @@ internal class QaState {
     var askFormOpen by mutableStateOf(false)
     var askDraft by mutableStateOf("")
     var askPublishing by mutableStateOf(false)
-    var askError by mutableStateOf<String?>(null)
-    var askNotice by mutableStateOf<String?>(null)
+    /** 提问输入框的行内校验；发布结果走 [feedback]。 */
+    var askInputError by mutableStateOf<String?>(null)
+    /** 提问发布这类一次性结果的出口。 */
+    val feedback = TransientFeedbackState()
 
     var aiDialogOpen by mutableStateOf(false)
     // 输入中间态保留原始文本（可为空/越界），开始执行时再校验。
@@ -178,15 +182,11 @@ internal class QaState {
 
     // AI 生成：产出文本后按网页逻辑直接发布。
     var aiQuestion by mutableStateOf("")
-    var aiQuestionLoading by mutableStateOf(false)
-    var aiQuestionError by mutableStateOf<String?>(null)
-    var aiQuestionNotice by mutableStateOf<String?>(null)
     var aiQuestionJob: Job? = null
 
     fun cancelAiQuestion() {
         aiQuestionJob?.cancel()
         aiQuestionJob = null
-        aiQuestionLoading = false
     }
 
     fun switchMode(newestMode: Boolean) {
@@ -350,7 +350,7 @@ internal fun ChaptersContent(
                 top = 12.dp,
                 bottom = 24.dp + bottomPadding,
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "summary") { SummaryCard(course, detail.summary) }
             item(key = "background") { BrushBackgroundCard() }
@@ -536,7 +536,7 @@ private fun BrushCard(
             Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 "定时刷课",
@@ -586,7 +586,7 @@ private fun BrushCard(
             } else {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     OutlinedTextField(
                         value = state.minutesText,
@@ -600,18 +600,12 @@ private fun BrushCard(
                         suffix = { Text("分钟") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = state.minutesError != null,
+                        supportingText = state.minutesError?.let { message -> { Text(message) } },
                     )
                     Text(
                         "刷到达标或全部刷完",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                state.minutesError?.let { message ->
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
                     )
                 }
                 SpeedPicker(
@@ -677,7 +671,7 @@ private fun ChapterCard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -695,12 +689,12 @@ private fun ChapterCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             chapter.lessons.forEach { lesson ->
                 if (lesson.depth == 3) {
                     Text(
                         lesson.name,
-                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 2.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
@@ -763,12 +757,12 @@ private fun LessonRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StatusIcon(watched = lesson.watched, noVideo = lesson.noVideo)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 lesson.name,
                 style = MaterialTheme.typography.bodyMedium,
@@ -795,12 +789,12 @@ private fun VideoRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 28.dp, end = 14.dp, top = 2.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 28.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StatusIcon(watched = video.watched, noVideo = false)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 video.name,
                 style = MaterialTheme.typography.bodySmall,
@@ -870,7 +864,7 @@ private fun StatusIcon(watched: Boolean, noVideo: Boolean) {
         watched -> Icons.Outlined.CheckCircle to MaterialTheme.colorScheme.primary
         else -> Icons.Outlined.PlayCircleOutline to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
 }
 
 private fun lessonNote(watched: Boolean, sec: Int, studyTime: Int, noVideo: Boolean): String = when {
@@ -932,7 +926,7 @@ internal fun ReportContent(
                 top = 12.dp,
                 bottom = 24.dp + bottomPadding,
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "total") { TotalScoreCard(report, course) }
             if (report.learnProgress != null || report.avgProgress != null) {
@@ -1031,7 +1025,7 @@ private fun ProgressSection(report: ZhsReport) {
             Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("学习进度", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             ProgressBar(label = "我的进度", percent = mine, emphasized = true)
@@ -1140,7 +1134,7 @@ private fun ExamsSection(exams: List<ZhsExam>) {
                     Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -1259,7 +1253,7 @@ private fun QuestionList(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1302,31 +1296,34 @@ private fun QuestionList(
                 onRetry = qa::retry,
             )
 
-            else -> LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 4.dp,
-                    bottom = 16.dp + bottomPadding,
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                qa.error?.let { text ->
-                    item(key = "error") {
-                        Text(
-                            "刷新失败：$text",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
+            else -> {
+                // 已有列表时刷新失败不另起一行，内容保留，只提示一次。
+                qa.error?.let { text -> RefreshFailureEffect(qa, text) }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 4.dp,
+                        bottom = 16.dp + bottomPadding,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(questions, key = { _, q -> q.id }) { index, question ->
+                        QuestionCard(index + 1, question) { onOpenQuestion(question) }
                     }
-                }
-                itemsIndexed(questions, key = { _, q -> q.id }) { index, question ->
-                    QuestionCard(index + 1, question) { onOpenQuestion(question) }
                 }
             }
         }
+    }
+}
+
+/** 列表还在时的刷新失败：用一次性提示，每次进入失败态只提示一次。 */
+@Composable
+private fun RefreshFailureEffect(qa: QaState, text: String) {
+    LaunchedEffect(qa.retryKey, text) {
+        qa.feedback.show("刷新失败：$text", actionLabel = "重试") { qa.retry() }
     }
 }
 
@@ -1350,50 +1347,50 @@ private fun AskQuestionForm(course: ZhsCourse, repo: ZhsRepository, qa: QaState)
         ) {
             OutlinedTextField(
                 value = qa.askDraft,
-                onValueChange = { qa.askDraft = it },
+                onValueChange = {
+                    qa.askDraft = it
+                    if (it.isNotBlank()) qa.askInputError = null
+                },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("写下你的问题…") },
                 minLines = 2,
                 maxLines = 4,
                 enabled = !qa.askPublishing,
+                isError = qa.askInputError != null,
+                supportingText = qa.askInputError?.let { error -> { Text(error) } },
             )
-            qa.askError?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            qa.askNotice?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (qa.askPublishing) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(8.dp))
+                    InlineLoading()
+                    Spacer(Modifier.width(8.dp))
                 }
                 Button(
                     onClick = {
                         val text = qa.askDraft.trim()
                         if (text.isBlank()) {
-                            qa.askError = "请输入内容"
+                            qa.askInputError = "请输入内容"
                             return@Button
                         }
                         if (qa.askPublishing) return@Button
                         qa.askPublishing = true
-                        qa.askError = null
-                        qa.askNotice = null
+                        qa.askInputError = null
                         val generationAtStart = ZhsAuthCenter.generation.value
                         scope.launch {
                             try {
                                 repo.askQuestion(course, text)
                                 qa.askDraft = ""
-                                qa.askNotice = "发布成功"
+                                qa.feedback.show("发布成功")
                                 qa.retry()
                             } catch (error: CancellationException) {
                                 throw error
                             } catch (error: Throwable) {
-                                qa.askError = "发布失败：" + error.zhsMessage()
+                                qa.feedback.show("发布失败：" + error.zhsMessage(), actionLabel = "重试") {
+                                    qa.askDraft = text
+                                }
                                 if ((error as? ZhsException)?.kind == ZhsErrorKind.EXPIRED &&
                                     ZhsAuthCenter.generation.value == generationAtStart
                                 ) {
@@ -1582,7 +1579,7 @@ private fun AiDialog(course: ZhsCourse, repo: ZhsRepository, qa: QaState) {
                 modifier = Modifier
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -1635,7 +1632,7 @@ private fun AiDialog(course: ZhsCourse, repo: ZhsRepository, qa: QaState) {
                 }
                 if (qa.aiPanelRunning) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                        InlineLoading()
                         Spacer(Modifier.width(8.dp))
                         Text("正在执行…", style = MaterialTheme.typography.bodySmall)
                     }
@@ -1806,7 +1803,7 @@ private fun QuestionCard(index: Int, question: ZhsQuestion, onClick: () -> Unit)
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
@@ -1825,7 +1822,7 @@ private fun QuestionCard(index: Int, question: ZhsQuestion, onClick: () -> Unit)
             }
             Column(
                 Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     question.content,
@@ -1833,7 +1830,7 @@ private fun QuestionCard(index: Int, question: ZhsQuestion, onClick: () -> Unit)
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         "回答 ${question.answerCount}",
                         style = MaterialTheme.typography.labelSmall,
@@ -1903,21 +1900,21 @@ internal fun AnswerContent(
     fun generateAiAnswer() {
         if (qa.aiAnswerLoading) return
         if (!LlmAssistant.hasConfiguredModel(context)) {
-            qa.aiAnswerError = LlmAssistant.NO_CONFIG_MESSAGE
+            qa.feedback.show(LlmAssistant.NO_CONFIG_MESSAGE, actionLabel = "去配置") {
+                PageActivity.start(context, Routes.llmSettings())
+            }
             return
         }
-        // 回答接口没带回正文时用列表页暂存的问题兜底，AI 回答不因缺正文而不可用。
-        val questionText = qa.answers?.questionContent?.takeIf { it.isNotBlank() }
-            ?: questionHint?.content?.takeIf { it.isNotBlank() }
+        // 列表页带来的正文优先，回答接口带回的次之；都没有时才提示还没加载好。
+        val questionText = questionHint?.content?.takeIf { it.isNotBlank() }
+            ?: qa.answers?.questionContent?.takeIf { it.isNotBlank() }
         if (questionText == null) {
-            qa.aiAnswerError = "问题内容还没加载好，请稍后重试"
+            qa.feedback.show("问题内容还没加载好，请稍后重试", actionLabel = "重试") { qa.answersKey++ }
             return
         }
         qa.cancelAiAnswer()
         // AI 生成覆盖编辑框内容，避免与用户已输入的草稿拼接。
         qa.draft = ""
-        qa.aiAnswerError = null
-        qa.submitNotice = null
         qa.aiAnswerLoading = true
         qa.aiAnswerJob = scope.launch {
             var failure: String? = null
@@ -1950,36 +1947,35 @@ internal fun AnswerContent(
                     }
                 } == null
                 if (timedOut) {
-                    qa.aiAnswerError = "AI 请求超时，请稍后重试"
+                    qa.feedback.show("AI 请求超时，请稍后重试", actionLabel = "重试") { generateAiAnswer() }
                     return@launch
                 }
                 if (failure != null) {
-                    qa.aiAnswerError = ZhsQaAi.failureMessage(failure)
+                    qa.feedback.show(ZhsQaAi.failureMessage(failure), actionLabel = "重试") { generateAiAnswer() }
                     return@launch
                 }
                 val text = ZhsQaAi.clean(qa.draft)
                 if (text.isBlank()) {
-                    qa.aiAnswerError = "AI 没有生成可发布的内容"
+                    qa.feedback.show("AI 没有生成可发布的内容", actionLabel = "重试") { generateAiAnswer() }
                     return@launch
                 }
                 if (ZhsQaAi.looksIncomplete(text, stopReason)) {
-                    qa.aiAnswerError = "生成内容不完整，草稿已保留未发布，请重试"
+                    qa.feedback.show("生成内容不完整，草稿已保留未发布，请重试")
                     return@launch
                 }
                 qa.draft = text
                 // 生成完直接按网页逻辑发布一次；失败保留草稿供重试，不自动循环。
                 val generationAtStart = ZhsAuthCenter.generation.value
                 qa.submitting = true
-                qa.submitError = null
                 try {
                     repo.submitAnswer(course, questionId, text)
                     qa.draft = ""
-                    qa.submitNotice = "AI 回答已发布"
+                    qa.feedback.show("AI 回答已发布")
                     qa.answersKey++
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Throwable) {
-                    qa.aiAnswerError = "已生成但发布失败：" + error.zhsMessage() + "（草稿已保留，可重试）"
+                    qa.feedback.show("已生成但发布失败：" + error.zhsMessage() + "（草稿已保留，可重试）")
                     if ((error as? ZhsException)?.kind == ZhsErrorKind.EXPIRED &&
                         ZhsAuthCenter.generation.value == generationAtStart
                     ) {
@@ -2036,15 +2032,27 @@ internal fun AnswerContent(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            qa.answers?.questionContent?.takeIf { it.isNotBlank() }
-                                ?: questionHint?.content?.takeIf { it.isNotBlank() }
-                                ?: "正在读取问题…",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        // 列表带来的正文优先：回答接口不一定带回问题正文，且列表里的更新。
+                        val questionText = questionHint?.content?.takeIf { it.isNotBlank() }
+                            ?: qa.answers?.questionContent?.takeIf { it.isNotBlank() }
+                        if (questionText != null) {
+                            Text(questionText, style = MaterialTheme.typography.bodyMedium)
+                        } else if (!qa.answersLoading && qa.answersError == null) {
+                            // 回答已加载完却拿不到正文（进程被杀后直接恢复到本页）：
+                            // 如实说明并给重试，不停在「正在读取」。
+                            Text(
+                                "问题正文没加载出来",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(
+                                onClick = { qa.answersKey++ },
+                                contentPadding = PaddingValues(0.dp),
+                            ) { Text("重试") }
+                        }
                         qa.answers?.let { page ->
                             Text(
                                 "${page.answers.size} 个回答",
@@ -2058,14 +2066,7 @@ internal fun AnswerContent(
             val answerPage = qa.answers
             when {
                 qa.answersLoading && answerPage == null -> item(key = "loading") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                    }
+                    CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 24.dp))
                 }
 
                 qa.answersError != null && answerPage == null -> item(key = "error") {
@@ -2102,17 +2103,17 @@ internal fun AnswerContent(
                         if (text.isEmpty() || qa.submitting) return@AnswerComposer
                         scope.launch {
                             qa.submitting = true
-                            qa.submitError = null
-                            qa.submitNotice = null
                             try {
                                 repo.submitAnswer(course, questionId, text)
                                 qa.draft = ""
-                                qa.submitNotice = "回答已提交"
+                                qa.feedback.show("回答已提交")
                                 qa.answersKey++
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Throwable) {
-                                qa.submitError = e.zhsMessage()
+                                qa.feedback.show(e.zhsMessage(), actionLabel = "重试") {
+                                    qa.draft = text
+                                }
                                 if ((e as? ZhsException)?.kind == ZhsErrorKind.EXPIRED) {
                                     ZhsAuthCenter.requestRelogin()
                                 }
@@ -2139,8 +2140,8 @@ private fun AnswerCard(answer: ZhsAnswer) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (answer.author.isNotBlank()) {
@@ -2174,7 +2175,7 @@ private fun AnswerCard(answer: ZhsAnswer) {
 @Composable
 private fun LlmSetupAction(message: String) {
     val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             message,
             style = MaterialTheme.typography.bodySmall,
@@ -2208,31 +2209,6 @@ private fun AnswerComposer(
             maxLines = 5,
             enabled = enabled,
         )
-        qa.submitError?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        qa.aiAnswerError?.let { message ->
-            if (message == LlmAssistant.NO_CONFIG_MESSAGE) {
-                LlmSetupAction(message)
-            } else {
-                Text(
-                    message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
-        qa.submitNotice?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -2241,14 +2217,14 @@ private fun AnswerComposer(
                 Text("AI 回答")
             }
             if (qa.aiAnswerLoading) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(8.dp))
+                InlineLoading()
+                Spacer(Modifier.width(8.dp))
                 TextButton(onClick = qa::cancelAiAnswer) { Text("取消") }
             }
             Spacer(Modifier.weight(1f))
             if (qa.submitting) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(10.dp))
+                InlineLoading()
+                Spacer(Modifier.width(8.dp))
             }
             Button(
                 onClick = onSubmit,

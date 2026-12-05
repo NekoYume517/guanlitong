@@ -11,14 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -44,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.plugin.MarketRepo
 import com.sdmu.guanlitong.data.plugin.PluginMarketApi
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.CenteredMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -106,25 +110,30 @@ fun PluginMarketScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 singleLine = true,
                 label = { Text("搜索") },
                 placeholder = { Text("搜插件名或说明") },
             )
-            val visible = repos.orEmpty().filter {
-                query.isBlank() ||
-                    it.fullName.contains(query, ignoreCase = true) ||
-                    it.description.contains(query, ignoreCase = true)
+            // 按 star 数降序排列，star 相同再按仓库名；搜索过滤后保持同样的顺序。
+            val visible = remember(repos, query) {
+                repos.orEmpty()
+                    .filter {
+                        query.isBlank() ||
+                            it.fullName.contains(query, ignoreCase = true) ||
+                            it.description.contains(query, ignoreCase = true)
+                    }
+                    .sortedWith(compareByDescending<MarketRepo> { it.stars }.thenBy { it.fullName.lowercase() })
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    loading && repos == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    loading && repos == null -> CenteredLoading(Modifier.fillMaxSize())
                     error != null && repos.isNullOrEmpty() -> ErrorState(
                         message = error.orEmpty(),
                         onRetry = { refresh++ },
                     )
                     repos.isNullOrEmpty() -> Column(
-                        Modifier.fillMaxSize().padding(28.dp),
+                        Modifier.fillMaxSize().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -136,21 +145,14 @@ fun PluginMarketScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    visible.isEmpty() -> Column(
-                        Modifier.fillMaxSize().padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            "没有匹配「$query」的插件",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    visible.isEmpty() -> CenteredMessage(
+                        text = "没有匹配「$query」的插件",
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     else -> LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(visible, key = { it.fullName }) { repo ->
                             RepoCard(repo = repo, onClick = { onOpenRepo(repo.owner, repo.name) })
@@ -171,23 +173,13 @@ private fun RepoCard(repo: MarketRepo, onClick: () -> Unit) {
         ),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    repo.fullName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (repo.stars > 0) {
-                    Text(
-                        "★ ${repo.stars}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            Text(
+                repo.fullName,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (repo.description.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -198,19 +190,44 @@ private fun RepoCard(repo: MarketRepo, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.height(8.dp))
+            StarChip(count = repo.stars)
+        }
+    }
+}
+
+/** star 数的紧凑胶囊：轮廓星形 + 数字，0 也显示；放在描述下方作为元信息。 */
+@Composable
+private fun StarChip(count: Int) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.StarBorder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
         }
     }
 }
 
 @Composable
 private fun ErrorState(message: String, onRetry: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(message, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(14.dp))
-        Button(onClick = onRetry) { Text("重试") }
-    }
+    CenteredMessage(
+        text = message,
+        modifier = Modifier.fillMaxSize(),
+        onRetry = onRetry,
+    )
 }

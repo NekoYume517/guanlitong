@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -30,6 +28,7 @@ import com.sdmu.guanlitong.data.zhs.ZhsAuthCenter
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.maskZhsAccount
 import com.sdmu.guanlitong.data.zhs.zhsMessage
+import com.sdmu.guanlitong.ui.components.InlineLoading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -162,7 +161,7 @@ fun ZhsReloginDialog() {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.padding(2.dp))
+                        InlineLoading()
                         Text("正在登录…", style = MaterialTheme.typography.bodySmall)
                     }
                 }

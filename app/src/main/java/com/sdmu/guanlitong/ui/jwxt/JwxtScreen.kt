@@ -47,7 +47,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -86,6 +85,8 @@ import com.sdmu.guanlitong.data.jwxt.JwxtCache
 import com.sdmu.guanlitong.data.jwxt.JwxtException
 import com.sdmu.guanlitong.data.jwxt.JwxtSemesters
 import com.sdmu.guanlitong.data.jwxt.JwxtSessionExpiredException
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.WavyLoading
 import com.sdmu.guanlitong.widget.refreshDesktopWidgets
 import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import com.sdmu.guanlitong.data.jwxt.SelectOption
@@ -106,7 +107,6 @@ import com.sdmu.guanlitong.data.sdgy.SdgyClassmate
 import com.sdmu.guanlitong.data.sdgy.SdgyCourseSupplement
 import com.sdmu.guanlitong.data.sdgy.SdgyRepository
 import com.sdmu.guanlitong.data.sdgy.SdgyTimetableSource
-import com.sdmu.guanlitong.ui.components.ExpressiveLoading
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.ui.format.formatMonthDayTime
 import com.sdmu.guanlitong.ui.format.semesterText
@@ -451,17 +451,7 @@ fun JwxtScreen(
 
 @Composable
 private fun LoadingView() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            ExpressiveLoading()
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = "正在加载课表…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    CenteredLoading(Modifier.fillMaxSize(), "正在加载课表…")
 }
 
 @Composable
@@ -509,7 +499,7 @@ private fun FailedView(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodyMedium,
@@ -581,13 +571,11 @@ private fun TimetableContent(
             allIsCurrent = true,
         )
         Spacer(Modifier.height(4.dp))
+        // 内容已在屏时原地刷新：顶部一条波浪进度条。
         if (refreshing) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-            )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
+            WavyLoading(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
         }
 
         if (notice != null || fromCache) {
@@ -600,7 +588,7 @@ private fun TimetableContent(
                 onRetry = onRetry,
                 onNativeLogin = onNativeLogin,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
         } else {
             Spacer(Modifier.height(8.dp))
         }
@@ -692,7 +680,7 @@ private fun SemesterHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -715,7 +703,7 @@ private fun SemesterHeader(
             Box(
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = weekLabel,
@@ -747,15 +735,15 @@ private fun CacheNotice(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = Icons.Outlined.CloudOff,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = notice ?: when {
@@ -890,7 +878,7 @@ private fun WeekSelector(
                                 // 固定的 primary 会和选中周的浅蓝底撞在一起看不见。
                                 .background(LocalContentColor.current),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                     }
                     Text(week.zs.ifBlank { number.toString() } + " 周")
                 }
@@ -975,7 +963,7 @@ private fun TimetableGrid(
             }
 
             HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                 color = gridColor,
             )
 
@@ -1142,6 +1130,7 @@ private fun DayColumn(
                     )
                     .width(cardWidth)
                     .height(cellHeight * span.toFloat())
+                    // 7 列并排，卡片内只能留亚 4dp 的窄边：取整到 4dp 会把课程名挤没。
                     .padding(horizontal = 0.5.dp, vertical = 1.dp)
                     .clip(MaterialTheme.shapes.small)
                     .background(accent.copy(alpha = if (dark) 0.36f else 0.18f))
@@ -1259,7 +1248,7 @@ private fun CourseDetailDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (course.teacher.isNotBlank()) DetailRow("教师", course.teacher)
                 if (course.room.isNotBlank()) DetailRow("教室", course.room)
@@ -1270,7 +1259,7 @@ private fun CourseDetailDialog(
                 if (course.className.isNotBlank()) DetailRow("教学班", course.className)
 
                 supplement?.let { s ->
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     Text(
                         "山管统计",
                         style = MaterialTheme.typography.titleSmall,
@@ -1349,7 +1338,7 @@ private fun SdgyNameListDialog(
             LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                 items(names) { classmate ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -1423,7 +1412,7 @@ private fun StatRow(vararg cells: Pair<String, String>) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodyMedium,

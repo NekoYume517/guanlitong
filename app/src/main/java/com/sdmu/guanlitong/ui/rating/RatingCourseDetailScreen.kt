@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +18,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -33,7 +31,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -46,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.rating.RatingRepository
 import com.sdmu.guanlitong.data.rating.RatingSummary
 import com.sdmu.guanlitong.data.rating.ScoreBucket
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.CenteredMessage
 import com.sdmu.guanlitong.ui.format.formatMonthDayTime
 import java.util.Locale
 
@@ -104,30 +103,12 @@ fun RatingCourseDetailScreen(
         },
     ) { padding ->
         when {
-            loading -> Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 32.dp, vertical = 48.dp),
-            ) {
-                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-            }
-            error != null -> Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    error.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(14.dp))
-                TextButton(onClick = { reload++ }) { Text("重试") }
-            }
+            loading -> CenteredLoading(Modifier.fillMaxSize().padding(padding))
+            error != null -> CenteredMessage(
+                text = error.orEmpty(),
+                modifier = Modifier.fillMaxSize().padding(padding),
+                onRetry = { reload++ },
+            )
             summary == null -> Unit
             else -> {
                 val data = summary!!
@@ -144,7 +125,7 @@ fun RatingCourseDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 data.courseName.ifBlank { "未命名课程" },
                                 style = MaterialTheme.typography.titleLarge,
@@ -197,8 +178,8 @@ fun RatingCourseDetailScreen(
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                 modifier = Modifier.padding(
-                                                    horizontal = 14.dp,
-                                                    vertical = 9.dp,
+                                                    horizontal = 16.dp,
+                                                    vertical = 8.dp,
                                                 ),
                                             )
                                         }
@@ -247,7 +228,7 @@ private fun ScoreCard(data: RatingSummary) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val average = data.averageScore
@@ -336,7 +317,7 @@ private fun DistributionChart(buckets: List<ScoreBucket>) {
 
 @Composable
 private fun CommentRow(comment: String, createdAt: Long) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(comment, style = MaterialTheme.typography.bodyMedium)
         if (createdAt > 0L) {
             Text(
@@ -346,7 +327,7 @@ private fun CommentRow(comment: String, createdAt: Long) {
             )
         }
         HorizontalDivider(
-            Modifier.padding(top = 6.dp),
+            Modifier.padding(top = 8.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         )
     }

@@ -48,7 +48,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -105,7 +104,10 @@ import com.sdmu.guanlitong.data.jwxt.JwxtSource
 import com.sdmu.guanlitong.data.jwxt.SelectionCourse
 import com.sdmu.guanlitong.data.jwxt.SelectionStatus
 import com.sdmu.guanlitong.data.jwxt.TeachingClass
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.CenteredMessage
 import com.sdmu.guanlitong.ui.components.ExpressiveLoading
+import com.sdmu.guanlitong.ui.components.InlineLoading
 import com.sdmu.guanlitong.ui.components.TabGroup
 import com.sdmu.guanlitong.ui.format.formatDateTime
 import kotlinx.coroutines.Dispatchers
@@ -203,7 +205,7 @@ internal fun LoginRequired(
             imageVector = Icons.Outlined.VpnKey,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(40.dp),
         )
         Spacer(Modifier.height(12.dp))
         Text(
@@ -211,7 +213,7 @@ internal fun LoginRequired(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         if (extra != null) {
             extra()
         } else {
@@ -221,34 +223,20 @@ internal fun LoginRequired(
     }
 }
 
+/** 教务页的加载占位：与全 App 共用同一个正中形变动画。 */
 @Composable
 internal fun LoadingBox(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        ExpressiveLoading()
-    }
+    CenteredLoading(modifier)
 }
 
+/** 教务页的错误态：一行原因 + 「重试」，与其它页面同一写法。 */
 @Composable
 internal fun ErrorBox(
     message: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onRetry) { Text("重试") }
-    }
+    CenteredMessage(text = message, modifier = modifier, onRetry = onRetry)
 }
 
 // ── 成绩 ────────────────────────────────────────────────────
@@ -346,7 +334,7 @@ fun JwxtGradesScreen(
                     val filtered = if (semester.isBlank()) grades else grades.filter { it.semester == semester }
                     LazyColumn(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item { GradesSummary(filtered) }
                         item {
@@ -407,7 +395,7 @@ private fun GradesSummary(grades: List<GradeItem>) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StatCell("加权平均", average?.let { "%.1f".format(it) } ?: "--", Modifier.weight(1f))
@@ -466,7 +454,7 @@ private fun GradeCard(grade: GradeItem) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
                 if (grade.semester.isNotBlank()) {
@@ -474,7 +462,7 @@ private fun GradeCard(grade: GradeItem) {
                         text = grade.semester,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.padding(top = 2.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
@@ -621,7 +609,7 @@ fun JwxtExamsScreen(
                                 contentPadding = PaddingValues(
                                     start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp,
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 items(shown.size) { index -> ExamCard(shown[index], now, fmt) }
                             }
@@ -688,7 +676,7 @@ private fun ExamCard(exam: ExamItem, now: Long, fmt: SimpleDateFormat) {
                     color = statusColor,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Outlined.CalendarMonth,
@@ -696,7 +684,7 @@ private fun ExamCard(exam: ExamItem, now: Long, fmt: SimpleDateFormat) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = buildString {
                         if (!dateLabel.isNullOrBlank()) append(dateLabel)
@@ -717,7 +705,7 @@ private fun ExamCard(exam: ExamItem, now: Long, fmt: SimpleDateFormat) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = listOf(exam.location, exam.campus, exam.type)
                         .filter { it.isNotBlank() && it != "--" }
@@ -1071,14 +1059,14 @@ private fun SelectionAvailable(
                         text = status.message,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.padding(16.dp),
                     )
                     return
                 }
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
                         Text(
@@ -1156,18 +1144,13 @@ private fun CourseCard(
             }
             if (expanded) {
                 if (loading) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator(modifier = Modifier.size(22.dp)) }
+                    CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 16.dp))
                 } else if (classes.isNullOrEmpty()) {
                     Text(
                         text = "没有可用教学班",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     )
                 } else {
                     classes.forEach { klass ->
@@ -1195,7 +1178,7 @@ private fun TeachingClassRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 12.dp, bottom = 10.dp),
+            .padding(start = 16.dp, end = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -1219,7 +1202,7 @@ private fun TeachingClassRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         if (klass.canSelect) {
             FilledTonalButton(onClick = onChoose) { Text("选课") }
         } else {
@@ -1229,7 +1212,7 @@ private fun TeachingClassRow(
                 color = MaterialTheme.colorScheme.outline,
             )
             if (grabTaskAvailable) {
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 FilledTonalButton(onClick = onCreateTask) { Text("创建抢课任务") }
             }
         }
@@ -1253,14 +1236,14 @@ private fun ChosenList(
                     text = "还没有已选课程",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(16.dp),
                 )
                 return
             }
             LazyColumn(
                 modifier = modifier,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(state.data.size) { index ->
                     val course = state.data[index]
@@ -1291,7 +1274,7 @@ private fun ChosenList(
 
                                 )
                             }
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(12.dp))
                             TextButton(onClick = { onDrop(course) }) { Text("退课") }
                         }
                     }
@@ -1468,13 +1451,13 @@ private fun TaskList(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(40.dp),
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = "还没有抢课任务",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = "在选课页为满员课程创建任务",
                 style = MaterialTheme.typography.bodySmall,
@@ -1501,14 +1484,14 @@ private fun TaskList(
                 text = "「${TASK_FILTERS.first { it.first == statusFilter }.second}」状态下还没有任务",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(16.dp),
             )
             return@Column
         }
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 Text(
@@ -1615,7 +1598,7 @@ private fun TaskCard(
             val redundantResult = (task.status == "cancelled" && resultText.contains("取消")) ||
                 (task.status == "success" && resultText.contains("成功"))
             if (resultText.isNotBlank() && !redundantResult) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = resultText,
                     style = MaterialTheme.typography.bodySmall,
@@ -1629,7 +1612,7 @@ private fun TaskCard(
                 )
             }
             Row(
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TextButton(
@@ -1643,11 +1626,8 @@ private fun TaskCard(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     ) {
                         if (canceling) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(Modifier.width(6.dp))
+                            InlineLoading()
+                            Spacer(Modifier.width(8.dp))
                         }
                         Text("取消任务")
                     }
@@ -1736,7 +1716,7 @@ private fun TaskDetailDialog(
                         fontWeight = FontWeight.SemiBold,
                         color = taskStatusColor(task.status),
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = if (task.taskType == "scheduled") "定时抢课" else "立即抢课",
                         style = MaterialTheme.typography.labelMedium,
@@ -1776,23 +1756,18 @@ private fun TaskDetailDialog(
                     fontWeight = FontWeight.SemiBold,
                 )
                 when {
-                    !loaded -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator(modifier = Modifier.size(22.dp)) }
+                    !loaded -> CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 16.dp))
 
                     logs.isEmpty() -> Text(
                         text = "还没有日志",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 6.dp),
+                        modifier = Modifier.padding(vertical = 8.dp),
                     )
 
                     else -> logs.forEach { log ->
                         Row(
-                            modifier = Modifier.padding(vertical = 2.dp),
+                            modifier = Modifier.padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
@@ -1832,7 +1807,13 @@ private fun TaskDetailDialog(
                             onChanged()
                         }
                     },
-                ) { Text(if (canceling) "正在取消…" else "取消任务") }
+                ) {
+                    if (canceling) {
+                        InlineLoading()
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (canceling) "正在取消…" else "取消任务")
+                }
             }
         } else {
             null
@@ -1899,7 +1880,7 @@ fun JwxtHubScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 16.dp),
         ) {
             Card(
                 colors = CardDefaults.cardColors(
@@ -1910,7 +1891,7 @@ fun JwxtHubScreen(
                     .padding(top = 8.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -1926,7 +1907,7 @@ fun JwxtHubScreen(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(16.dp))
                     Column {
                         Text(
                             text = access.source.label,
@@ -1945,33 +1926,33 @@ fun JwxtHubScreen(
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
 
             HubEntry(Icons.Outlined.CalendarMonth, "课表", "按周查看课程", onOpenTimetable)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             HubEntry(Icons.Outlined.Assessment, "成绩查询", "各学期成绩与绩点", onOpenGrades)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             HubEntry(Icons.Outlined.TrendingUp, "学业进度", "培养方案完成度与学业预警", onOpenAcademic)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             HubEntry(Icons.Outlined.EventNote, "考试安排", "考试时间与考场", onOpenExams)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             HubEntry(Icons.Outlined.HowToReg, "选课", "查询课程、选课与退课", onOpenSelection)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             HubEntry(Icons.Outlined.Repeat, "重修课程", "按学期与部门查询重修开课", onOpenRetake)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             HubEntry(Icons.Outlined.MenuBook, "教学计划", "本专业执行计划与修读要求", onOpenTeachingPlan)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             HubEntry(Icons.Outlined.AutoStories, "教材明细", "教材、出版社与选用状态", onOpenTextbooks)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             HubEntry(Icons.Outlined.Book, "教材预订", "已选课程 · 预订与退订", onOpenTextbookOrders)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             HubEntry(Icons.Outlined.Person, "个人信息", "学籍、班级、专业与学院", onOpenProfile)
             if (access.source == JwxtSource.Grab) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 HubEntry(Icons.Outlined.Bolt, "抢课任务", "课程满员后自动等待名额", onOpenTasks)
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             TextButton(onClick = onOpenWeb, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text("遇到问题？改用网页版")
             }
@@ -1994,7 +1975,7 @@ private fun HubEntry(
         ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -2003,7 +1984,7 @@ private fun HubEntry(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp),
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = title, style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -2016,7 +1997,7 @@ private fun HubEntry(
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }

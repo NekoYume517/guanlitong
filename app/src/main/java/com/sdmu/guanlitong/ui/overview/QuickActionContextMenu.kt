@@ -120,7 +120,7 @@ internal fun QuickActionContextMenu(
 
                 val menuWidth = with(density) { 236.dp.toPx() }
                 val menuHeight = with(density) { 60.dp.toPx() }
-                val gap = with(density) { 10.dp.toPx() }
+                val gap = with(density) { 12.dp.toPx() }
                 val margin = with(density) { 16.dp.toPx() }
                 val x = (anchor.center.x - menuWidth / 2)
                     .coerceIn(margin, (windowSize.width - menuWidth - margin).coerceAtLeast(margin))
@@ -151,7 +151,7 @@ internal fun QuickActionContextMenu(
                         shadowElevation = 6.dp,
                         modifier = Modifier.width(236.dp),
                     ) {
-                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                        Column(modifier = Modifier.padding(vertical = 8.dp)) {
                             QuickMenuAction(
                                 text = "编辑快捷功能",
                                 icon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
@@ -176,7 +176,7 @@ private fun QuickMenuAction(text: String, icon: @Composable () -> Unit, onClick:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(16.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }

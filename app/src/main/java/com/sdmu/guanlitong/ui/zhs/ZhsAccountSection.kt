@@ -1,19 +1,16 @@
 package com.sdmu.guanlitong.ui.zhs
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +39,9 @@ import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.maskZhsAccount
 import com.sdmu.guanlitong.data.zhs.zhsMessage
 import com.sdmu.guanlitong.ui.account.LoggedInAccountCard
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.rememberNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -60,8 +60,11 @@ fun ZhsAccountSection(
     account: Account?,
     store: AccountStore,
     modifier: Modifier = Modifier,
+    feedback: TransientFeedbackState? = null,
 ) {
     val context = LocalContext.current
+    // 登录区没有自己的 Scaffold：在账号页里用它的提示条，单独使用时退回 Toast。
+    val notify = rememberNotifier(feedback)
     val scope = rememberCoroutineScope()
     val sid = service.id
     val current = account ?: store.accountOf(sid)
@@ -80,17 +83,12 @@ fun ZhsAccountSection(
     var loading by remember { mutableStateOf(false) }
     var captchaVisible by remember { mutableStateOf(false) }
     var showForm by remember(sid) { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var messageIsError by remember { mutableStateOf(false) }
-
-    fun showMessage(text: String, isError: Boolean) {
-        message = text
-        messageIsError = isError
-    }
+    // 「请输入账号 / 密码」是表单校验，挂在对应输入框上。
+    var accountError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
 
     fun startLogin(validate: String) {
         loading = true
-        message = null
         scope.launch {
             try {
                 repo.login(
@@ -101,12 +99,11 @@ fun ZhsAccountSection(
                 )
                 if (!rememberPassword) password = ""
                 showForm = false
-                showMessage("登录成功", false)
-                Toast.makeText(context, "登录成功", Toast.LENGTH_SHORT).show()
+                notify("登录成功")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                showMessage(e.zhsMessage(), true)
+                notify(e.zhsMessage())
             } finally {
                 loading = false
             }
@@ -121,7 +118,7 @@ fun ZhsAccountSection(
             },
             onCancel = {
                 captchaVisible = false
-                showMessage("已取消滑块验证，可以重新登录。", false)
+                notify("已取消滑块验证，可以重新登录。")
             },
         )
     }
@@ -139,7 +136,7 @@ fun ZhsAccountSection(
                     accountText = ""
                     password = ""
                     rememberPassword = false
-                    showMessage("已退出登录", false)
+                    notify("已退出登录")
                 },
             )
             Text(
@@ -173,9 +170,14 @@ fun ZhsAccountSection(
 
         OutlinedTextField(
             value = accountText,
-            onValueChange = { accountText = it },
+            onValueChange = {
+                accountText = it
+                if (it.isNotBlank()) accountError = null
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("手机号 / 账号") },
+            isError = accountError != null,
+            supportingText = accountError?.let { error -> { Text(error) } },
             placeholder = { Text("智慧树登录账号") },
             singleLine = true,
             enabled = !loading,
@@ -184,12 +186,17 @@ fun ZhsAccountSection(
 
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it },
+            onValueChange = {
+                password = it
+                if (it.isNotBlank()) passwordError = null
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("密码") },
             singleLine = true,
             enabled = !loading,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            isError = passwordError != null,
+            supportingText = passwordError?.let { error -> { Text(error) } },
             visualTransformation = if (passwordVisible) {
                 VisualTransformation.None
             } else {
@@ -214,29 +221,18 @@ fun ZhsAccountSection(
                 },
                 enabled = !loading,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Text("记住密码", style = MaterialTheme.typography.bodyMedium)
-        }
-
-        message?.let { text ->
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (messageIsError) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-            )
         }
 
         Button(
             onClick = {
                 when {
-                    accountText.isBlank() -> showMessage("请输入账号", true)
-                    password.isEmpty() -> showMessage("请输入密码", true)
+                    accountText.isBlank() -> accountError = "请输入账号"
+                    password.isEmpty() -> passwordError = "请输入密码"
                     else -> {
-                        message = null
+                        accountError = null
+                        passwordError = null
                         captchaVisible = true
                     }
                 }
@@ -245,14 +241,10 @@ fun ZhsAccountSection(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (loading) {
-                CircularProgressIndicator(
-                    Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(10.dp))
+                InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(8.dp))
             }
-            Text(if (loading) "正在登录…" else "登录知到")
+            Text("登录知到")
         }
 
         Text(

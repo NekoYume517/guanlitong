@@ -27,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +65,12 @@ import com.sdmu.guanlitong.data.cx.CxWorkQType
 import com.sdmu.guanlitong.data.cx.CxWorkQuestion
 import com.sdmu.guanlitong.data.cx.CxWorkResult
 import com.sdmu.guanlitong.data.cx.cxMessage
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import com.sdmu.guanlitong.ui.components.TabGroup
 import kotlinx.coroutines.CancellationException
@@ -99,7 +104,10 @@ fun CxWorkAnswerScreen(
     var answers by remember(entryUrl) { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
 
     var submitting by remember(entryUrl) { mutableStateOf(false) }
-    var submitError by remember(entryUrl) { mutableStateOf<String?>(null) }
+    // 提交结果是一次性提示；成功时另有确认对话框，页面上不再留状态行。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
     var result by remember(entryUrl) { mutableStateOf<CxWorkResult?>(null) }
     var showSuccess by remember(entryUrl) { mutableStateOf(false) }
     var askConfirm by remember(entryUrl) { mutableStateOf(false) }
@@ -108,7 +116,6 @@ fun CxWorkAnswerScreen(
         detail = null
         loadError = null
         answers = emptyMap()
-        submitError = null
         result = null
         try {
             val loaded = repo.withSession { session ->
@@ -128,7 +135,6 @@ fun CxWorkAnswerScreen(
         val loaded = detail ?: return
         if (submitting) return
         submitting = true
-        submitError = null
         scope.launch {
             try {
                 val outcome = repo.withSession { session ->
@@ -138,13 +144,13 @@ fun CxWorkAnswerScreen(
                 if (outcome.success) {
                     showSuccess = true
                 } else {
-                    submitError = outcome.message
+                    feedback.show(outcome.message.ifBlank { "提交失败，请重试" })
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 Log.e(TAG, "作业提交失败（${e.javaClass.simpleName}）", e)
-                submitError = "${e.cxMessage()}（${e.javaClass.simpleName}）"
+                feedback.show("${e.cxMessage()}（${e.javaClass.simpleName}）")
             } finally {
                 submitting = false
             }
@@ -162,6 +168,7 @@ fun CxWorkAnswerScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -205,16 +212,8 @@ fun CxWorkAnswerScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        submitError?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 "已答 $answeredCount / $total",
@@ -233,16 +232,10 @@ fun CxWorkAnswerScreen(
                                 },
                             ) {
                                 if (submitting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
+                                    InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("提交中")
-                                } else {
-                                    Text("提交")
                                 }
+                                Text("提交")
                             }
                         }
                     }
@@ -296,27 +289,6 @@ fun CxWorkAnswerScreen(
                                 answers = answers + (question.id to listOf(value))
                             },
                         )
-                    }
-                    if (submitted) {
-                        item {
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                Icon(
-                                    Icons.Outlined.CheckCircle,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    result?.message?.ifBlank { "已提交" } ?: "已提交",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -381,7 +353,7 @@ private fun QuestionCard(
                     Text(
                         question.qtype.label,
                         style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -512,7 +484,7 @@ private fun WorkImage(url: String) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 240.dp)
-            .clip(RoundedCornerShape(8.dp)),
+            .clip(RoundedCornerShape(10.dp)),
     )
 }
 

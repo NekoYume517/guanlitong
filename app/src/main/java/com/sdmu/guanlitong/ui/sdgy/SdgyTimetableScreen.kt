@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.components.LoginRequired
 import com.sdmu.guanlitong.data.sdgy.SdgyRepository
 import org.json.JSONArray
@@ -175,7 +175,7 @@ fun SdgyTimetableScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (termLabel.isNotBlank() || weekRange.isNotBlank()) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     if (termLabel.isNotBlank()) {
                         Text(termLabel, style = MaterialTheme.typography.titleMedium)
                     }
@@ -189,7 +189,7 @@ fun SdgyTimetableScreen(
 
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 (1..25).forEach { w ->
                     val selected = w == week
@@ -204,7 +204,7 @@ fun SdgyTimetableScreen(
                     ) {
                         Text(
                             "$w",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (selected) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -217,7 +217,7 @@ fun SdgyTimetableScreen(
             if (cacheOnly && error != null) {
                 Text(
                     error!!,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -227,20 +227,11 @@ fun SdgyTimetableScreen(
                 loading && courses.isEmpty() -> SdgyLoading("正在加载课表…")
                 courses.isEmpty() && error?.contains("登录") == true ->
                     LoginRequired(onLogin = onOpenAccount, serviceId = "sdgy")
-                courses.isEmpty() -> Column(
-                    Modifier.fillMaxSize().padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        error ?: "还没有课表",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = { tick++ }) { Text("重试") }
-                }
+                courses.isEmpty() -> SdgyMessage(
+                    error ?: "还没有课表",
+                    Modifier.weight(1f),
+                    onRetry = { tick++ },
+                )
                 else -> TimetableGrid(
                     week = week,
                     firstMonday = firstMonday,
@@ -265,8 +256,8 @@ private fun TimetableGrid(
     val dates = remember(firstMonday, week) { weekDates(firstMonday, week) }
     val totalHeight = (ROW_HEIGHT_DP * 12).dp
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             Spacer(Modifier.width(34.dp))
             dayNames.forEachIndexed { index, name ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -330,15 +321,16 @@ private fun TimetableGrid(
                             .coerceAtLeast(34)
                         Box(
                             Modifier.fillMaxWidth()
+                                // 列间距保持 1dp：7 列并排，取整到 4dp 会让课程卡片叠在一起。
                                 .padding(horizontal = 1.dp)
                                 .offset(y = ((slot.start - 1) * ROW_HEIGHT_DP + 2).dp)
                                 .height(cardHeight.dp)
                                 .background(
                                     courseColor(slot.name).copy(alpha = 0.22f),
-                                    RoundedCornerShape(7.dp),
+                                    RoundedCornerShape(10.dp),
                                 )
                                 .clickable { detail = slot }
-                                .padding(3.dp),
+                                .padding(4.dp),
                         ) {
                             Column {
                                 Text(
@@ -367,7 +359,7 @@ private fun TimetableGrid(
                 }
             }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         Text(
             "点课程查看详情",
             style = MaterialTheme.typography.labelSmall,
@@ -375,7 +367,7 @@ private fun TimetableGrid(
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
     }
 
     detail?.let { slot ->
@@ -440,12 +432,7 @@ private fun CourseDetailDialog(
                 Spacer(Modifier.height(12.dp))
 
                 when {
-                    loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.width(18.dp).height(18.dp),
-                            strokeWidth = 2.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text("正在查询课程统计…", style = MaterialTheme.typography.bodySmall)
-                    }
+                    loading -> CenteredLoading(Modifier.fillMaxWidth(), "正在查询课程统计…")
                     error != null -> Text(
                         error!!,
                         style = MaterialTheme.typography.bodySmall,
@@ -552,7 +539,7 @@ private fun StatCell(label: String, value: String, modifier: Modifier = Modifier
 @Composable
 private fun InfoLine(label: String, value: String) {
     if (value.isBlank()) return
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,
@@ -579,19 +566,8 @@ private fun NameListDialog(
         title = { Text(title) },
         text = {
             when {
-                loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.width(18.dp).height(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("加载中…", style = MaterialTheme.typography.bodySmall)
-                }
-                error != null -> Column {
-                    Text(
-                        "名单没加载出来",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = onRetry) { Text("重试") }
-                }
+                loading -> CenteredLoading(Modifier.fillMaxWidth(), "加载中…")
+                error != null -> SdgyMessage("名单没加载出来", onRetry = onRetry)
                 rows.isEmpty() -> Text(
                     emptyText,
                     style = MaterialTheme.typography.bodySmall,
@@ -604,7 +580,7 @@ private fun NameListDialog(
                         val sex = row.optString("xb").cleanNull()
                         val clazz = row.optString("bjmc").cleanNull()
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(

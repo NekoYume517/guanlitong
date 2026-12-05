@@ -397,7 +397,7 @@ fun FeaturesScreen(
                                 selected = layoutMode == FeatureLayoutMode.Split,
                                 onClick = { chooseLayout(FeatureLayoutMode.Split) },
                             )
-                            HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                            HorizontalDivider(Modifier.padding(vertical = 8.dp))
                             Text(
                                 text = "列表样式",
                                 style = MaterialTheme.typography.labelSmall,
@@ -535,7 +535,7 @@ fun FeaturesScreen(
                         modifier = Modifier
                             .width(railWidth)
                             .fillMaxHeight(),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         items(services.size, key = { services[it].id }) { index ->
@@ -701,7 +701,7 @@ private fun StackedFeaturesPane(
     Column(
         modifier = modifier
             .verticalScroll(scrollState)
-            .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
     ) {
         if (favoriteFeatures.isNotEmpty()) {
             StackedSectionTitle("收藏")
@@ -750,7 +750,7 @@ private fun StackedSectionTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 18.dp, bottom = 10.dp),
+        modifier = Modifier.padding(top = 20.dp, bottom = 12.dp),
     )
 }
 
@@ -877,7 +877,7 @@ private fun ServiceRailTab(
             )
             .clickable(onClick = onClick)
             // 左栏最窄约 96dp：内边距和竖条收一点，把宽度留给服务名。
-            .padding(horizontal = 6.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 选中项多一条主色竖条，比只换底色更容易扫到。
@@ -890,7 +890,7 @@ private fun ServiceRailTab(
                     if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
                 ),
         )
-        Spacer(Modifier.width(5.dp))
+        Spacer(Modifier.width(4.dp))
         // 默认字体一行为主；用户把系统字体调大时允许折成两行，避免服务名被省略。
         val fontScale = LocalDensity.current.fontScale
         Text(
@@ -946,14 +946,14 @@ private fun ServicePane(
                 flowChips = true,
                 favoriteIds = favoriteIds,
                 listStyle = LocalFeatureListStyle.current,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             )
         } else {
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(scrollState)
-                    .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 16.dp),
+                    .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
             ) {
                 if (features.isEmpty()) {
                     Text(
@@ -987,7 +987,7 @@ private fun FavoritesPane(
         modifier = modifier
             .fillMaxHeight()
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 16.dp),
+            .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
     ) {
         if (features.isEmpty()) {
             Column(
@@ -1002,7 +1002,7 @@ private fun FavoritesPane(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(32.dp),
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = "还没有收藏",
                     style = MaterialTheme.typography.titleMedium,
@@ -1034,7 +1034,7 @@ private fun RecentFeaturesPane(
         modifier = modifier
             .fillMaxHeight()
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 16.dp),
+            .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
     ) {
         if (features.isEmpty()) {
             Column(
@@ -1049,7 +1049,7 @@ private fun RecentFeaturesPane(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(32.dp),
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = "还没有使用记录",
                     style = MaterialTheme.typography.titleMedium,
@@ -1098,7 +1098,7 @@ private fun RecentFeatureRow(
             ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -1159,7 +1159,7 @@ private fun SearchResultsPane(
                 text = "没有找到「$keyword」",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
 
@@ -1170,7 +1170,7 @@ private fun SearchResultsPane(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
+                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
             )
             FeatureChipRows(
                 features = features,
@@ -1389,7 +1389,7 @@ private fun FlowEntry(feature: ServiceFeature, accent: Color, favorited: Boolean
         Row(
             modifier = Modifier
                 .heightIn(min = 36.dp)
-                .padding(horizontal = 11.dp, vertical = 5.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (favorited) {
@@ -1397,12 +1397,12 @@ private fun FlowEntry(feature: ServiceFeature, accent: Color, favorited: Boolean
                     imageVector = Icons.Outlined.Star,
                     contentDescription = "已收藏",
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(4.dp))
             }
             FeatureIcon(feature, accent, 18.dp)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = feature.title,
                 style = MaterialTheme.typography.labelLarge,
@@ -1422,7 +1422,7 @@ private fun TileEntry(feature: ServiceFeature, accent: Color, favorited: Boolean
         val iconBase = FeatureGridMetrics.tileIconSizeDp(maxWidth.value).dp
         val narrow = maxWidth < 72.dp
         Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -1440,8 +1440,7 @@ private fun TileEntry(feature: ServiceFeature, accent: Color, favorited: Boolean
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(if (narrow) 2.dp else 4.dp)
-                            .size(if (narrow) 10.dp else 12.dp),
+                            .size(16.dp),
                     )
                 }
             }
@@ -1454,7 +1453,7 @@ private fun TileEntry(feature: ServiceFeature, accent: Color, favorited: Boolean
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp, end = 4.dp),
             )
         }
     }
@@ -1473,13 +1472,13 @@ private fun SingleEntry(feature: ServiceFeature, accent: Color, favorited: Boole
         val iconBase = minOf(38.dp, maxWidth * 0.18f)
             .coerceAtLeast(minOf(28.dp, maxWidth))
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .size(iconBase)
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(accent.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1493,7 +1492,7 @@ private fun SingleEntry(feature: ServiceFeature, accent: Color, favorited: Boole
                             imageVector = Icons.Outlined.Star,
                             contentDescription = "已收藏",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(4.dp))
                     }
@@ -1518,7 +1517,7 @@ private fun SingleEntry(feature: ServiceFeature, accent: Color, favorited: Boole
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
         }
@@ -1538,7 +1537,7 @@ private fun MultiEntry(feature: ServiceFeature, accent: Color, favorited: Boolea
         val iconBase = minOf(34.dp, maxWidth * 0.32f)
             .coerceAtLeast(minOf(22.dp, maxWidth))
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -1550,7 +1549,7 @@ private fun MultiEntry(feature: ServiceFeature, accent: Color, favorited: Boolea
             ) {
                 FeatureIcon(feature, accent, iconBase * 0.6f)
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (favorited) {
@@ -1558,9 +1557,9 @@ private fun MultiEntry(feature: ServiceFeature, accent: Color, favorited: Boolea
                             imageVector = Icons.Outlined.Star,
                             contentDescription = "已收藏",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp),
+                            modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(3.dp))
+                        Spacer(Modifier.width(4.dp))
                     }
                     Text(
                         text = feature.title,

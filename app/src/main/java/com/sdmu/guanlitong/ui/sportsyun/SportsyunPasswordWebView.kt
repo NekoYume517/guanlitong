@@ -11,16 +11,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -28,14 +20,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.sdmu.guanlitong.data.sportsyun.SPORTSYUN_BASE_URL
 import com.sdmu.guanlitong.data.sportsyun.SPORTSYUN_PASSWORD_URL
 import com.sdmu.guanlitong.data.sportsyun.SportsyunSession
-import com.sdmu.guanlitong.ui.components.ExpressiveLoading
+import com.sdmu.guanlitong.ui.components.CenteredMessage
+import com.sdmu.guanlitong.ui.components.WebPageLoading
 
 /** 只传会话 Cookie；网页的密码输入、提交和成功结果均由体测网站负责。 */
 @SuppressLint("SetJavaScriptEnabled")
@@ -48,6 +39,8 @@ internal fun SportsyunPasswordWebView(session: SportsyunSession?, modifier: Modi
     var firstLoad by remember { mutableStateOf(true) }
     // 可观察的网页历史：无历史时 BackHandler 不接管，交给外层导航的预测返回。
     var canGoBack by remember { mutableStateOf(false) }
+    // 首屏加载完过一次之后，页面内跳转就只在顶部显示进度条，不再整屏转圈。
+    var pageShown by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -101,6 +94,7 @@ internal fun SportsyunPasswordWebView(session: SportsyunSession?, modifier: Modi
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             progress = 100
+                            pageShown = true
                             canGoBack = view?.canGoBack() == true
                             // 只同步应用登录得到的 JSESSIONID，不回读网页 Cookie。
                             // 网页之后产生的会话不写入本地持久化，避免误认改密成功。
@@ -117,7 +111,11 @@ internal fun SportsyunPasswordWebView(session: SportsyunSession?, modifier: Modi
                             resourceError: WebResourceError?,
                         ) {
                             super.onReceivedError(view, request, resourceError)
-                            if (request?.isForMainFrame == true) error = "修改密码页暂时打不开"
+                            // 打不开时交给错误态，不再让转圈停在空白页上。
+                            if (request?.isForMainFrame == true) {
+                                pageShown = true
+                                error = "修改密码页暂时打不开"
+                            }
                         }
 
                         // 不拦截 http 表单跳转，尤其不能将网页的 POST 重写成 GET。
@@ -154,24 +152,20 @@ internal fun SportsyunPasswordWebView(session: SportsyunSession?, modifier: Modi
                 }
             },
         )
-        if (progress in 1..99) {
-            LinearProgressIndicator(
-                progress = { progress / 100f },
-                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+        WebPageLoading(
+            loading = progress < 100 && error == null,
+            pageShown = pageShown,
+            progress = { progress / 100f },
+        )
+        error?.let {
+            CenteredMessage(
+                text = it,
+                modifier = Modifier.fillMaxSize(),
+                onRetry = {
+                    error = null
+                    retry++
+                },
             )
         }
-        error?.let {
-            Column(
-                Modifier.fillMaxSize().padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(it, color = MaterialTheme.colorScheme.error)
-                Button(onClick = { error = null; retry++ }, modifier = Modifier.padding(top = 12.dp)) {
-                    Text("重新加载")
-                }
-            }
-        }
-        if (progress == 0) ExpressiveLoading(Modifier.align(Alignment.Center))
     }
 }

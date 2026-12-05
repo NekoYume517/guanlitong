@@ -174,9 +174,9 @@ fun PuSignCodeScreen(
                         onValueChange = { query = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         singleLine = true,
-                        shape = RoundedCornerShape(26.dp),
+                        shape = RoundedCornerShape(28.dp),
                         placeholder = { Text("按标题筛选可签到的活动") },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         trailingIcon = {
@@ -212,7 +212,7 @@ fun PuSignCodeScreen(
                         else -> LazyColumn(
                             Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             items(filtered, key = { it.id }) { activity ->
                                 PuActivityCard(
@@ -289,17 +289,17 @@ private fun CodePanel(
             Spacer(Modifier.size(8.dp))
             Surface(
                 color = levelColor(code.level),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(10.dp),
             ) {
                 Text(
                     levelLabel(code.level),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             "码内 payload 共 $payloadBytes 字节。官方 QrCode 只有 code / id / title / type 四个字段，这里按原样生成，不做截断降级。",
             style = MaterialTheme.typography.labelSmall,
@@ -331,7 +331,7 @@ private fun CodePanel(
         }
 
         if (error != null) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 "刷新失败，展示的是上一张码",
                 style = MaterialTheme.typography.labelMedium,
@@ -339,15 +339,15 @@ private fun CodePanel(
             )
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             "码内活动 ID ${code.activityId} · 时间戳 ${code.code} · 来源 ${code.src}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = onRefresh, modifier = Modifier.weight(1f)) {
                 Text("立即刷新")
             }
@@ -355,7 +355,7 @@ private fun CodePanel(
                 Text("更换活动")
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
             "把屏幕亮度调大、让参与者正对屏幕扫码；签到码随倒计时自动变化。",
             style = MaterialTheme.typography.labelSmall,

@@ -1,12 +1,10 @@
 package com.sdmu.guanlitong.ui.account
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -14,7 +12,6 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +41,9 @@ import com.sdmu.guanlitong.data.sportsyun.SportsyunRepository
 import com.sdmu.guanlitong.data.sportsyun.SportsyunErrorKind
 import com.sdmu.guanlitong.data.sportsyun.SportsyunException
 import com.sdmu.guanlitong.data.sportsyun.sportsyunMessage
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.rememberNotifier
 import com.sdmu.guanlitong.ui.sportsyun.SportsyunPasswordResetDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -56,8 +56,11 @@ fun SportsyunAccountSection(
     onChangePassword: () -> Unit,
     onLoginSuccess: () -> Unit = {},
     modifier: Modifier = Modifier,
+    feedback: TransientFeedbackState? = null,
 ) {
     val context = LocalContext.current
+    // 登录区没有自己的 Scaffold：在账号页里用它的提示条，单独使用时退回 Toast。
+    val notify = rememberNotifier(feedback)
     val repo = remember(context, store) { SportsyunRepository.get(context, store) }
     val scope = rememberCoroutineScope()
     var username by remember(account.username) { mutableStateOf(account.username.ifBlank { repo.authState.value.username }) }
@@ -69,7 +72,8 @@ fun SportsyunAccountSection(
     var rememberPassword by remember { mutableStateOf(AccountDefaults.REMEMBER_PASSWORD) }
     var visible by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    // 「请输入学号和密码」是表单校验，挂在密码框上；登录失败走一次性提示。
+    var passwordError by remember { mutableStateOf<String?>(null) }
     var showPasswordHelp by remember { mutableStateOf(false) }
     var passwordDialogDismissed by remember(account.username) { mutableStateOf(false) }
     val passwordRequired by repo.needsInitialPasswordChange.collectAsState()
@@ -78,21 +82,19 @@ fun SportsyunAccountSection(
     fun loginWithNewPassword(newPlain: String, remember: Boolean) {
         val user = account.username.ifBlank { repo.account.username }
         if (user.isBlank()) {
-            error = "密码已修改，请重新登录"
+            notify("密码已修改，请重新登录")
             return
         }
         scope.launch {
             loading = true
-            error = null
             try {
                 repo.loginAfterPasswordChange(user, newPlain, remember)
-                Toast.makeText(context, "密码已修改，已用新密码登录", Toast.LENGTH_LONG).show()
+                notify("密码已修改，已用新密码登录")
                 onLoginSuccess()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                error = "密码已修改，请用新密码登录：${e.sportsyunMessage()}"
-                Toast.makeText(context, "密码已修改，请用新密码登录", Toast.LENGTH_LONG).show()
+                notify("密码已修改，请用新密码登录：${e.sportsyunMessage()}")
             } finally {
                 loading = false
             }
@@ -136,7 +138,7 @@ fun SportsyunAccountSection(
                     username = ""
                     password = ""
                     rememberPassword = AccountDefaults.REMEMBER_PASSWORD
-                    error = null
+                    passwordError = null
                 },
             )
             Text(
@@ -161,12 +163,17 @@ fun SportsyunAccountSection(
         )
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it },
+            onValueChange = {
+                password = it
+                if (it.isNotBlank()) passwordError = null
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("密码") },
             singleLine = true,
             enabled = !loading,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            isError = passwordError != null,
+            supportingText = passwordError?.let { error -> { Text(error) } },
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 IconButton(onClick = { visible = !visible }) {
@@ -188,9 +195,6 @@ fun SportsyunAccountSection(
                 enabled = !loading,
             )
         }
-        error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
         if (passwordRequired) {
             Text(
                 "需要先修改密码才能查询体测数据。",
@@ -207,40 +211,42 @@ fun SportsyunAccountSection(
                 val user = username.trim()
                 val pwd = password
                 when {
-                    user.isBlank() || pwd.isBlank() -> error = "请输入学号和密码"
-                    else -> scope.launch {
-                        loading = true
-                        error = null
-                        try {
-                            repo.login(user, pwd, rememberPassword)
-                            store.markLoggedIn(
-                                serviceId = SPORTSYUN_SERVICE_ID,
-                                username = user,
-                                password = if (rememberPassword) pwd else null,
-                            )
-                            repo.refreshAccount()
-                            if (!rememberPassword) repo.forgetPassword()
-                            if (repo.authState.value.requiresPasswordChange) {
-                                passwordDialogDismissed = false
-                                Toast.makeText(context, "需要先修改密码", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "登录成功", Toast.LENGTH_SHORT).show()
-                                onLoginSuccess()
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
-                            error = e.sportsyunMessage()
-                            val message = (e as? SportsyunException)?.message.orEmpty()
-                            if (e is SportsyunException && e.kind == SportsyunErrorKind.AUTH &&
-                                listOf("初始密码", "修改密码", "改密").any { message.contains(it) }
-                            ) {
-                                repo.markInitialPasswordRequired()
-                                store.signOut(SPORTSYUN_SERVICE_ID, clearPassword = false)
-                                onChangePassword()
-                            }
-                        } finally {
-                            loading = false
+                    user.isBlank() || pwd.isBlank() -> passwordError = "请输入学号和密码"
+                    else -> {
+                        passwordError = null
+                        scope.launch {
+                            loading = true
+                            try {
+                                repo.login(user, pwd, rememberPassword)
+                                store.markLoggedIn(
+                                    serviceId = SPORTSYUN_SERVICE_ID,
+                                    username = user,
+                                    password = if (rememberPassword) pwd else null,
+                                )
+                                repo.refreshAccount()
+                                if (!rememberPassword) repo.forgetPassword()
+                                if (repo.authState.value.requiresPasswordChange) {
+                                    passwordDialogDismissed = false
+                                    notify("需要先修改密码")
+                                } else {
+                                    notify("登录成功")
+                                    onLoginSuccess()
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
+                                notify(e.sportsyunMessage())
+                                val message = (e as? SportsyunException)?.message.orEmpty()
+                                if (e is SportsyunException && e.kind == SportsyunErrorKind.AUTH &&
+                                    listOf("初始密码", "修改密码", "改密").any { message.contains(it) }
+                                ) {
+                                    repo.markInitialPasswordRequired()
+                                    store.signOut(SPORTSYUN_SERVICE_ID, clearPassword = false)
+                                    onChangePassword()
+                                }
+                            } finally {
+                                loading = false
+                        }
                         }
                     }
                 }
@@ -248,8 +254,8 @@ fun SportsyunAccountSection(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (loading) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp))
+                InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(8.dp))
             }
             Text(if (account.loggedIn) "重新登录" else "登录体测")
         }

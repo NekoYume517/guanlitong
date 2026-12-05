@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -62,6 +61,7 @@ import com.sdmu.guanlitong.data.zhs.ZhsExamTaskController
 import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.zhsMessage
 import com.sdmu.guanlitong.service.ZhsExamTaskService
+import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.cx.CxColdStartLoading
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
@@ -265,7 +265,7 @@ fun ZhsCourseHomeworkScreen(
                         top = 4.dp,
                         bottom = 24.dp + padding.calculateBottomPadding(),
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (error != null) {
                         item(key = "error") {
@@ -332,7 +332,7 @@ fun ZhsCourseHomeworkScreen(
             onDismissRequest = { confirmBrush = null },
             title = { Text("刷到满分") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("「${item.title}」会被反复重做、作答并提交，直到满分或用满轮数。")
                     Text(
                         "模式：" + if (aiEnabled && hasModel) "AI 作答" else "随机作答",
@@ -370,11 +370,7 @@ fun ZhsCourseHomeworkScreen(
             onDismissRequest = {},
             title = { Text("进入作答") },
             text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.size(10.dp))
-                    Text("正在准备试卷…")
-                }
+                CenteredLoading(Modifier.fillMaxWidth(), "正在准备试卷…")
             },
             confirmButton = {},
         )
@@ -405,7 +401,7 @@ private fun ExamCard(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -453,7 +449,7 @@ private fun ExamCard(
             }
 
             FilledTonalButton(onClick = onBrush, enabled = !brushing) {
-                Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.size(4.dp))
                 Text(if (brushing) "刷分中" else "刷")
             }

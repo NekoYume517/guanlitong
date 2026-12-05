@@ -14,21 +14,15 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -40,17 +34,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.sdmu.guanlitong.BuildConfig
 import com.sdmu.guanlitong.data.sdgy.SdgyConst
 import com.sdmu.guanlitong.data.sdgy.SdgyWebAuth
-import com.sdmu.guanlitong.ui.components.ExpressiveLoading
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.CenteredMessage
+import com.sdmu.guanlitong.ui.components.WebPageLoading
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -157,29 +150,12 @@ fun SdgyWebScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             val target = resolvedUrl
             when {
-                loadingError != null -> {
-                    Column(
-                        Modifier.fillMaxSize().padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            loadingError.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        Button(
-                            onClick = { retryToken++ },
-                            modifier = Modifier.padding(top = 16.dp),
-                        ) { Text("重试") }
-                    }
-                }
-                target == null -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        ExpressiveLoading()
-                    }
-                }
+                loadingError != null -> CenteredMessage(
+                    text = loadingError.orEmpty(),
+                    modifier = Modifier.fillMaxSize(),
+                    onRetry = { retryToken++ },
+                )
+                target == null -> CenteredLoading(Modifier.fillMaxSize())
                 else -> {
                     SdgyWebView(
                         target = target,
@@ -209,6 +185,8 @@ private fun SdgyWebView(
     var pageError by remember { mutableStateOf<String?>(null) }
     // 可观察的「网页是否有历史」：无历史时 BackHandler 不接管，交给 NavHost 预测返回。
     var canGoBack by remember { mutableStateOf(false) }
+    // 首屏加载完过一次之后，页面内跳转就只在顶部显示进度条，不再整屏转圈。
+    var pageShown by remember { mutableStateOf(false) }
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
     val fileLauncher = rememberLauncherForActivityResult(
@@ -278,6 +256,7 @@ private fun SdgyWebView(
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             progress = 100
+                            pageShown = true
                             url?.let(onUrlChanged)
                             canGoBack = view?.canGoBack() == true
                             if (auth != null) applyWebCookies(auth, target)
@@ -300,6 +279,8 @@ private fun SdgyWebView(
                         ) {
                             super.onReceivedError(view, request, error)
                             if (request?.isForMainFrame == true) {
+                                // 打不开时交给错误态，不再让转圈停在空白页上。
+                                pageShown = true
                                 pageError = "页面暂时打不开"
                             }
                         }
@@ -388,35 +369,21 @@ private fun SdgyWebView(
             },
         )
 
-        if (progress in 1..99) {
-            LinearProgressIndicator(
-                progress = { progress / 100f },
-                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
-            )
-        }
+        WebPageLoading(
+            loading = progress in 1..99 && pageError == null,
+            pageShown = pageShown,
+            progress = { progress / 100f },
+        )
 
         if (pageError != null) {
-            Column(
-                Modifier.fillMaxSize()
-                    .padding(32.dp)
-                    .align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    "页面暂时打不开",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Button(
-                    onClick = {
-                        pageError = null
-                        webView?.reload()
-                    },
-                    modifier = Modifier.padding(top = 16.dp),
-                ) { Text("重新加载") }
-            }
+            CenteredMessage(
+                text = "页面暂时打不开",
+                modifier = Modifier.fillMaxSize(),
+                onRetry = {
+                    pageError = null
+                    webView?.reload()
+                },
+            )
         }
     }
 }

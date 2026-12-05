@@ -29,10 +29,10 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +54,12 @@ import com.sdmu.guanlitong.data.sdgy.SdgyCalendarEvent
 import com.sdmu.guanlitong.data.sdgy.SdgySchoolCalendar
 import com.sdmu.guanlitong.data.sdgy.SdgySchoolCalendarApi
 import com.sdmu.guanlitong.data.sdgy.SdgySchoolCalendarCodec
+import com.sdmu.guanlitong.ui.components.CenteredLoading
+import com.sdmu.guanlitong.ui.components.InlineLoading
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import com.sdmu.guanlitong.ui.theme.Dimens
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
@@ -85,7 +91,10 @@ fun SdgySchoolCalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
     val fetchedAt = remember { mutableMapOf<YearMonth, Int>() }
     var refreshing by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
+    // 已有校历但刷新失败：一次性提示，不打断页面。
+    val feedback = rememberTransientFeedbackState()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
     var missing by remember { mutableStateOf<Set<YearMonth>>(emptySet()) }
     var tick by remember { mutableIntStateOf(0) }
 
@@ -107,7 +116,6 @@ fun SdgySchoolCalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
             }
         }
         refreshing = true
-        notice = null
         val result = runCatching { withContext(Dispatchers.IO) { SdgySchoolCalendarApi.calendar() } }
         result.onSuccess {
             calendar = it
@@ -116,7 +124,7 @@ fun SdgySchoolCalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
         }.onFailure {
             if (it is CancellationException) throw it
             if (calendar == null) error = it.sdgyMessage()
-            else notice = "校历没刷新成功，现在显示的是之前保存的内容"
+            else feedback.show("校历没刷新成功，现在显示的是之前保存的内容", actionLabel = "重试") { tick++ }
         }
         refreshing = false
     }
@@ -152,6 +160,7 @@ fun SdgySchoolCalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
         title = "校历",
         onBack = onBack,
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbar) },
         actions = {
             if (current != null && month != thisMonth) {
                 IconButton(onClick = { month = thisMonth }) {
@@ -160,7 +169,7 @@ fun SdgySchoolCalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
             }
             if (refreshing) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    InlineLoading(size = Dimens.SizeM)
                 }
             } else {
                 IconButton(onClick = { tick++ }) {
@@ -181,7 +190,6 @@ fun SdgySchoolCalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) 
                     month = month,
                     months = months,
                     missing = missing,
-                    notice = notice,
                     today = today,
                     onTurn = ::turn,
                     onRetry = { tick++ },
@@ -197,7 +205,6 @@ private fun CalendarBody(
     month: YearMonth,
     months: Map<YearMonth, List<SdgyCalendarEvent>>,
     missing: Set<YearMonth>,
-    notice: String?,
     today: LocalDate,
     onTurn: (forward: Boolean) -> Unit,
     onRetry: () -> Unit,
@@ -240,7 +247,6 @@ private fun CalendarBody(
             }
             Spacer(Modifier.weight(1f))
         }
-        notice?.let { NoticeRow(it, onRetry) }
 
         AnimatedContent(
             targetState = month,
@@ -274,7 +280,7 @@ private fun CalendarBody(
                     modifier = Modifier.fillMaxWidth(),
                     onSwipe = onTurn,
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(20.dp))
                 EventSection(
                     events = events,
                     loading = shown !in months && shown !in missing,
@@ -298,26 +304,18 @@ private fun EventSection(
 ) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     SdgySectionTitle("本月事项", Modifier.padding(horizontal = 4.dp))
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(12.dp))
     when {
-        loading -> Row(
-            Modifier.fillMaxWidth().padding(vertical = 22.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(10.dp))
-            Text("正在加载事项", style = MaterialTheme.typography.bodySmall, color = secondary)
-        }
+        loading -> CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 8.dp), "正在加载事项")
         failed -> NoticeRow("本月事项没加载出来", onRetry)
         events.isEmpty() -> Text(
             "本月没有事项",
             style = MaterialTheme.typography.bodySmall,
             color = secondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
         )
-        else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             events.forEach { EventCard(it, today) }
         }
     }
@@ -333,7 +331,7 @@ private fun EventCard(event: SdgyCalendarEvent, today: LocalDate) {
         // 与日历容器同一种底色，深色主题下卡片和页面才分得开。
         colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     event.title,
@@ -348,7 +346,7 @@ private fun EventCard(event: SdgyCalendarEvent, today: LocalDate) {
                         style = MaterialTheme.typography.labelMedium,
                         color = scheme.primary,
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(8.dp))
                 }
                 Text(
                     SdgySchoolCalendarCodec.dateRange(event.start, event.end),
@@ -357,7 +355,7 @@ private fun EventCard(event: SdgyCalendarEvent, today: LocalDate) {
                 )
             }
             if (event.remark.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     event.remark,
                     style = MaterialTheme.typography.bodySmall,

@@ -26,12 +26,10 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -59,6 +57,12 @@ import com.sdmu.guanlitong.plugin.PluginRegistry
 import com.sdmu.guanlitong.plugin.PluginRow
 import com.sdmu.guanlitong.plugin.PluginSource
 import com.sdmu.guanlitong.plugin.PluginSourceStore
+import com.sdmu.guanlitong.ui.components.WavyLoading
+import com.sdmu.guanlitong.ui.components.TransientFeedbackState
+import com.sdmu.guanlitong.ui.components.connectSnackbar
+import com.sdmu.guanlitong.ui.components.rememberFeedbackSnackbarHostState
+import com.sdmu.guanlitong.ui.components.rememberTransientFeedbackState
+import androidx.compose.material3.SnackbarHost
 import com.sdmu.guanlitong.ui.components.rememberRemoteIcon
 import com.sdmu.guanlitong.ui.navigation.Routes
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +81,8 @@ fun PluginManagerScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf(PluginInstaller.list(context)) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    // 安装、更新、启停、卸载的结果是一次性提示，走底部提示条。
+    val feedback = rememberTransientFeedbackState()
     var confirmUninstall by remember { mutableStateOf<PluginRow?>(null) }
     // 插件 id -> 可用的新 Release tag（仅对来自 GitHub 的插件检测）。
     var updates by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -111,12 +116,11 @@ fun PluginManagerScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
         scope.launch {
             busy = true
             updatingId = row.id
-            message = null
             try {
                 val rel = withContext(Dispatchers.IO) { PluginMarketApi.latestRelease(src.owner, src.repo) }
                 val preview = withContext(Dispatchers.IO) { prepareReleasePreview(context, rel) }
                 if (!preview.ok) {
-                    message = preview.error ?: "插件包无效"
+                    feedback.show(preview.error ?: "插件包无效")
                     PluginInstaller.discardPreview(preview)
                 } else {
                     val result = withContext(Dispatchers.IO) { PluginInstaller.installPreview(context, preview) }
@@ -124,12 +128,12 @@ fun PluginManagerScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                     if (result.success && manifest != null) {
                         recordReleaseSource(context, manifest.id, src.owner, src.repo, rel)
                     }
-                    message = result.message
+                    feedback.show(result.message)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = e.message ?: "更新失败，稍后再试"
+                feedback.show(e.message ?: "更新失败，稍后再试")
             } finally {
                 busy = false
                 updatingId = null
@@ -142,18 +146,20 @@ fun PluginManagerScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             busy = true
-            message = null
             val result = withContext(Dispatchers.IO) { PluginInstaller.install(context, uri) }
             busy = false
-            message = result.message
+            feedback.show(result.message)
             refresh()
         }
     }
 
     // 大标题在插件列表滚动时收进标准标题栏。
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val snackbar = rememberFeedbackSnackbarHostState()
+    feedback.connectSnackbar(snackbar)
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text("插件管理") },
@@ -171,11 +177,11 @@ fun PluginManagerScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) WavyLoading(Modifier.fillMaxWidth())
 
             LazyColumn(
-                contentPadding = PaddingValues(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
                     Text(
@@ -214,15 +220,6 @@ fun PluginManagerScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                         Text("插件市场")
                     }
                 }
-                message?.let { text ->
-                    item {
-                        Text(
-                            text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
                 if (rows.isEmpty()) {
                     item {
                         Text(
@@ -252,11 +249,13 @@ fun PluginManagerScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                                     PluginRegistry.setEnabled(context, row.id, enabled)
                                 }
                                 busy = false
-                                message = when {
-                                    !ok -> "操作失败：插件不存在或校验未通过"
-                                    enabled -> "已启用「${row.name}」；若刚更新过插件，重启应用后生效"
-                                    else -> "已停用「${row.name}」"
-                                }
+                                feedback.show(
+                                    when {
+                                        !ok -> "操作失败：插件不存在或校验未通过"
+                                        enabled -> "已启用「${row.name}」；若刚更新过插件，重启应用后生效"
+                                        else -> "已停用「${row.name}」"
+                                    },
+                                )
                                 refresh()
                             }
                         },
@@ -281,7 +280,7 @@ fun PluginManagerScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                                 PluginInstaller.uninstall(context, row.id)
                             }
                             busy = false
-                            message = if (removed) "已卸载「${row.name}」" else "卸载失败"
+                            feedback.show(if (removed) "已卸载「${row.name}」" else "卸载失败")
                             refresh()
                         }
                     },
@@ -339,7 +338,7 @@ private fun PluginRowCard(
                         row.reason ?: "校验失败",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 8.dp),
                     )
                 }
             }
@@ -371,7 +370,7 @@ private fun PluginThumb(iconUrl: String) {
             Image(
                 bitmap = bitmap,
                 contentDescription = null,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(40.dp),
             )
         } else {
             Icon(
