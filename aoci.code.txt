@@ -12,7 +12,7 @@ gradlew.bat[FV4S]: F:Windows 下的 Gradle Wrapper 启动脚本：解析 JAVA_HO
 settings.gradle.kts[FV3T]: F:声明 Gradle 插件与依赖仓库，开启 FAIL_ON_PROJECT_REPOS，并纳入 app、plugin-api、example-plugin 三个模块 | R:code:app/build.gradle.kts,code:plugin-api/build.gradle.kts,code:example-plugin/build.gradle.kts | A:仓库声明、模块包含 | S:FAIL_ON_PROJECT_REPOS 禁止模块内再声明仓库
 
 ===/<repository>/app/===
-build.gradle.kts[FV6S]: F:Android 构建配置：compileSdk 37.1、minSdk 26、targetSdk 36、版本 1.6.4（versionCode 26）；依赖 Compose、Glance、jsoup、zxing、plugin-api，并从 local.properties 注入 RATING_API_BASE | R:code:app/proguard-rules.pro | A:signingConfigs,buildTypes,testOptions,dependencies,version,plugin-api | S:unitTests.isReturnDefaultValues=true 不能删，否则 JVM 单测调用 android.util.Log 抛 not mocked 覆盖真实异常；无 keystore.properties 时 release/debug 回退同一调试签名，保证覆盖升级。
+build.gradle.kts[FV6S]: F:Android 构建配置：compileSdk 37.1、minSdk 26、targetSdk 36、版本 1.6.5（versionCode 27）；依赖 Compose、Glance、jsoup、zxing、plugin-api，并从 local.properties 注入 RATING_API_BASE | R:code:app/proguard-rules.pro | A:signingConfigs,buildTypes,testOptions,dependencies,version,plugin-api | S:unitTests.isReturnDefaultValues=true 不能删，否则 JVM 单测调用 android.util.Log 抛 not mocked 覆盖真实异常；无 keystore.properties 时 release/debug 回退同一调试签名，保证覆盖升级。
 proguard-rules.pro[FV7T]: F:保留 WebView JS 接口与 PU JNI 桥的混淆规则 | R:code:app/src/main/java/com/pu/encrypt/StringEncryptor.java | A:JNI 类保留、JS 接口保留 | S:StringEncryptor 的包名、类名与方法名与 native 静态注册绑定，被混淆即 UnsatisfiedLinkError
 
 ===/<repository>/app/src/main/===
