@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.update.UpdateCheckError
 import com.sdmu.guanlitong.data.update.UpdateClient
 import com.sdmu.guanlitong.data.update.UpdateInfo
+import com.sdmu.guanlitong.ui.components.MarkdownText
 import com.sdmu.guanlitong.ui.components.WavyProgress
 import java.io.File
 
@@ -78,17 +79,14 @@ fun UpdateDialog(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (state.info.notes.isNotBlank()) {
+                        // Release 说明按 Markdown 渲染：标题、列表、表格、代码都能看。
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 260.dp)
                                 .verticalScroll(rememberScrollState()),
                         ) {
-                            Text(
-                                text = cleanNotes(state.info.notes),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            MarkdownText(state.info.notes.trim())
                         }
                     }
                     Text(
@@ -218,9 +216,3 @@ private fun formatSize(bytes: Long): String {
     val mb = bytes / (1024.0 * 1024.0)
     return if (mb >= 1.0) String.format("%.1f MB", mb) else "${bytes / 1024} KB"
 }
-
-/** Release 说明里常有 Markdown 标题，对话框不渲染 Markdown，去掉行首的 # 更好读。 */
-private fun cleanNotes(raw: String): String =
-    raw.lineSequence()
-        .joinToString("\n") { line -> line.replaceFirst(Regex("^#{1,6}\\s+"), "") }
-        .trim()
