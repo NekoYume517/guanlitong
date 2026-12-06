@@ -2,22 +2,55 @@ package com.sdmu.guanlitong.plugin
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import com.caverock.androidsvg.SVG
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * 插件图标解码：同时支持 PNG/JPG 与 Windows `.ico`。
+ * 插件图标解码：同时支持 PNG/JPG、Windows `.ico` 与 `.svg`。
  *
  * `.ico` 里条目可能是 PNG（现代图标常见），也可能是 BMP/DIB。
  * 这里优先挑面积最大的条目；PNG 直接解码，BMP 用最小 BMP 文件头重组后交给 BitmapFactory。
+ * `.svg` 用 AndroidSVG 等比栅格化成透明位图，`currentColor` 取中性灰，保证亮/暗主题都看得见。
  * 只是显示用途，解码失败一律返回 null，由调用方回退内置图标。
  */
 object PluginIconDecoder {
 
     fun decode(bytes: ByteArray, maxPx: Int = 192): Bitmap? {
         if (bytes.size < 8) return null
-        return if (isIco(bytes)) decodeIco(bytes, maxPx) else decodeBitmap(bytes, maxPx)
+        return when {
+            isSvg(bytes) -> decodeSvg(bytes, maxPx)
+            isIco(bytes) -> decodeIco(bytes, maxPx)
+            else -> decodeBitmap(bytes, maxPx)
+        }
+    }
+
+    /** 纯逻辑：按文件头判断是否是 SVG，供解码与单测复用。 */
+    internal fun isSvg(b: ByteArray): Boolean {
+        val head = String(b, 0, minOf(b.size, 1024), Charsets.UTF_8)
+            .trimStart('﻿', ' ', '\t', '\r', '\n')
+        if (head.isEmpty()) return false
+        return head.startsWith("<svg") || (head.startsWith("<?xml") && head.contains("<svg"))
+    }
+
+    private fun decodeSvg(bytes: ByteArray, maxPx: Int): Bitmap? {
+        // 很多图标库（lucide 等）用 currentColor 作为描边色；宿主没有给它上下文，
+        // 直接替换成中性灰，避免解析成黑色后在深色主题里看不见。
+        val source = String(bytes, Charsets.UTF_8)
+            .trimStart('﻿')
+            .replace("currentColor", "#5F6368", ignoreCase = true)
+        val svg = runCatching { SVG.getFromString(source) }.getOrNull() ?: return null
+        val size = maxPx.coerceIn(16, 512)
+        return runCatching {
+            // 视口设成正方形，preserveAspectRatio 会保持原比例并居中，不拉伸。
+            svg.setDocumentWidth(size.toFloat())
+            svg.setDocumentHeight(size.toFloat())
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            svg.renderToCanvas(Canvas(bitmap))
+            bitmap
+        }.getOrNull()
     }
 
     private fun isIco(b: ByteArray): Boolean =

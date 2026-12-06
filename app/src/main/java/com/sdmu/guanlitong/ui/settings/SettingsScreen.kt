@@ -74,7 +74,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = "这些服务由你自己的服务器提供。抢课助手就是 sdmu-website-2 的 Flask 后端，默认地址 http://10.0.2.2:5000 只适用于模拟器访问本机。",
+                text = "这些服务由你自己的服务器提供。抢课助手就是 sdmu-website-2 的 Flask 后端，地址建议使用 https；默认地址 http://10.0.2.2:5000 只适用于模拟器访问本机。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -122,7 +122,7 @@ private fun UrlEditorCard(service: SchoolService, settings: SettingsStore) {
                 value = text,
                 onValueChange = { text = it },
                 label = { Text("服务地址") },
-                placeholder = { Text("http://192.168.1.10:5000") },
+                placeholder = { Text("https://192.168.1.10:5000") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

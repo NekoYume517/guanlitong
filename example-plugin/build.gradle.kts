@@ -1,6 +1,6 @@
 plugins {
-    id("com.android.library")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -25,9 +25,9 @@ android {
 dependencies {
     implementation(project(":plugin-api"))
     // 运行时由宿主提供，插件不打包 Compose。
-    compileOnly(platform("androidx.compose:compose-bom:2026.11.01"))
-    compileOnly("androidx.compose.runtime:runtime")
-    compileOnly("androidx.compose.ui:ui")
-    compileOnly("androidx.compose.material3:material3")
-    compileOnly("androidx.compose.material:material-icons-extended:1.7.8")
+    compileOnly(platform(libs.androidx.compose.bom))
+    compileOnly(libs.androidx.compose.runtime)
+    compileOnly(libs.androidx.compose.ui)
+    compileOnly(libs.androidx.compose.material3)
+    compileOnly(libs.androidx.compose.material.icons.extended)
 }

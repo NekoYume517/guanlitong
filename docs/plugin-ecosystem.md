@@ -63,6 +63,18 @@ assets/...        # 网页页、图片、字体等
 }
 ```
 
+### 2.1 图标
+
+`icon` 可写在 manifest 顶层、`entries[]`、`widgets[]` 上；入口/小组件自身优先，其次顶层，都没有时用默认的 `extension`。
+
+| 写法 | 说明 |
+|---|---|
+| Material 图标名 | 默认 Outlined；`home_work`、`home-work`、`HomeWork` 等价；`filled/home_work`、`rounded:settings` 可切风格（`outlined` / `filled` / `rounded` / `sharp` / `twotone`） |
+| 包内图片 | `.png` / `.ico` / `.svg`，相对插件根目录，如 `assets/logo.svg`；不允许 `..` 与绝对路径 |
+| 其他 | 回退默认的 `extension` |
+
+旧短键 `water` / `web` / `book` / `settings` 继续可用。数字开头的图标名按 Compose 类名映射，例如 `3d_rotation`、`360`、`6_ft_apart`。
+
 ## 3. 版本匹配
 
 有两套独立版本：

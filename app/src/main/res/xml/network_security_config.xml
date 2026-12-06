@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
+    <!-- 插件是运行时由 DexClassLoader 加载的第三方 dex，目标地址在安装前不可知，
+         放行明文才能让插件访问 http 服务；此前按域名收紧会直接让插件连不上。
+         第一方客户端已改为默认 https（见 ApiClient.normalizeBaseUrl），
+         校内确实只有 http 的服务也继续可用。 -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />

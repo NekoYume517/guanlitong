@@ -1,6 +1,6 @@
 plugins {
-    id("com.android.library")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -24,6 +24,6 @@ android {
 
 dependencies {
     // 与宿主共享同一份 Compose 运行时；插件工程 compileOnly，不打包。
-    compileOnly(platform("androidx.compose:compose-bom:2026.11.01"))
-    compileOnly("androidx.compose.runtime:runtime")
+    compileOnly(platform(libs.androidx.compose.bom))
+    compileOnly(libs.androidx.compose.runtime)
 }

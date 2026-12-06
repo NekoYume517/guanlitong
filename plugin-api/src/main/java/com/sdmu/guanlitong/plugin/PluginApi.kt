@@ -62,8 +62,9 @@ data class PluginManifest(
     val signature: String? = null,
 ) {
     /**
-     * 插件图标：内置图标键（如 `extension`/`book`），或随 .gyt 打包的图片文件名
-     * （相对插件根目录，支持 `.png` / `.ico`）。
+     * 插件图标：Material 图标名（默认 Outlined，如 `home_work`；可用
+     * `filled/home_work`、`rounded/settings` 指定风格），或随 .gyt 打包的图片文件名
+     * （相对插件根目录，支持 `.png` / `.ico` / `.svg`）。
      *
      * 刻意放在类体而不是主构造参数：保持与旧 `.gyt` 的二进制兼容，
      * 否则旧插件 dex 调用旧的构造签名会抛 `NoSuchMethodError`。
@@ -144,7 +145,7 @@ data class PluginEntryDecl(
     val subtitle: String = "",
     /** 归属服务；为空时使用插件 id。 */
     val serviceId: String? = null,
-    /** 宿主图标白名单键，如 `extension` / `water` / `web`。 */
+    /** Material 图标名（默认 Outlined，可用 `filled/` 等前缀），或包内图片文件名。 */
     val icon: String = "",
     /** 是否进入概览「快捷功能」候选池。 */
     val quick: Boolean = false,
@@ -179,7 +180,7 @@ data class PluginWidgetDecl(
     /** 首选绝对槽位（0 起，仅用于首次自动放置）；为空按 order。 */
     val slot: Int? = null,
 ) {
-    /** 图标：内置键或包内图片文件名（.png/.ico）。非构造属性，保持旧 .gyt 二进制兼容。 */
+    /** 图标：内置键或包内图片文件名（.png/.ico/.svg）。非构造属性，保持旧 .gyt 二进制兼容。 */
     var icon: String = ""
 }
 
@@ -207,7 +208,7 @@ data class PluginWidget(
     val slot: Int? = null,
     val content: (@Composable (PluginWidgetContext) -> Unit)? = null,
 ) {
-    /** 图标：内置键或包内图片文件名（.png/.ico）。非构造属性，保持旧 .gyt 二进制兼容。 */
+    /** 图标：内置键或包内图片文件名（.png/.ico/.svg）。非构造属性，保持旧 .gyt 二进制兼容。 */
     var icon: String = ""
 }
 

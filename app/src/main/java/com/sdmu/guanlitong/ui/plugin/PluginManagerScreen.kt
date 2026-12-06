@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -52,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.plugin.PluginMarketApi
+import com.sdmu.guanlitong.plugin.PluginIcons
 import com.sdmu.guanlitong.plugin.PluginInstaller
 import com.sdmu.guanlitong.plugin.PluginRegistry
 import com.sdmu.guanlitong.plugin.PluginRow
@@ -314,7 +314,7 @@ private fun PluginRowCard(
             Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PluginThumb(row.iconUrl)
+            PluginThumb(row.iconUrl, row.iconKey)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -360,8 +360,9 @@ private fun PluginRowCard(
 }
 
 @Composable
-private fun PluginThumb(iconUrl: String) {
+private fun PluginThumb(iconUrl: String, iconKey: String) {
     val bitmap = rememberRemoteIcon(iconUrl)
+    val fallback = remember(iconKey) { PluginIcons.resolve(iconKey) }
     Box(
         modifier = Modifier.size(40.dp),
         contentAlignment = Alignment.Center,
@@ -374,7 +375,7 @@ private fun PluginThumb(iconUrl: String) {
             )
         } else {
             Icon(
-                Icons.Outlined.Extension,
+                fallback,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )

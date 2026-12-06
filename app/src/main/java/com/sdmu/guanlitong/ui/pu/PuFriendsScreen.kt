@@ -220,9 +220,9 @@ fun PuFriendsScreen(onBack: () -> Unit, onOpenAccount: () -> Unit, modifier: Mod
     }
 
     val currentProfile = items.firstOrNull { it.uid == profileUid }
-    if (profileUid != null) {
+    profileUid?.let { uid ->
         FriendProfileDialog(
-            uid = profileUid!!,
+            uid = uid,
             cached = currentProfile,
             busy = busyUid != null,
             onClose = { profileUid = null },
@@ -329,26 +329,29 @@ private fun FriendProfileDialog(
         title = { Text("好友主页") },
         text = {
             Column {
+                // 局部快照：friend / error 是可变状态，直接引用拿不到智能转换。
+                val profile = friend
+                val loadError = error
                 when {
                     loading -> CenteredLoading(Modifier.fillMaxWidth(), "正在读取…")
 
-                    error != null -> Text(
-                        error!!,
+                    loadError != null -> Text(
+                        loadError,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
 
-                    friend != null -> {
+                    profile != null -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AvatarBadge(friend!!.nickname)
+                            AvatarBadge(profile.nickname)
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    friend!!.nickname.ifBlank { "第二课堂用户" },
+                                    profile.nickname.ifBlank { "第二课堂用户" },
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
-                                    relationText(friend!!),
+                                    relationText(profile),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -365,12 +368,13 @@ private fun FriendProfileDialog(
             }
         },
         confirmButton = {
-            if (friend != null && !loading) {
+            val profile = friend
+            if (profile != null && !loading) {
                 if (busy) {
                     InlineLoading()
                 } else {
-                    TextButton(onClick = { onToggle(friend!!) }) {
-                        Text(if (friend!!.isFollowee) "取消关注" else "关注")
+                    TextButton(onClick = { onToggle(profile) }) {
+                        Text(if (profile.isFollowee) "取消关注" else "关注")
                     }
                 }
             }

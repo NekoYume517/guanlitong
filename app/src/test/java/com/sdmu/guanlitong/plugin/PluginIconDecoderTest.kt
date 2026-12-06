@@ -47,11 +47,24 @@ class PluginIconDecoderTest {
     }
 
     @Test
-    fun isImageKeyDetectsPngAndIco() {
+    fun isImageKeyDetectsPngIcoAndSvg() {
         assertTrue(PluginIcons.isImageKey("icon.png"))
         assertTrue(PluginIcons.isImageKey("assets/LOGO.ICO"))
+        assertTrue(PluginIcons.isImageKey("assets/logo.svg"))
         assertTrue(!PluginIcons.isImageKey("extension"))
         assertTrue(!PluginIcons.isImageKey(null))
+    }
+
+    @Test
+    fun isSvgDetectsSvgDocuments() {
+        assertTrue(PluginIconDecoder.isSvg("""<svg viewBox="0 0 24 24"><path d="M0 0h24v24z"/></svg>""".toByteArray()))
+        assertTrue(
+            PluginIconDecoder.isSvg(
+                "﻿<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>".toByteArray(),
+            ),
+        )
+        assertTrue(!PluginIconDecoder.isSvg(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)))
+        assertTrue(!PluginIconDecoder.isSvg(ByteArray(0)))
     }
 
     @Test
@@ -62,6 +75,8 @@ class PluginIconDecoderTest {
             assertEquals(icon.canonicalFile, PluginIcons.imageFile(dir, "icon.png"))
             assertNull(PluginIcons.imageFile(dir, "../escape.png"))
             assertNull(PluginIcons.imageFile(dir, "/etc/passwd.png"))
+            File(dir, "logo.svg").writeText("<svg/>")
+            assertEquals(File(dir, "logo.svg").canonicalFile, PluginIcons.imageFile(dir, "logo.svg"))
             assertNull(PluginIcons.imageFile(dir, "extension"))
             assertNull(PluginIcons.imageFile(null, "icon.png"))
         } finally {

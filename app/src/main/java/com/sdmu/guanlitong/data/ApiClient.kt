@@ -76,11 +76,16 @@ object ApiClient {
             .ifBlank { null }
     }
 
+    /**
+     * 用户输入的地址默认补 https：账密和会话 Cookie 不该走明文。
+     * 确实只有 http 的校内服务已在 network_security_config 里按域名放行，
+     * 这类地址需要用户显式写出 `http://`。
+     */
     fun normalizeBaseUrl(raw: String): String {
         var s = raw.trim().trimEnd('/')
         if (s.isBlank()) return s
         if (!s.startsWith("http://") && !s.startsWith("https://")) {
-            s = "http://$s"
+            s = "https://$s"
         }
         return s
     }

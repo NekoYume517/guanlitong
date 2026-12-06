@@ -1,8 +1,8 @@
 import java.util.Properties
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
 }
 
 // 发布签名：密钥放在项目的 keystore/ 目录，密码写在 keystore.properties；
@@ -65,7 +65,10 @@ android {
             }
         }
         release {
-            isMinifyEnabled = false
+            // R8 收缩 + 混淆：插件 dex 由 DexClassLoader 在运行时加载，R8 看不到其中的
+            // 符号引用，契约包与宿主共享运行时必须在 proguard-rules.pro 里保持原名。
+            isMinifyEnabled = true
+            isShrinkResources = true
             // 有本地密钥就用它；没有时（比如别人 clone 后直接构建）退回调试签名，
             // 两种方式证书相同，应用内更新都能覆盖安装。
             signingConfig = if (hasReleaseKeystore) {
@@ -107,45 +110,49 @@ dependencies {
     // 插件契约常驻；示例插件保留在仓库供开发，但不再打进任何构建。
     implementation(project(":plugin-api"))
 
-    implementation("androidx.core:core-ktx:1.19.0")
-    implementation("androidx.activity:activity-compose:1.12.3")
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
 
     // 收件箱/提醒的 30 分钟周期任务（Doze 下由系统延后执行）。
-    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation(libs.androidx.work.runtime.ktx)
 
-    implementation(platform("androidx.compose:compose-bom:2026.11.01"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.animation:animation")
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.animation)
     // 全 App 单一 NavHost / 官方返回栈与默认页面转场。
-    implementation("androidx.navigation:navigation-compose:2.10.2")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended:1.7.8")
-    implementation("sh.calvin.reorderable:reorderable:3.1.0")
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.reorderable)
 
     // 学习通作业页解析（doWork HTML）与题目配图加载。
-    implementation("org.jsoup:jsoup:1.18.3")
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("androidx.glance:glance-appwidget:1.2.0") {
-        version { strictly("1.2.0") }
+    implementation(libs.jsoup)
+    implementation(libs.coil.compose)
+
+    // 插件图标：运行时把 .gyt 里的 .svg 渲染成位图，和 png/ico 共用同一条加载链。
+    implementation(libs.androidsvg)
+    // Glance 的各个模块必须严格同版本，避免被 BOM / 传递依赖抬高。
+    implementation(libs.glance.appwidget) {
+        version { strictly(libs.versions.glance.get()) }
     }
-    implementation("androidx.glance:glance:1.2.0") {
-        version { strictly("1.2.0") }
+    implementation(libs.glance) {
+        version { strictly(libs.versions.glance.get()) }
     }
-    implementation("androidx.glance:glance-material3:1.2.0") {
-        version { strictly("1.2.0") }
+    implementation(libs.glance.material3) {
+        version { strictly(libs.versions.glance.get()) }
     }
 
     // 教务系统验证码识别：ML Kit 离线文字识别（Latin 模型，打包进 APK，不依赖 Google Play 服务）
-    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation(libs.mlkit.text.recognition)
 
-// 一卡通付款码的二维码生成，完全离线。
-    implementation("com.google.zxing:core:3.5.3")
+    // 一卡通付款码的二维码生成，完全离线。
+    implementation(libs.zxing.core)
 
     // 口袋校园「扫一扫」的内嵌取景器，完全离线。
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation(libs.zxing.android.embedded)
 
     // PU 数据层单元测试：JVM 上没有可用的 org.json / JUnit，显式引入。
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
 }

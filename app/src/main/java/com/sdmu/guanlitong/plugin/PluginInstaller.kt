@@ -28,8 +28,10 @@ data class PluginRow(
     val enabled: Boolean = true,
     val reason: String? = null,
     val pageCount: Int = 0,
-    /** 插件图片图标（file://）；为空时按 id/名称显示内置图标。 */
+    /** 插件图片图标（file://）；为空时用 [iconKey] 解析内置图标。 */
     val iconUrl: String = "",
+    /** manifest 里的图标键：内置短键、Material 图标名或包内图片文件名。 */
+    val iconKey: String = "",
     /** 从 GitHub 市场装来的来源仓库（owner/repo）；为空表示手动安装或内置。 */
     val repoFullName: String? = null,
 )
@@ -182,6 +184,9 @@ object PluginInstaller {
     fun list(context: Context): List<PluginRow> {
         val rows = mutableListOf<PluginRow>()
         PluginRegistry.all().forEach { plugin ->
+            val iconKey = plugin.manifest.icon.ifBlank {
+                plugin.manifest.entries.firstOrNull()?.icon ?: ""
+            }
             rows += PluginRow(
                 id = plugin.manifest.id,
                 name = plugin.manifest.name,
@@ -191,14 +196,8 @@ object PluginInstaller {
                 valid = true,
                 enabled = PluginRegistry.isEnabled(context, plugin.manifest.id),
                 pageCount = plugin.manifest.pages.size,
-                iconUrl = PluginIcons.fileUrl(
-                    PluginIcons.imageFile(
-                        plugin.dir,
-                        plugin.manifest.icon.ifBlank {
-                            plugin.manifest.entries.firstOrNull()?.icon ?: ""
-                        },
-                    ),
-                ),
+                iconUrl = PluginIcons.fileUrl(PluginIcons.imageFile(plugin.dir, iconKey)),
+                iconKey = iconKey,
                 repoFullName = PluginSourceStore.get(context, plugin.manifest.id)?.fullName,
             )
         }
@@ -225,6 +224,7 @@ object PluginInstaller {
                 enabled = false,
                 reason = reason,
                 pageCount = manifest?.pages?.size ?: 0,
+                iconKey = manifest?.let { it.icon.ifBlank { it.entries.firstOrNull()?.icon ?: "" } }.orEmpty(),
                 iconUrl = PluginIcons.fileUrl(
                     PluginIcons.imageFile(
                         dir,
