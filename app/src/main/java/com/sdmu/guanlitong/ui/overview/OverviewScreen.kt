@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -57,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -81,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -260,26 +264,37 @@ fun OverviewScreen(
                     } else {
                         Modifier
                     },
-                )
-                .padding(horizontal = 16.dp),
+                ),
         ) {
-            // 标题固定，不跟着小组件一起滚走。
-            OverviewHeader(
-                today = today,
-                onAddWidget = { galleryOpen = true },
-            )
+            // 标题随内容一起上滚：滚动时同时缩小、淡出，滚出视野后由顶部小标题条接管。
+            val collapsed by remember { derivedStateOf { scrollState.value > 120 } }
+            val statusBarTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(
-                        scrollState,
-                        enabled = drag.draggedId == null && quickActionState.menu == null,
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(
+                            scrollState,
+                            enabled = drag.draggedId == null && quickActionState.menu == null,
+                        )
+                        .padding(start = 16.dp, end = 16.dp, bottom = 120.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // 顶部只留状态栏高度，内容先压在它下面，滚起来后能一直顶到状态栏下方。
+                    Spacer(Modifier.height(statusBarTop + 4.dp))
+                    OverviewHeader(
+                        today = today,
+                        onAddWidget = { galleryOpen = true },
+                        modifier = Modifier.graphicsLayer {
+                            val t = (scrollState.value / 160f).coerceIn(0f, 1f)
+                            alpha = 1f - t * 0.9f
+                            val s = 1f - t * 0.08f
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = TransformOrigin(0f, 0f)
+                        },
                     )
-                    .padding(top = 8.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
                 if (items.isEmpty()) {
                     EmptyWidgets(onAddWidget = { galleryOpen = true })
                 }
@@ -424,6 +439,36 @@ fun OverviewScreen(
                     }
                 }
 
+                }
+
+                // 滚出标题后，顶部淡入一个带状态栏底色的小标题条。
+                val barAlpha by animateFloatAsState(
+                    targetValue = if (collapsed) 1f else 0f,
+                    animationSpec = tween(180),
+                    label = "collapsedBar",
+                )
+                if (barAlpha > 0.01f) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = barAlpha }
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(start = 16.dp, end = 16.dp, top = statusBarTop)
+                            .height(52.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "概览",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilledTonalIconButton(onClick = { galleryOpen = true }) {
+                            Icon(Icons.Outlined.Tune, contentDescription = "添加小组件")
+                        }
+                    }
+                }
             }
         }
 
@@ -1201,9 +1246,10 @@ private fun DraggedCardOverlay(
 private fun OverviewHeader(
     today: LocalDate,
     onAddWidget: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

@@ -510,7 +510,8 @@ fun AppRoot(repository: AppRepository) {
                 when (route) {
                     Routes.OVERVIEW -> {
                     OverviewScreen(
-                        modifier = Modifier.windowInsetsPadding(rootTopPadding),
+                        // 概览页自己处理状态栏：标题随内容滚走后，内容能贴到状态栏下方。
+                        modifier = Modifier.fillMaxSize(),
                         accounts = accounts,
                         dashboard = repository.dashboard,
                         quickActions = repository.quickActions,
@@ -529,7 +530,8 @@ fun AppRoot(repository: AppRepository) {
 
                     "features" -> {
                     FeaturesScreen(
-                        modifier = Modifier.windowInsetsPadding(rootTopPadding),
+                        // 功能页自己处理状态栏：标题随滚动收起后，内容能贴到状态栏下方。
+                        modifier = Modifier.fillMaxSize(),
                         accounts = accounts,
                         selectedServiceId = featureServiceId,
                         onSelectService = { featureServiceId = it },

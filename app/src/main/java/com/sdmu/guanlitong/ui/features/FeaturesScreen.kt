@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,6 +87,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -350,6 +355,24 @@ fun FeaturesScreen(
         // 点菜单外面由菜单自己的全屏点击层接住，事件到不了下面的胶囊。
         val blurMenu = menuTarget != null && Build.VERSION.SDK_INT >= 31
 
+        val density = LocalDensity.current
+        val statusBarTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+        // 当前可见内容区的滚动位置：搜索、平铺、分栏各用各的 state，标题跟着它一起收起。
+        val activeScroll = when {
+            searching -> searchScrollState
+            layoutMode == FeatureLayoutMode.Stacked ->
+                scrollStates.getOrPut(FeatureLayoutMode.Stacked.key) { ScrollState(0) }
+            else -> scrollStates.getOrPut(selected.id) { ScrollState(0) }
+        }
+        // 滚动距离与头部高度同为 112dp：标题收完时内容正好补上，不会跳一下。
+        val collapsePx = with(density) { 112.dp.toPx() }
+        val headerT = (activeScroll.value.toFloat() / collapsePx).coerceIn(0f, 1f)
+        val barAlpha by animateFloatAsState(
+            targetValue = if (headerT > 0.98f) 1f else 0f,
+            animationSpec = tween(160),
+            label = "featuresCollapsedBar",
+        )
+
         CompositionLocalProvider(
             LocalFeatureListStyle provides listStyle,
             LocalFeatureLayoutMode provides layoutMode,
@@ -361,7 +384,12 @@ fun FeaturesScreen(
                 .then(if (blurMenu) Modifier.blur(12.dp) else Modifier),
         ) {
             Column(
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp),
+                modifier = Modifier
+                    .padding(start = 20.dp, end = 20.dp)
+                    .padding(top = statusBarTop)
+                    .height(112.dp * (1f - headerT))
+                    .clipToBounds()
+                    .graphicsLayer { alpha = (1f - headerT * 1.15f).coerceIn(0f, 1f) },
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -589,6 +617,30 @@ fun FeaturesScreen(
             }
             }
         }
+        }
+
+        // 滚出标题后顶部的小标题条：只留「功能」和回到搜索的入口。
+        if (barAlpha > 0.01f) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = barAlpha }
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(start = 20.dp, end = 8.dp, top = statusBarTop)
+                    .height(52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "功能",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { scope.launch { activeScroll.animateScrollTo(0) } }) {
+                    Icon(Icons.Outlined.Search, contentDescription = "回到搜索")
+                }
+            }
         }
 
         // 收藏结果的提示条，贴在页面底部、导航栏上方。
