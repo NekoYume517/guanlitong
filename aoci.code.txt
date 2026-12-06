@@ -12,7 +12,7 @@ gradlew.bat[FV4S]: F:Windows 下的 Gradle Wrapper 启动脚本：解析 JAVA_HO
 settings.gradle.kts[FV3T]: F:声明 Gradle 插件与依赖仓库，开启 FAIL_ON_PROJECT_REPOS，并纳入 app、plugin-api、example-plugin 三个模块 | R:code:app/build.gradle.kts,code:plugin-api/build.gradle.kts,code:example-plugin/build.gradle.kts | A:仓库声明、模块包含 | S:FAIL_ON_PROJECT_REPOS 禁止模块内再声明仓库
 
 ===/<repository>/app/===
-build.gradle.kts[FV6S]: F:Android 构建配置：compileSdk 37.1/minSdk 26/targetSdk 36，版本 1.6.5（27）；依赖与版本统一由 gradle/libs.versions.toml 管理，RATING_API_BASE 从 local.properties 注入，release 开 R8 收缩。 | R:code:app/proguard-rules.pro | A:signingConfigs,buildTypes,testOptions,dependencies,version,plugin-api | S:unitTests.isReturnDefaultValues=true 不能删，否则 JVM 单测调用 Log 抛 not mocked；无 keystore.properties 时回退调试签名；release R8 依赖 proguard 的插件 keep，漏则插件加载失败。
+build.gradle.kts[FV6S]: F:Android 构建配置：compileSdk 37.1/minSdk 26/targetSdk 36，版本 1.6.6（28）；依赖与版本统一由 gradle/libs.versions.toml 管理，RATING_API_BASE 从 local.properties 注入，release 开 R8 收缩。 | R:code:app/proguard-rules.pro | A:signingConfigs,buildTypes,testOptions,dependencies,version,plugin-api | S:unitTests.isReturnDefaultValues=true 不能删，否则 JVM 单测调用 Log 抛 not mocked；无 keystore.properties 时回退调试签名；release R8 依赖 proguard 的插件 keep，漏则插件加载失败。
 proguard-rules.pro[FV7T]: F:混淆保留规则：WebView JS 接口、PU JNI 桥、插件契约包与 Compose/Kotlin/协程运行时、整套 Material 图标类，以及注解/内部类属性。 | R:code:app/src/main/java/com/pu/encrypt/StringEncryptor.java | A:JNI 类保留,JS 接口保留,插件运行时保留,图标类保留 | S:插件 dex 运行时由 DexClassLoader 加载，R8 看不到其符号引用，漏 keep 会 NoSuchMethodError；StringEncryptor 类/方法名与 native 静态注册绑定，混淆即 UnsatisfiedLinkError。
 
 ===/<repository>/app/src/main/===
