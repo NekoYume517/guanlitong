@@ -166,7 +166,7 @@ UTF-8 字节数上限 `QR_MAX_BYTES = 120`，四级降级：
 | `app/src/main/jniLibs/arm64-v8a/libsecure_lib_v2.so` | 同路径 | 3.1 MB 级，必须与 `libcstring_encrypt.so` 同放 |
 | `app/src/main/jniLibs/arm64-v8a/libcstring_encrypt.so` | 同路径 | `libsecure_lib_v2.so` 的 DT_NEEDED 依赖 |
 
-**不要加 `ndk { abiFilters }`**：guanlitong 的 ML Kit（`text-recognition`）自带多 ABI native 库，加 `abiFilters` 会剥离非 arm64 的 ML Kit 库，导致教务验证码识别在 armeabi-v7a 设备上崩溃。只放 `arm64-v8a` 目录即可。
+**不要随意加 `ndk { abiFilters }`**：验证码识别依赖 ONNX Runtime 的多 ABI 原生库，加了会剥离其他 ABI 的 `libonnxruntime.so`，导致对应设备识别时加载失败；插件与山管 JNI 库本身只放 `arm64-v8a` 目录。
 
 ### 3.3 UI 层（新增 `app/src/main/java/com/sdmu/guanlitong/ui/pu/`）
 
@@ -487,7 +487,7 @@ cd D:\Code\PUCampus\guanlitong
 git checkout -b feature/pu-integration
 ```
 
-`gradle.properties` 已写死 `127.0.0.1:7890` 代理；构建前确认代理可用，否则临时注释这两行。
+`gradle.properties` 默认配置 `127.0.0.1:7897` 代理；构建前确认代理可用，否则按需修改。
 
 ### 7.2 构建
 
