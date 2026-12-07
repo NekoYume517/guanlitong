@@ -39,8 +39,8 @@ android {
         applicationId = "com.sdmu.guanlitong"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
-        versionName = "1.6.6"
+        versionCode = 29
+        versionName = "1.6.7"
         buildConfigField("String", "RATING_API_BASE", "\"$ratingApiBaseLiteral\"")
     }
 
