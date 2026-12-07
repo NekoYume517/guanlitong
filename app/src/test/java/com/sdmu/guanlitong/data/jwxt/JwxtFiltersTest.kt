@@ -76,7 +76,7 @@ class JwxtFiltersTest {
     }
 
     @Test fun querySendsNothingWhenTheSourceHasNoServerOptions() {
-        // 抢课助手没有下拉选项：页面上的「2025-2026学年」「第一学期」「理学院」只是显示值，
+        // 教务助手没有下拉选项：页面上的「2025-2026学年」「第一学期」「理学院」只是显示值，
         // 首次查询和加载更多都不能把它们当成 xnm/xqm/kkbm_id/kclbdm 发出去。
         val options = RetakeOptions()
         val query = JwxtFilters.retakeQuery(

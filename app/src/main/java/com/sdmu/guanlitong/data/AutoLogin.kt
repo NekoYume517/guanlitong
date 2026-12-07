@@ -115,7 +115,7 @@ object AutoLogin {
     }
 
     /**
-     * 路由 → 服务 id。教务页跟随当前数据来源（官方/抢课助手）；
+     * 路由 → 服务 id。教务页跟随当前数据来源（官方/教务助手）；
      * 知到/智慧树不返回，避免无意义的滑块登录尝试。
      */
     fun serviceIdOfRoute(context: Context, route: String): String? = when {

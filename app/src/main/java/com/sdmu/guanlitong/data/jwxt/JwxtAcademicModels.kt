@@ -174,7 +174,7 @@ data class StudentProfile(val groups: List<ProfileGroup>)
 /**
  * 教务学业、重修、教学计划、教材和个人信息的解析。
  *
- * 官方教务返回大写键、抢课助手返回小写键，这里统一按不区分大小写读取；
+ * 官方教务返回大写键、教务助手返回小写键，这里统一按不区分大小写读取；
  * 全部是纯函数，可以直接用虚构响应做 JVM 测试。
  */
 object JwxtAcademicParsing {
@@ -243,7 +243,7 @@ object JwxtAcademicParsing {
     private fun withChildren(node: CreditNode, all: List<CreditNode>): CreditNode =
         node.copy(children = all.filter { it.parentId == node.id }.map { withChildren(it, all) })
 
-    /** 抢课助手已给出树结构时直接读；否则按节点列表自己拼。 */
+    /** 教务助手已给出树结构时直接读；否则按节点列表自己拼。 */
     fun creditTree(json: JSONObject): List<CreditNode> {
         val roots = json.optJSONArray("tree") ?: json.optJSONArray("nodes") ?: return emptyList()
         return (0 until roots.length()).mapNotNull { roots.optJSONObject(it) }.map(::creditNode)
@@ -345,7 +345,7 @@ object JwxtAcademicParsing {
         return RetakePage(items, json.optInt("total", json.optInt("totalResult", items.size)))
     }
 
-    /** 从重修页面的下拉框取筛选值；抢课助手没有这组选项，返回空由页面从数据里归纳。 */
+    /** 从重修页面的下拉框取筛选值；教务助手没有这组选项，返回空由页面从数据里归纳。 */
     fun retakeOptions(html: String): RetakeOptions = RetakeOptions(
         years = selects(html, "xnm", "cxxnm"),
         terms = selects(html, "xqm", "cxxqm"),

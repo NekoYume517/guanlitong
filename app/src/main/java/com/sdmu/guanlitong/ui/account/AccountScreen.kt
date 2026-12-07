@@ -545,7 +545,7 @@ private fun CredentialSection(
     }
 
     Text(
-        text = "账号密码只用来登录抢课助手。",
+        text = "账号密码只用来登录教务助手。",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

@@ -485,7 +485,7 @@ fun JwxtPageRoute(page: JwxtPage, nav: PageNavigator) {
     val accounts by ctx.accounts.accounts.collectAsState()
     var refreshToken by remember { mutableIntStateOf(0) }
     val access = ctx.rememberJwxtAccess()
-    // 抢课助手地址也是可观察设置：改地址后本页立即用新地址，不用退出重进。
+    // 教务助手地址也是可观察设置：改地址后本页立即用新地址，不用退出重进。
     val urls by ctx.repository.settings.urls.collectAsState()
     val grabUrl = ServiceCatalog.byId("grab")
         ?.let { grab -> urls[grab.id]?.takeIf { it.isNotBlank() } ?: grab.defaultUrl }

@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
  */
 class SessionRelogin(private val accounts: AccountStore) {
 
-    /** 教务来源对应的账号服务 id：官方 → jwxt，抢课助手 → grab（与 [JwxtSource.serviceId] 一致）。 */
+    /** 教务来源对应的账号服务 id：官方 → jwxt，教务助手 → grab（与 [JwxtSource.serviceId] 一致）。 */
     fun serviceIdOf(source: JwxtSource): String = source.serviceId
 
     /**
@@ -32,7 +32,7 @@ class SessionRelogin(private val accounts: AccountStore) {
 
     /**
      * 指定账号的补登录，不依赖当前教务数据来源。
-     * 官方教务和抢课助手各自独立保活，互不影响。
+     * 官方教务和教务助手各自独立保活，互不影响。
      *
      * @return 会话是否可用：本地已有 Cookie 或这次重新登录成功都返回 true。
      *   会话是否已被服务端判定失效，由真正发数据请求的调用方通过
@@ -152,7 +152,7 @@ class SessionRelogin(private val accounts: AccountStore) {
         }
 
         JwxtSource.Grab -> {
-            if (grabUrl.isBlank()) throw JwxtException("尚未配置抢课助手地址")
+            if (grabUrl.isBlank()) throw JwxtException("尚未配置教务助手地址")
             val result = ApiClient.login(grabUrl, username, password)
             if (result.success) result.cookie else throw JwxtException(result.message)
         }

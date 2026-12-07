@@ -35,7 +35,7 @@ data class TextbookOrderResult(val success: Boolean, val message: String)
 /**
  * 教材预订的请求表单、响应解析和本地筛选。
  *
- * 官方教务是一套 form + 纯文本响应，抢课助手是 JSON；两边字段名不同大小写，
+ * 官方教务是一套 form + 纯文本响应，教务助手是 JSON；两边字段名不同大小写，
  * 这里统一按不区分大小写读取，并且区分「业务失败」和「结果不确定」。
  */
 object JwxtTextbookOrders {
@@ -104,7 +104,7 @@ object JwxtTextbookOrders {
         return TextbookOrderResult(success = text.contains("成功"), message = text.ifBlank { "服务端没有返回结果" })
     }
 
-    /** 抢课助手返回 {success, message}；没有明确 success=true 一律按失败处理。 */
+    /** 教务助手返回 {success, message}；没有明确 success=true 一律按失败处理。 */
     fun resultFromJson(json: JSONObject): TextbookOrderResult = TextbookOrderResult(
         success = json.optBoolean("success", false),
         message = json.optString("message").ifBlank {
@@ -138,7 +138,7 @@ object JwxtTextbookOrders {
     }
 
     /**
-     * 学期选项：官方有学年/学期下拉时直接用代码生成；抢课助手没有下拉时，
+     * 学期选项：官方有学年/学期下拉时直接用代码生成；教务助手没有下拉时，
      * 数据里带 xnm/xqm 就用代码，只有显示名就只能本地筛。
      */
     fun semesterTabs(

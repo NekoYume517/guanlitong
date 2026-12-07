@@ -7,7 +7,7 @@ import com.sdmu.guanlitong.data.SettingsStore
 /**
  * 按当前设置解析教务访问入口，供成绩页、桌面预热和卡片读缓存共用。
  *
- * 关键在于 `origin` 只从 [JwxtAccess] 这一处推导（官方到 /jwglxt、抢课助手到站点根），
+ * 关键在于 `origin` 只从 [JwxtAccess] 这一处推导（官方到 /jwglxt、教务助手到站点根），
  * 三处都走这里，切来源或改地址时不会出现「写一份、读另一份」的缓存错位。
  */
 object JwxtAccessResolver {

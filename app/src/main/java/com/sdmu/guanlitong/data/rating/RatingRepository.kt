@@ -288,7 +288,7 @@ class RatingRepository(context: Context) {
         return CookieUtils.cookieFor("$origin/")
     }
 
-    /** 自建抢课助手 Cookie。 */
+    /** 自建教务助手 Cookie。 */
     private fun grabCookie(): String {
         val service = ServiceCatalog.byId("grab") ?: return ""
         val url = settings.urlFor(service)

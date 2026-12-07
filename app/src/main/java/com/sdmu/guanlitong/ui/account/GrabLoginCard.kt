@@ -48,10 +48,10 @@ import com.sdmu.guanlitong.ui.components.rememberNotifier
 import kotlinx.coroutines.launch
 
 /**
- * 抢课助手登录表单。
+ * 教务助手登录表单。
  *
- * 抢课助手只作为教务数据源，不单独占「我的」里的账号入口；
- * 登录输入框直接嵌在「数据来源 → 抢课助手」和原生选课页里。
+ * 教务助手只作为教务数据源，不单独占「我的」里的账号入口；
+ * 登录输入框直接嵌在「数据来源 → 教务助手」和原生选课页里。
  */
 @Composable
 fun GrabLoginCard(
@@ -83,14 +83,14 @@ fun GrabLoginCard(
 
     if (account.loggedIn) {
         LoggedInAccountCard(
-            title = "抢课助手账号",
+            title = "教务助手账号",
             name = account.displayName,
             onSignOut = {
                 if (grabUrl.isNotBlank()) {
                     CookieUtils.clearFor(ApiClient.normalizeBaseUrl(grabUrl))
                 }
                 store.signOut("grab", clearPassword = false)
-                notify("已退出抢课助手")
+                notify("已退出教务助手")
                 onSignedOut()
             },
             modifier = modifier,
@@ -110,12 +110,12 @@ fun GrabLoginCard(
         ) {
             if (showTitle) {
                 Text(
-                    text = "登录抢课助手",
+                    text = "登录教务助手",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "登录后，课表、成绩、考试和选课都从抢课助手取。",
+                    text = "登录后，课表、成绩、考试和选课都从教务助手取。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -124,7 +124,7 @@ fun GrabLoginCard(
             OutlinedTextField(
                 value = username,
                 onValueChange = { username = it },
-                label = { Text("抢课助手账号") },
+                label = { Text("教务助手账号") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -175,7 +175,7 @@ fun GrabLoginCard(
                     when {
                         user.isBlank() || password.isBlank() -> passwordError = "请输入账号和密码"
 
-                        grabUrl.isBlank() -> notify("还没配置抢课助手地址")
+                        grabUrl.isBlank() -> notify("还没配置教务助手地址")
 
                         else -> {
                             passwordError = null
@@ -211,7 +211,7 @@ fun GrabLoginCard(
                     InlineLoading(color = MaterialTheme.colorScheme.onPrimary)
                     Spacer(Modifier.width(8.dp))
                 }
-                Text("登录抢课助手")
+                Text("登录教务助手")
             }
         }
     }

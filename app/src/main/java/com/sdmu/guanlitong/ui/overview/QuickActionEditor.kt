@@ -74,7 +74,7 @@ import sh.calvin.reorderable.ReorderableRow
 /**
  * 候选区展示当前功能目录里的全部入口，不再按登录状态裁剪：
  * 学习通、第二课堂这类新服务未登录时也要能被添加，点开后再由页面自己引导登录。
- * 只有「抢课任务」依赖抢课助手会话，未登录抢课助手时不提供。
+ * 只有「抢课任务」依赖教务助手会话，未登录教务助手时不提供。
  */
 private fun ServiceFeature.availableFor(loggedIn: Set<String>): Boolean = when {
     grabSourceOnly -> "grab" in loggedIn

@@ -6,7 +6,7 @@ import org.json.JSONObject
 /**
  * 教务接口的公共解析。
  *
- * 官方接口和抢课助手（sdmu-website-2）后端返回的是同一套教务字段，
+ * 官方接口和教务助手（sdmu-website-2）后端返回的是同一套教务字段，
  * 所以成绩、考试、选课、课表的解析集中在这里，两边共用。
  */
 
@@ -144,7 +144,7 @@ internal fun teacherName(raw: String): String {
 
 internal fun parseKbcxCourses(
     root: JSONObject,
-    /** 抢课助手会额外返回压缩好的 zcd_desc，优先使用。 */
+    /** 教务助手会额外返回压缩好的 zcd_desc，优先使用。 */
     useProvidedWeekDesc: Boolean = false,
 ): List<Course> {
     val array = root.optJSONArray("kbList") ?: return emptyList()
@@ -165,7 +165,7 @@ internal fun parseKbcxCourses(
         val rawWeeks = item.str("zcd").ifBlank { item.str("qsjsz") }
         val weeks = ZcdParser.parse(rawWeeks)
         // 官方教务的 zcd 可能带“周 / 单双”，这里统一压缩；
-        // 抢课助手的 zcd 已是纯逗号列表，并附带压缩好的 zcd_desc。
+        // 教务助手的 zcd 已是纯逗号列表，并附带压缩好的 zcd_desc。
         val providedDesc = item.str("zcd_desc")
         val weeksDesc = if (useProvidedWeekDesc && providedDesc.isNotBlank()) {
             providedDesc
@@ -219,7 +219,7 @@ internal fun parseKbcxJcTimes(array: JSONArray): Map<Int, JcTime> {
     return times
 }
 
-/** 抢课助手 `/api/timetable/jc_times` 的 data：{"1": {"start","end","period"}}。 */
+/** 教务助手 `/api/timetable/jc_times` 的 data：{"1": {"start","end","period"}}。 */
 internal fun parseGrabJcTimes(data: JSONObject): Map<Int, JcTime> {
     val times = linkedMapOf<Int, JcTime>()
     data.keys().forEach { key ->

@@ -193,7 +193,7 @@ private fun <T> LoadPage(
             return@LaunchedEffect
         }
         if (cookie.isBlank()) {
-            onState(DataState.Failed(if (usingGrab) "还没登录抢课助手" else "还没登录教务系统"))
+            onState(DataState.Failed(if (usingGrab) "还没登录教务助手" else "还没登录教务系统"))
             return@LaunchedEffect
         }
         onRefreshing(true)
@@ -554,7 +554,7 @@ internal fun JwxtRetakeScreen(
     LaunchedEffect(access, login.refreshToken, attempt) {
         if (origin.isBlank()) { state = DataState.Failed("这个数据来源暂时用不了"); return@LaunchedEffect }
         if (access.cookie().isBlank()) {
-            state = DataState.Failed(if (usingGrab) "还没登录抢课助手" else "还没登录教务系统")
+            state = DataState.Failed(if (usingGrab) "还没登录教务助手" else "还没登录教务系统")
             return@LaunchedEffect
         }
         refreshing = true
@@ -1374,7 +1374,7 @@ internal fun JwxtTextbookScreen(
     LaunchedEffect(access, login.refreshToken, attempt) {
         if (origin.isBlank()) { state = DataState.Failed("这个数据来源暂时用不了"); return@LaunchedEffect }
         if (access.cookie().isBlank()) {
-            state = DataState.Failed(if (usingGrab) "还没登录抢课助手" else "还没登录教务系统")
+            state = DataState.Failed(if (usingGrab) "还没登录教务助手" else "还没登录教务系统")
             return@LaunchedEffect
         }
         refreshing = true

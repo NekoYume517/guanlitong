@@ -3,7 +3,7 @@ package com.sdmu.guanlitong.data.jwxt
 import com.sdmu.guanlitong.data.CookieUtils
 
 /**
- * 教务数据的来源：直连官方教务，或经自建抢课助手（sdmu-website-2）代查。
+ * 教务数据的来源：直连官方教务，或经自建教务助手（sdmu-website-2）代查。
  *
  * [key] 是持久化到设置里的来源标识（official / grab），只用于「当前选的是哪一路数据」；
  * [serviceId] 才是账号在 [com.sdmu.guanlitong.data.AccountStore] 里的服务 id
@@ -20,8 +20,8 @@ enum class JwxtSource(val key: String, val serviceId: String, val label: String,
     Grab(
         key = "grab",
         serviceId = "grab",
-        label = "抢课助手",
-        hint = "用抢课助手账号登录；要先在抢课助手里绑定教务账号。",
+        label = "教务助手",
+        hint = "用教务助手账号登录；要先在教务助手里绑定教务账号。",
     ),
     ;
 
@@ -34,7 +34,7 @@ enum class JwxtSource(val key: String, val serviceId: String, val label: String,
 /**
  * 当前教务数据的访问入口。
  *
- * 官方与抢课助手分别在各自域名下保存 Cookie，原生页只认 [origin] 这一份会话；
+ * 官方与教务助手分别在各自域名下保存 Cookie，原生页只认 [origin] 这一份会话；
  * 切换来源时页面会换一个 Cookie 域和一个缓存 key。
  */
 data class JwxtAccess(
@@ -44,7 +44,7 @@ data class JwxtAccess(
     /** 会话失效时自动重登并返回新的 Cookie；为空表示不自动重登。 */
     val relogin: (suspend () -> String?)? = null,
 ) {
-    /** 数据根地址：官方取到 /jwglxt，抢课助手取到站点根。 */
+    /** 数据根地址：官方取到 /jwglxt，教务助手取到站点根。 */
     val origin: String
         get() = when (source) {
             JwxtSource.Official -> JwxtClient.baseOf(officialUrl)

@@ -17,7 +17,7 @@ data class CachedGrades(
  * 成绩本地缓存（桌面小组件与概览卡片的慢速读取口）。
  *
  * 成绩页拉取成功时写、桌面预热也写；[peek] 永远只读本地，不发请求。
- * 与 [JwxtCache] 一样按教务数据根地址分 key，官方与抢课助手互不覆盖；
+ * 与 [JwxtCache] 一样按教务数据根地址分 key，官方与教务助手互不覆盖；
  * 读取时还会校验落盘里的 `baseUrl`，来源切换不会串数据。
  */
 object JwxtGradesCache {

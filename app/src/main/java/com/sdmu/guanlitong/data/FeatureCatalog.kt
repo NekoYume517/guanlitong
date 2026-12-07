@@ -98,7 +98,7 @@ data class ServiceFeature(
     val subtitle: String,
     val icon: ImageVector,
     val action: FeatureAction,
-    /** 只在教务数据来源是抢课助手时展示（例如抢课任务）。 */
+    /** 只在教务数据来源是教务助手时展示（例如抢课任务）。 */
     val grabSourceOnly: Boolean = false,
     /** 山管官方 YYTB 图标；原生功能为空。 */
     val iconUrl: String = "",
@@ -108,7 +108,7 @@ data class ServiceFeature(
     val requiresAccountId: String? = null,
 )
 
-/** 真正要打开的服务（例如教务系统下的「抢课助手」属于 grab）。用于取品牌色。 */
+/** 真正要打开的服务（例如教务系统下的「教务助手」属于 grab）。用于取品牌色。 */
 val ServiceFeature.targetServiceId: String
     get() = when (val action = action) {
         is FeatureAction.Web -> action.serviceId
@@ -128,7 +128,7 @@ val ServiceFeature.targetServiceId: String
 
 /**
  * 功能入口是否可见：
- * - [ServiceFeature.grabSourceOnly] 要求当前教务数据来源是抢课助手；
+ * - [ServiceFeature.grabSourceOnly] 要求当前教务数据来源是教务助手；
  * - [ServiceFeature.requiresAccountId] 要求对应服务已登录。
  */
 fun ServiceFeature.isVisible(accounts: Map<String, Account>, grabSource: Boolean): Boolean {

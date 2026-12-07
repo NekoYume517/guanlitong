@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * 账号状态存储。
  *
  * 账号名、昵称、登录状态保存在本地偏好设置中；
- * 需要自动登录的服务（抢课助手）会额外用 Keystore 加密保存密码。
+ * 需要自动登录的服务（教务助手）会额外用 Keystore 加密保存密码。
  */
 class AccountStore(context: Context) {
 

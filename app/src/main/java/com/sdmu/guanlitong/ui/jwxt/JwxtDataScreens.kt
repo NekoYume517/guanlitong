@@ -311,7 +311,7 @@ fun JwxtGradesScreen(
                 failure = result.error.message?.takeIf { it.isNotBlank() } ?: "成绩没加载出来"
             }
             com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> {
-                failure = if (usingGrab) "还没登录抢课助手" else "还没登录教务系统"
+                failure = if (usingGrab) "还没登录教务助手" else "还没登录教务系统"
             }
         }
         forceRefresh = false
@@ -510,7 +510,7 @@ fun JwxtExamsScreen(
     val context = LocalContext.current
     val accountStore = remember(context) { AccountStore(context) }
     val accounts by accountStore.accounts.collectAsState()
-    // 与请求来源对应的当前活动账号：抢课助手用 grab 账号，官方用教务账号；退出登录后为空。
+    // 与请求来源对应的当前活动账号：教务助手用 grab 账号，官方用教务账号；退出登录后为空。
     val examAccount = (if (access.source == JwxtSource.Grab) accounts["grab"] else accounts["jwxt"])
         ?.takeIf { it.loggedIn }
         ?.username
@@ -560,7 +560,7 @@ fun JwxtExamsScreen(
                     ?: DataState.Failed(jwxtDataMessage(result.error, "考试安排没加载出来"))
             }
             com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> DataState.Failed(
-                if (usingGrab) "还没登录抢课助手" else "还没登录教务系统",
+                if (usingGrab) "还没登录教务助手" else "还没登录教务系统",
             )
         }
         forceRefresh = false
@@ -819,7 +819,7 @@ fun JwxtSelectionScreen(
     LaunchedEffect(access, cookie, attempt) {
         if (client == null) {
             val message = DataState.Failed(
-                if (usingGrab) "还没登录抢课助手" else "还没登录教务系统",
+                if (usingGrab) "还没登录教务助手" else "还没登录教务系统",
             )
             searchState = message
             chosenState = message
@@ -875,8 +875,8 @@ fun JwxtSelectionScreen(
                     args = args,
                     reason = failed,
                     onLogin = openLogin,
-                    loginLabel = if (usingGrab) "登录抢课助手" else "登录教务系统",
-                    // 抢课助手只当数据源：直接把账号密码输入框嵌在选课页里。
+                    loginLabel = if (usingGrab) "登录教务助手" else "登录教务系统",
+                    // 教务助手只当数据源：直接把账号密码输入框嵌在选课页里。
                     extra = if (usingGrab) grabLoginContent else null,
                 )
             } else if (tab == 0) {
@@ -1322,7 +1322,7 @@ fun JwxtTasksScreen(
 
     suspend fun load() {
         val c = client ?: run {
-            state = DataState.Failed("还没登录抢课助手")
+            state = DataState.Failed("还没登录教务助手")
             return
         }
         refreshing = true
@@ -1363,13 +1363,13 @@ fun JwxtTasksScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = "抢课任务要用抢课助手",
+                            text = "抢课任务要用教务助手",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Medium,
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "先到「我的 → 教务系统」把数据来源切到抢课助手，" +
+                            text = "先到「我的 → 教务系统」把数据来源切到教务助手，" +
                                 "再回选课页给满员的教学班创建任务。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1379,9 +1379,9 @@ fun JwxtTasksScreen(
 
                 client == null -> LoginRequired(
                     args = args,
-                    reason = "还没登录抢课助手",
+                    reason = "还没登录教务助手",
                     onLogin = { },
-                    loginLabel = "登录抢课助手",
+                    loginLabel = "登录教务助手",
                     extra = grabLoginContent,
                 )
 
@@ -1933,7 +1933,7 @@ fun JwxtHubScreen(
                         Text(
                             text = when (access.source) {
                                 JwxtSource.Official -> "使用教务系统账号读取数据"
-                                JwxtSource.Grab -> "使用抢课助手读取课表、成绩与选课数据"
+                                JwxtSource.Grab -> "使用教务助手读取课表、成绩与选课数据"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

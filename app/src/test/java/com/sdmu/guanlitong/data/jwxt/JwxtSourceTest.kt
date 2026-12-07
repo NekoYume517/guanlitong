@@ -7,7 +7,7 @@ import org.junit.Test
 /**
  * 锁住「教务来源 → 账号服务 id」的映射。
  *
- * 登录成功后账号按 service.id 存储：官方账号存在 "jwxt"，抢课助手存在 "grab"。
+ * 登录成功后账号按 service.id 存储：官方账号存在 "jwxt"，教务助手存在 "grab"。
  * 缓存刷新读登录态时必须用同一个 id 去 AccountStore 查；一旦回退成用
  * [JwxtSource.key]（官方是 "official"）去查，官方登录后功能页就会一直显示未登录。
  */
@@ -21,7 +21,7 @@ class JwxtSourceTest {
     }
 
     @Test
-    fun `抢课助手来源账号服务 id 是 grab`() {
+    fun `教务助手来源账号服务 id 是 grab`() {
         assertEquals("grab", JwxtSource.Grab.serviceId)
         assertEquals(JwxtSource.Grab.key, JwxtSource.Grab.serviceId)
     }

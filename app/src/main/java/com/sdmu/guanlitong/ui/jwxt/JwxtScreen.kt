@@ -158,7 +158,7 @@ fun JwxtScreen(
     val context = LocalContext.current
     val origin = remember(access) { access.origin }
     val usingGrab = access.source == JwxtSource.Grab
-    val loginName = if (usingGrab) "抢课助手" else "教务系统"
+    val loginName = if (usingGrab) "教务助手" else "教务系统"
     // 主动退出是用户操作，不是异常，不写「失效」。
     val fallbackNotice = if (signedOut) {
         "已退出$loginName，当前显示山管 App 课表"
@@ -294,7 +294,7 @@ fun JwxtScreen(
                     val notice = when {
                         cachedState?.fromSdgy == true -> fallbackNotice
                         signedOut -> "已退出$loginName，下面是上次加载的课表"
-                        usingGrab -> "还没登录抢课助手，下面是上次加载的课表"
+                        usingGrab -> "还没登录教务助手，下面是上次加载的课表"
                         else -> "还没登录教务系统，下面是上次加载的课表"
                     }
                     state = cachedState?.copy(
@@ -305,7 +305,7 @@ fun JwxtScreen(
                         ?: TimetableState.Failed(
                             when {
                                 signedOut -> "已退出$loginName，登录后就能看课表"
-                                usingGrab -> "还没登录抢课助手，先到「教务系统 → 数据来源」登录"
+                                usingGrab -> "还没登录教务助手，先到「教务系统 → 数据来源」登录"
                                 else -> "还没登录教务系统，登录后就能看课表"
                             },
                             true,
@@ -435,7 +435,7 @@ fun JwxtScreen(
                 is TimetableState.Failed -> FailedView(
                     message = current.message,
                     sessionExpired = current.sessionExpired,
-                    loginTitle = if (usingGrab) "抢课助手" else "教务系统",
+                    loginTitle = if (usingGrab) "教务助手" else "教务系统",
                     onNativeLogin = openLogin,
                     onOpenWeb = onOpenWeb,
                     onRetry = { attempt++ },

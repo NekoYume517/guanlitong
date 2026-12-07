@@ -160,7 +160,7 @@ fun FeaturesScreen(
     modifier: Modifier = Modifier,
     dataSourceLabel: String? = null,
     statusAccount: Account? = null,
-    /** 数据来源是抢课助手时，才展示抢课任务这类抢课助手专属功能。 */
+    /** 数据来源是教务助手时，才展示抢课任务这类教务助手专属功能。 */
     grabSource: Boolean = false,
     /** 功能页的收藏；由 AppRoot 持有，切换页面后收藏不丢。 */
     favorites: FavoriteStore,

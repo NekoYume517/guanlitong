@@ -229,7 +229,7 @@ private fun OnboardingPage(index: Int, modifier: Modifier = Modifier) {
         Text(
             text = when (index) {
                 0 -> "教务系统和山管 App 的数据放在一起，不用来回切网页。"
-                1 -> "登录一次，课表、成绩和考试都能直接看；也可以改用抢课助手的数据。"
+                1 -> "登录一次，课表、成绩和考试都能直接看；也可以改用教务助手的数据。"
                 else -> "在概览里添加小组件，今天有课、电费余额一眼就能看到。"
             },
             style = MaterialTheme.typography.bodyLarge,

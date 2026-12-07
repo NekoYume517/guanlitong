@@ -48,7 +48,7 @@ import com.sdmu.guanlitong.ui.sportsyun.SportsyunPasswordResetDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** 体测独立登录，绝不落到通用抢课助手 ApiClient。 */
+/** 体测独立登录，绝不落到通用教务助手 ApiClient。 */
 @Composable
 fun SportsyunAccountSection(
     account: Account,

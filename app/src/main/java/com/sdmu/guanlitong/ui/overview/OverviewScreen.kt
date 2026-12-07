@@ -2394,7 +2394,7 @@ private fun AccountsWidget(
                         )
                         if (service.id == "jwxt" && jwxtSource == JwxtSource.Grab) {
                             Text(
-                                text = "教务账号 · 抢课助手",
+                                text = "教务账号 · 教务助手",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

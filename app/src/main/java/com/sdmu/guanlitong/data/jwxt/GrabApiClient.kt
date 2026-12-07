@@ -10,7 +10,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * 抢课助手（sdmu-website-2）后端接口。
+ * 教务助手（sdmu-website-2）后端接口。
  *
  * 用站点账号登录后，后端会拿站内配置的教务账号代查课表、成绩、考试和选课数据，
  * 返回值大多是教务原始字段，可以直接复用 [JwxtParsing] 的解析逻辑。
@@ -33,7 +33,7 @@ class GrabApiClient(
         }
         val semesterRoot = checkSuccess(request(semesterQuery))
         val semester = semesterRoot.optJSONObject("data")
-            ?: throw JwxtException("抢课助手没有返回学期信息")
+            ?: throw JwxtException("教务助手没有返回学期信息")
         val xnm = semester.optString("xnm").ifBlank { xnm }
         val xqm = semester.optString("xqm").ifBlank { xqm }
         val weeks = semester.optJSONArray("weeks")?.let { array ->
@@ -53,7 +53,7 @@ class GrabApiClient(
         }
         val root = checkSuccess(request(query))
         val data = root.optJSONObject("data")
-            ?: throw JwxtException("抢课助手没有返回课表数据")
+            ?: throw JwxtException("教务助手没有返回课表数据")
         val courses = parseKbcxCourses(data, useProvidedWeekDesc = true)
         val jcTimes = runCatching { fetchJcTimes(xnm, xqm) }.getOrDefault(emptyMap())
         val student = data.optJSONObject("xsxx")
@@ -373,7 +373,7 @@ class GrabApiClient(
         requireSession()
         val root = checkSuccess(request("/api/tasks/$taskId"))
         val item = root.optJSONObject("task")
-            ?: throw JwxtException("抢课助手没有返回任务详情")
+            ?: throw JwxtException("教务助手没有返回任务详情")
         parseTask(item)
     }
 
@@ -407,8 +407,8 @@ class GrabApiClient(
     // ── HTTP ────────────────────────────────────────────────
 
     private fun requireSession() {
-        if (baseUrl.isBlank()) throw JwxtException("尚未配置抢课助手地址")
-        if (cookie.isBlank()) throw JwxtSessionExpiredException("还没登录抢课助手，先到「我的 → 教务系统」登录")
+        if (baseUrl.isBlank()) throw JwxtException("尚未配置教务助手地址")
+        if (cookie.isBlank()) throw JwxtSessionExpiredException("还没登录教务助手，先到「我的 → 教务系统」登录")
     }
 
     private fun request(path: String, body: JSONObject? = null): JSONObject {
@@ -432,25 +432,25 @@ class GrabApiClient(
             }
             val code = connection.responseCode
             if (code in 300..399 || code == 401 || code == 403) {
-                throw JwxtSessionExpiredException("抢课助手登录状态已失效，请重新登录")
+                throw JwxtSessionExpiredException("教务助手登录状态已失效，请重新登录")
             }
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                throw JwxtException("抢课助手返回 HTTP $code ${text.take(80)}".trim())
+                throw JwxtException("教务助手返回 HTTP $code ${text.take(80)}".trim())
             }
             val root = runCatching { JSONObject(text) }.getOrNull()
                 ?: run {
                     if (text.contains("登录") || text.contains("<html", ignoreCase = true)) {
-                        throw JwxtSessionExpiredException("抢课助手登录状态已失效，请重新登录")
+                        throw JwxtSessionExpiredException("教务助手登录状态已失效，请重新登录")
                     }
-                    throw JwxtException("抢课助手返回了无法识别的内容")
+                    throw JwxtException("教务助手返回了无法识别的内容")
                 }
             return root
         } catch (e: JwxtException) {
             throw e
         } catch (e: IOException) {
-            throw JwxtException("无法连接抢课助手，请检查网络后重试")
+            throw JwxtException("无法连接教务助手，请检查网络后重试")
         } finally {
             connection.disconnect()
         }
@@ -458,7 +458,7 @@ class GrabApiClient(
 
     private fun checkSuccess(root: JSONObject): JSONObject {
         if (!root.optBoolean("success", true)) {
-            throw JwxtException(friendly(root.optString("message").ifBlank { "抢课助手返回了失败结果" }))
+            throw JwxtException(friendly(root.optString("message").ifBlank { "教务助手返回了失败结果" }))
         }
         return root
     }
@@ -473,9 +473,9 @@ class GrabApiClient(
 
     private fun friendly(message: String): String = when {
         message.contains("未配置教务系统账号") || message.contains("未配置教务") ->
-            "抢课助手还没有配置教务账号，请先在网页版里完成配置"
+            "教务助手还没有配置教务账号，请先在网页版里完成配置"
         message.contains("Session不存在") || message.contains("Session 不存在") ->
-            "抢课助手的教务会话不可用，请先在网页版里重新登录教务系统"
+            "教务助手的教务会话不可用，请先在网页版里重新登录教务系统"
         else -> message
     }
 
@@ -494,7 +494,7 @@ class GrabApiClient(
     }
 }
 
-/** 抢课助手的一条抢课任务（`/api/tasks/list`）。 */
+/** 教务助手的一条抢课任务（`/api/tasks/list`）。 */
 data class GrabTaskInfo(
     val id: Int,
     val courseName: String,
@@ -515,7 +515,7 @@ data class GrabTaskInfo(
     val active: Boolean get() = status == "pending" || status == "running"
 }
 
-/** 抢课助手的一条任务日志（`/api/logs/list`）。 */
+/** 教务助手的一条任务日志（`/api/logs/list`）。 */
 data class GrabLogInfo(
     val id: Int,
     val taskId: Int,

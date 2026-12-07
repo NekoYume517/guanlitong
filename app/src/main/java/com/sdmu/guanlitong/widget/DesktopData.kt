@@ -110,7 +110,7 @@ object DesktopData {
             currentWeek = currentWeek,
             accounts = listOf(
                 "教务系统" to (accounts["jwxt"]?.loggedIn == true),
-                "抢课助手" to (accounts["grab"]?.loggedIn == true),
+                "教务助手" to (accounts["grab"]?.loggedIn == true),
                 "山管 App" to (accounts["sdgy"]?.loggedIn == true),
                 "第二课堂" to (accounts["pu"]?.loggedIn == true),
                 "学习通" to (accounts["cx"]?.loggedIn == true),

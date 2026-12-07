@@ -3,7 +3,7 @@ package com.sdmu.guanlitong.data.jwxt
 /**
  * 教务原生页使用的数据源。
  *
- * 官方和抢课助手两套实现暴露同一组方法，页面只依赖这个接口。
+ * 官方和教务助手两套实现暴露同一组方法，页面只依赖这个接口。
  */
 interface JwxtDataSource {
     /** [xnm]/[xqm] 为空表示当前学期；来源不支持历史学期时会忽略这两个参数。 */
@@ -15,7 +15,7 @@ interface JwxtDataSource {
 
     // ── 学业、重修、教学计划、教材、个人信息 ─────────────────
 
-    /** [studentId] 是教务学号；抢课助手由后端代查，会忽略这个参数。 */
+    /** [studentId] 是教务学号；教务助手由后端代查，会忽略这个参数。 */
     suspend fun fetchAcademicStatus(studentId: String): AcademicStatus
 
     suspend fun fetchAcademicCourses(studentId: String, nodeId: String): AcademicCourseList
@@ -62,25 +62,25 @@ interface JwxtDataSource {
 
     suspend fun drop(kchId: String, doJxbId: String): OperationResult
 
-    // ── 抢课任务（仅抢课助手支持） ──────────────────────────
+    // ── 抢课任务（仅教务助手支持） ──────────────────────────
 
     suspend fun fetchTasks(): List<GrabTaskInfo> =
-        throw JwxtException("当前数据来源不支持抢课任务，请切换到抢课助手")
+        throw JwxtException("当前数据来源不支持抢课任务，请切换到教务助手")
 
     suspend fun createTask(
         course: SelectionCourse,
         klass: TeachingClass,
-    ): OperationResult = throw JwxtException("当前数据来源不支持抢课任务，请切换到抢课助手")
+    ): OperationResult = throw JwxtException("当前数据来源不支持抢课任务，请切换到教务助手")
 
     suspend fun cancelTask(taskId: Int): OperationResult =
-        throw JwxtException("当前数据来源不支持抢课任务，请切换到抢课助手")
+        throw JwxtException("当前数据来源不支持抢课任务，请切换到教务助手")
 
     suspend fun fetchTask(taskId: Int): GrabTaskInfo =
-        throw JwxtException("当前数据来源不支持抢课任务，请切换到抢课助手")
+        throw JwxtException("当前数据来源不支持抢课任务，请切换到教务助手")
 
     /** 任务日志；[afterId] > 0 时只取该条之后的增量。 */
     suspend fun fetchLogs(taskId: Int, afterId: Int = 0): List<GrabLogInfo> =
-        throw JwxtException("当前数据来源不支持抢课任务，请切换到抢课助手")
+        throw JwxtException("当前数据来源不支持抢课任务，请切换到教务助手")
 }
 
 private class OfficialJwxtDataSource(

@@ -12,7 +12,7 @@
 
 ### 1.1 目标
 
-把 F-PU（`com.pu.lite`，WebView 单页壳 + Java 原生后端）的全部业务能力，以**原生 Compose 页面 + Kotlin 数据层**的形式整合进 guanlitong（`com.sdmu.guanlitong`），使 guanlitong 成为「教务系统 + 抢课助手 + 山管 App + 口袋校园」四端合一。
+把 F-PU（`com.pu.lite`，WebView 单页壳 + Java 原生后端）的全部业务能力，以**原生 Compose 页面 + Kotlin 数据层**的形式整合进 guanlitong（`com.sdmu.guanlitong`），使 guanlitong 成为「教务系统 + 教务助手 + 山管 App + 口袋校园」四端合一。
 
 ### 1.2 边界
 
@@ -304,8 +304,8 @@ docs/INTEGRATION-PU.md                                     ← 本文
 | `ui/AppRoot.kt` | `Dest` 密封接口 | 加 `data class Pu(...)` |
 | `ui/AppRoot.kt` | `openFeature()` | 加 `is FeatureAction.Pu -> goForward(Dest.Pu(action.page))` |
 | `ui/AppRoot.kt` | 覆盖页 `when (dest)` | 加 `is Dest.Pu -> ...` |
-| `ui/account/AccountScreen.kt` | `when { ... }` 登录分发 | 在 `sdgy` 分支旁加 `service.id == "pu" -> PuLoginSection(...)`（**必须，否则误落 CREDENTIAL 分支调抢课助手后端**） |
-| `ui/mine/MineScreen.kt` | 清除对话框文案（~147 行） | 改为「教务系统、抢课助手、山管 App 和口袋校园的账号、密码、网页登录状态和课表缓存都会被删除，需要重新登录。」 |
+| `ui/account/AccountScreen.kt` | `when { ... }` 登录分发 | 在 `sdgy` 分支旁加 `service.id == "pu" -> PuLoginSection(...)`（**必须，否则误落 CREDENTIAL 分支调教务助手后端**） |
+| `ui/mine/MineScreen.kt` | 清除对话框文案（~147 行） | 改为「教务系统、教务助手、山管 App 和口袋校园的账号、密码、网页登录状态和课表缓存都会被删除，需要重新登录。」 |
 | `ui/mine/MineScreen.kt` | `onClearAll`（在 `AppRoot.kt:399`） | 追加 `PuCredStore(context).clear()` |
 | `app/build.gradle.kts` | `android { }` 或 `defaultConfig` | 无必需改动；建议加 `packaging { jniLibs { useLegacyPackaging = false } }`（默认即可，可省） |
 | `app/proguard-rules.pro` | 末尾 | 加 `-keep class com.pu.encrypt.StringEncryptor { *; }` |

@@ -23,7 +23,7 @@
 | 语气原则 1 | 先给结果，再给下一步。错误不要只报技术原因。 |
 | 语气原则 2 | 按钮写动作，不写进行时，不写「点击这里」。 |
 | 语气原则 3 | 只解释会影响操作的事：登录顶号、切换数据来源、退课、清除缓存；不把开发过程写进界面。 |
-| 服务叫法 | 教务系统；官方教务系统 / 抢课助手（仅作为数据来源）；山管 App；课表；一卡通付款码；宿舍用电；请销假；扫一扫；饮水码；小白超人。 |
+| 服务叫法 | 教务系统；官方教务系统 / 教务助手（仅作为数据来源）；山管 App；课表；一卡通付款码；宿舍用电；请销假；扫一扫；饮水码；小白超人。 |
 | 状态叫法 | 未登录 / 已登录 / 登录失效；加载中；刷新失败；暂时无法连接；未开始 / 进行中 / 已结束。 |
 | 推测项 | 用户未必知道「数据来源」是什么，也不一定知道饮水码与微信登录的绑定关系；这两处需要产品确认。 |
 
@@ -63,7 +63,7 @@
 | [SdgyWebScreen.kt:299](app/src/main/java/com/sdmu/guanlitong/ui/sdgy/SdgyWebScreen.kt:299)、[SdgyPowerScreen.kt:136](app/src/main/java/com/sdmu/guanlitong/ui/sdgy/SdgyPowerScreen.kt:136)、[SdgyPayScreen.kt:116](app/src/main/java/com/sdmu/guanlitong/ui/sdgy/SdgyPayScreen.kt:116)、[SdgyXbcScreen.kt:173](app/src/main/java/com/sdmu/guanlitong/ui/sdgy/SdgyXbcScreen.kt:173) | `net::ERR_*`、`lastErr`、`lastDebug`、`HTTP 401` 原样拼接 | 技术原文、异常类名或内部调试字段直接进入界面 | 网络异常统一「网络连接失败，请检查网络后重试」；业务异常只展示已确认的可读原因；详细原因写日志 | 用户需要可执行的下一步，不是协议细节 |
 | [UpdateUi.kt:138](app/src/main/java/com/sdmu/guanlitong/ui/update/UpdateUi.kt:138)、[AppRoot.kt:196](app/src/main/java/com/sdmu/guanlitong/ui/AppRoot.kt:196) | 无安装权限时按钮仍叫「安装」 | 点击后实际打开系统设置，并不会安装 | 无权限时按钮改「去设置」；有权限时才叫「安装」 | 按钮必须准确说明点击后发生什么 |
 | [JwxtScreen.kt:453](app/src/main/java/com/sdmu/guanlitong/ui/jwxt/JwxtScreen.kt:453)、[:584](app/src/main/java/com/sdmu/guanlitong/ui/jwxt/JwxtScreen.kt:584) | 切换到其他周后仍显示「本周 N 门课」 | 课程数量按所选周计算，标签却固定写「本周」 | 当前周显示「本周 N 门课」；其他周显示「第 X 周 N 门课」 | 这是数据标签错误，不只是啰嗦 |
-| [JwxtScreen.kt:307](app/src/main/java/com/sdmu/guanlitong/ui/jwxt/JwxtScreen.kt:307)、[:394](app/src/main/java/com/sdmu/guanlitong/ui/jwxt/JwxtScreen.kt:394) | 数据来源为抢课助手时，按钮写「登录抢课助手」，标题却写「需要登录教务系统」 | 同一页面把登录对象说成两个服务 | 标题按来源显示「需要登录教务系统」或「需要登录抢课助手」 | 避免用户以为要登录两个账号 |
+| [JwxtScreen.kt:307](app/src/main/java/com/sdmu/guanlitong/ui/jwxt/JwxtScreen.kt:307)、[:394](app/src/main/java/com/sdmu/guanlitong/ui/jwxt/JwxtScreen.kt:394) | 数据来源为教务助手时，按钮写「登录教务助手」，标题却写「需要登录教务系统」 | 同一页面把登录对象说成两个服务 | 标题按来源显示「需要登录教务系统」或「需要登录教务助手」 | 避免用户以为要登录两个账号 |
 
 ### 中：影响理解、一致性或操作预期
 

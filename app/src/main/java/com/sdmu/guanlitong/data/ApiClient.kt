@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 与 sdmu-website-2（抢课助手）后端通信的最小客户端。
+ * 与 sdmu-website-2（教务助手）后端通信的最小客户端。
  *
  * 后端已提供 `POST /api/login`（JSON）与 `GET /api/user/info`，
  * 登录成功后 Set-Cookie 里的 Flask session 会被注入 WebView，

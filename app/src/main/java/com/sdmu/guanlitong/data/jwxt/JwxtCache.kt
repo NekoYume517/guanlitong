@@ -21,7 +21,7 @@ object JwxtCache {
     private const val PREFS = "jwxt_timetable_cache"
     private const val KEY_PREFIX = "snapshot_"
 
-    /** 官方与抢课助手各存一份缓存，切换来源互不覆盖。 */
+    /** 官方与教务助手各存一份缓存，切换来源互不覆盖。 */
     private fun keyFor(baseUrl: String): String =
         KEY_PREFIX + Integer.toHexString(baseUrl.hashCode())
 

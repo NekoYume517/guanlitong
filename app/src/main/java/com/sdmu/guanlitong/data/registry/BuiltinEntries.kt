@@ -69,8 +69,8 @@ internal object BuiltinEntries {
         ),
         SchoolService(
             id = "grab",
-            name = "抢课助手",
-            summary = "自建抢课系统 · 教务数据代理",
+            name = "教务助手",
+            summary = "自建教务数据代理",
             defaultUrl = "https://jwxt.bansonic.top",
             loginMode = LoginMode.CREDENTIAL,
             icon = Icons.Outlined.Bolt,

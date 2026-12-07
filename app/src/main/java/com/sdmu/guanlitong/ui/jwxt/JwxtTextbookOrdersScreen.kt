@@ -102,7 +102,7 @@ internal fun JwxtTextbookOrdersScreen(
             return@LaunchedEffect
         }
         if (access.cookie().isBlank()) {
-            state = DataState.Failed(if (usingGrab) "还没登录抢课助手" else "还没登录教务系统")
+            state = DataState.Failed(if (usingGrab) "还没登录教务助手" else "还没登录教务系统")
             return@LaunchedEffect
         }
         refreshing = true
