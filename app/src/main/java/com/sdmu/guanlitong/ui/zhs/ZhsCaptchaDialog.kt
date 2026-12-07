@@ -10,13 +10,15 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
@@ -57,6 +59,7 @@ fun ZhsCaptchaDialog(
     onCancel: () -> Unit,
 ) {
     val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
     var message by remember { mutableStateOf("正在加载验证组件…") }
     var failed by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
@@ -75,13 +78,17 @@ fun ZhsCaptchaDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.86f),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .systemBarsPadding(),
+                    .padding(4.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -112,12 +119,19 @@ fun ZhsCaptchaDialog(
                         factory = { viewContext ->
                             @SuppressLint("SetJavaScriptEnabled")
                             WebView(viewContext).apply {
-                                setBackgroundColor(Color.parseColor("#F7F7F8"))
+                                setBackgroundColor(Color.parseColor(if (dark) "#101214" else "#F7F7F8"))
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.databaseEnabled = true
                                 settings.mediaPlaybackRequiresUserGesture = false
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                // 页面自己按深浅色写好了配色，不让 WebView 再做算法反色。
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                    settings.isAlgorithmicDarkeningAllowed = false
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    settings.forceDark = WebSettings.FORCE_DARK_OFF
+                                }
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
                                 settings.userAgentString = ZhsHttp.DEFAULT_USER_AGENT
@@ -136,7 +150,7 @@ fun ZhsCaptchaDialog(
                                                 }
                                                 BridgeAction.Closed -> {
                                                     // 页面自己会重新显示「开始验证」，原生不再叠一个「重试」。
-                                                    message = "你关闭了验证窗口，可再次点击「开始验证」。"
+                                                    message = "你关闭了滑块，可点页面里的「开始验证」重新打开。"
                                                     failed = false
                                                 }
                                                 is BridgeAction.Fail -> {
@@ -144,7 +158,7 @@ fun ZhsCaptchaDialog(
                                                     failed = true
                                                 }
                                                 BridgeAction.Ready -> {
-                                                    message = "请点击「开始验证」并拖动滑块。"
+                                                    message = "请拖动滑块完成验证。"
                                                     failed = false
                                                 }
                                             }
@@ -169,6 +183,7 @@ fun ZhsCaptchaDialog(
                                 val html = viewContext.assets.open("zhs_captcha.html")
                                     .bufferedReader()
                                     .use { it.readText() }
+                                    .replace("__THEME__", if (dark) "dark" else "light")
                                 loadDataWithBaseURL(
                                     "https://passport.zhihuishu.com/",
                                     html,

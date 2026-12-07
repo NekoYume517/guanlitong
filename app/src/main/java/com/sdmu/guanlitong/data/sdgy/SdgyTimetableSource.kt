@@ -76,6 +76,16 @@ object SdgyTimetableSource {
     }
 
     /**
+     * 教务系统不可用时的降级课表：优先用本地缓存；没有缓存但山管已登录时，
+     * 现场拉一次「我的课表」再转成教务课表结构。未登录或网络失败返回 null。
+     */
+    suspend fun ensureJwxtTimetable(context: Context, repository: SdgyRepository): Timetable? {
+        if (toJwxtTimetable(context) != null) return toJwxtTimetable(context)
+        ensureCourses(context, repository) ?: return null
+        return toJwxtTimetable(context)
+    }
+
+    /**
      * 拉取一门课的补充统计。匹配不到、未登录或网络失败都返回 null，
      * 让教务课表本身照常展示，不因为山管不可用而报错。
      */

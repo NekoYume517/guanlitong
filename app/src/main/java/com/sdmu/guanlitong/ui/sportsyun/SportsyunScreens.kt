@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
@@ -73,6 +74,8 @@ private fun SportsyunScaffold(
     title: String,
     onBack: () -> Unit,
     onRefresh: (() -> Unit)? = null,
+    /** 用应用内浏览器打开体测官网（会带上当前登录会话）。 */
+    onOpenWeb: (() -> Unit)? = null,
     /** 页面要弹操作反馈时传入；不传则没有底部提示条。 */
     snackbarHost: (@Composable () -> Unit)? = null,
     /** 是否使用随滚动收起的大标题；密码 WebView 页保持固定小标题栏。 */
@@ -97,6 +100,11 @@ private fun SportsyunScaffold(
                         }
                     },
                     actions = {
+                        if (onOpenWeb != null) {
+                            IconButton(onClick = onOpenWeb) {
+                                Icon(Icons.Outlined.Language, contentDescription = "在应用内浏览器打开")
+                            }
+                        }
                         if (onRefresh != null) {
                             IconButton(onClick = onRefresh) {
                                 Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
@@ -118,6 +126,11 @@ private fun SportsyunScaffold(
                         }
                     },
                     actions = {
+                        if (onOpenWeb != null) {
+                            IconButton(onClick = onOpenWeb) {
+                                Icon(Icons.Outlined.Language, contentDescription = "在应用内浏览器打开")
+                            }
+                        }
                         if (onRefresh != null) {
                             IconButton(onClick = onRefresh) {
                                 Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
@@ -140,10 +153,13 @@ private fun <T> SportsyunDataScreen(
     onBack: () -> Unit,
     onLogin: () -> Unit,
     onChangePassword: () -> Unit,
+    onOpenWeb: (() -> Unit)? = null,
     loader: suspend SportsyunRepository.() -> T,
     content: @Composable (T) -> Unit,
 ) {
     val authState by repo.authState.collectAsState()
+    // 刚登录完就进页面时，仓库单例可能还拿着旧账号快照。
+    LaunchedEffect(Unit) { repo.refreshAccount() }
     val loggedIn by repo.loggedIn.collectAsState()
     val passwordRequired by repo.needsInitialPasswordChange.collectAsState()
     var state by remember(title) { mutableStateOf(LoadState<T>()) }
@@ -166,7 +182,7 @@ private fun <T> SportsyunDataScreen(
         }
     }
 
-    SportsyunScaffold(title, onBack, onRefresh = { tick++ }) { padding ->
+    SportsyunScaffold(title, onBack, onRefresh = { tick++ }, onOpenWeb = onOpenWeb) { padding ->
         when {
             passwordRequired -> SportsyunGate(padding, "请先修改初始密码，再查询体测数据。", "修改密码", onChangePassword)
             !loggedIn -> LoginRequired(
@@ -249,8 +265,8 @@ private fun SportsyunGate(
 }
 
 @Composable
-fun SportsyunCurrentScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogin: () -> Unit, onChangePassword: () -> Unit) {
-    SportsyunDataScreen("当前体测", repo, onBack, onLogin, onChangePassword, SportsyunRepository::current) { data ->
+fun SportsyunCurrentScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogin: () -> Unit, onChangePassword: () -> Unit, onOpenWeb: (() -> Unit)? = null) {
+    SportsyunDataScreen("当前体测", repo, onBack, onLogin, onChangePassword, onOpenWeb, SportsyunRepository::current) { data ->
         SportsyunCurrentContent(data)
     }
 }
@@ -296,8 +312,8 @@ private fun SportsyunScoreCard(item: SportsyunScore) {
 }
 
 @Composable
-fun SportsyunHistoryScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogin: () -> Unit, onChangePassword: () -> Unit) {
-    SportsyunDataScreen("历年体测", repo, onBack, onLogin, onChangePassword, SportsyunRepository::history) { records ->
+fun SportsyunHistoryScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogin: () -> Unit, onChangePassword: () -> Unit, onOpenWeb: (() -> Unit)? = null) {
+    SportsyunDataScreen("历年体测", repo, onBack, onLogin, onChangePassword, onOpenWeb, SportsyunRepository::history) { records ->
         if (records.isEmpty()) {
             Text("还没有历年体测记录", Modifier.padding(24.dp))
         } else {
@@ -321,8 +337,8 @@ fun SportsyunHistoryScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogi
 }
 
 @Composable
-fun SportsyunPrescriptionScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogin: () -> Unit, onChangePassword: () -> Unit) {
-    SportsyunDataScreen("运动处方", repo, onBack, onLogin, onChangePassword, SportsyunRepository::prescription) { data ->
+fun SportsyunPrescriptionScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogin: () -> Unit, onChangePassword: () -> Unit, onOpenWeb: (() -> Unit)? = null) {
+    SportsyunDataScreen("运动处方", repo, onBack, onLogin, onChangePassword, onOpenWeb, SportsyunRepository::prescription) { data ->
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { SportsyunTotal(data.totalScore, "检测报告", data.bonus, data.deduction) }
             item { Text("测试成绩与得分", style = MaterialTheme.typography.titleMedium) }
@@ -346,8 +362,8 @@ private fun SportsyunTextSection(title: String, body: String) {
 }
 
 @Composable
-fun SportsyunStandardsScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogin: () -> Unit, onChangePassword: () -> Unit) {
-    SportsyunDataScreen("评分标准", repo, onBack, onLogin, onChangePassword, SportsyunRepository::standards) { data ->
+fun SportsyunStandardsScreen(repo: SportsyunRepository, onBack: () -> Unit, onLogin: () -> Unit, onChangePassword: () -> Unit, onOpenWeb: (() -> Unit)? = null) {
+    SportsyunDataScreen("评分标准", repo, onBack, onLogin, onChangePassword, onOpenWeb, SportsyunRepository::standards) { data ->
         SportsyunStandardsContent(data)
     }
 }

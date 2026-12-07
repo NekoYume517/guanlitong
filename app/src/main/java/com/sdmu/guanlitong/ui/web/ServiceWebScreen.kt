@@ -43,6 +43,9 @@ import com.sdmu.guanlitong.data.CookieUtils
 import com.sdmu.guanlitong.data.SchoolService
 import com.sdmu.guanlitong.ui.components.WebPageLoading
 
+/** 直接用表单 POST 完成站点登录；比在网页里点按钮少一次重复提交。 */
+data class WebLoginPost(val url: String, val fields: Map<String, String>)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServiceWebScreen(
@@ -51,6 +54,16 @@ fun ServiceWebScreen(
     onBack: () -> Unit,
     onLoggedIn: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 原生已登录的会话 Cookie；只注入当前站点，用来让网页沿用登录态。 */
+    sessionCookies: Map<String, String> = emptyMap(),
+    /** 直接提交站点登录表单；为空时按普通网页加载。 */
+    loginPost: WebLoginPost? = null,
+    /** 加载前先清掉该站点的旧会话 Cookie，避免带着失效会话去提交登录表单。 */
+    clearCookiesBeforeLoad: Boolean = false,
+    /** 桌面站点可能需要白底，否则透明底 + 深色主题会把黑字吞掉。 */
+    whiteBackground: Boolean = false,
+    /** 登录成功后用这段 HTML 代替站点的 frameset（Chromium 对老 frameset 布局高度为 0）。 */
+    postLoginHtml: String? = null,
 ) {
     val context = LocalContext.current
     var progress by remember { mutableIntStateOf(0) }
@@ -61,6 +74,7 @@ fun ServiceWebScreen(
     var canGoBack by remember { mutableStateOf(false) }
     // 首屏加载完过一次之后，页面内跳转就只在顶部显示进度条，不再整屏转圈。
     var pageShown by remember { mutableStateOf(false) }
+    var wrappedAfterLogin by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -146,17 +160,24 @@ fun ServiceWebScreen(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        setBackgroundColor(
+                            if (whiteBackground) android.graphics.Color.WHITE
+                            else android.graphics.Color.TRANSPARENT,
+                        )
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
                             databaseEnabled = true
-                            useWideViewPort = true
-                            loadWithOverviewMode = true
+                            // 老式 frameset 页面在 overview 缩放下会算出 0 高度，体测站要按原尺寸渲染。
+                            useWideViewPort = !whiteBackground
+                            loadWithOverviewMode = !whiteBackground
                             builtInZoomControls = true
                             displayZoomControls = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             cacheMode = WebSettings.LOAD_DEFAULT
+                            // 体测等老站点没有深色样式，禁止 WebView 自动反色，避免整页黑底黑字。
+                            @Suppress("DEPRECATION")
+                            isForceDarkAllowed = false
                             userAgentString = "$userAgentString GuanLiTong/1.0"
                         }
                         CookieManager.getInstance().setAcceptCookie(true)
@@ -176,6 +197,25 @@ fun ServiceWebScreen(
                                 val landed = url ?: currentUrl
                                 currentUrl = landed
                                 canGoBack = view?.canGoBack() == true
+                                // 登录 POST 成功后，站点的 frameset 在 Chromium 里高度为 0；
+                                // 换成同源的 iframe 外壳（菜单 + 内容），后续点击都在同一个 WebView 内打开。
+                                if (
+                                    loginPost != null && postLoginHtml != null && !wrappedAfterLogin &&
+                                    landed.contains("studentFrame", ignoreCase = true)
+                                ) {
+                                    view?.evaluateJavascript("!!document.querySelector('frameset')") { has ->
+                                        if (has == "true" && !wrappedAfterLogin) {
+                                            wrappedAfterLogin = true
+                                            view.loadDataWithBaseURL(
+                                                landed,
+                                                postLoginHtml,
+                                                "text/html",
+                                                "UTF-8",
+                                                landed,
+                                            )
+                                        }
+                                    }
+                                }
                                 if (CookieUtils.looksLoggedIn(service.id, landed)) {
                                     onLoggedIn()
                                 }
@@ -205,7 +245,51 @@ fun ServiceWebScreen(
                                 progress = newProgress
                             }
                         }
-                        loadUrl(startUrl)
+                        if (clearCookiesBeforeLoad) {
+                            val manager = CookieManager.getInstance()
+                            manager.setCookie(startUrl, "JSESSIONID=; Max-Age=0; Path=/")
+                            @Suppress("DEPRECATION")
+                            runCatching { manager.flush() }
+                        }
+                        if (loginPost != null) {
+                            val body = loginPost.fields.entries.joinToString("&") { (key, value) ->
+                                java.net.URLEncoder.encode(key, "UTF-8") + "=" +
+                                    java.net.URLEncoder.encode(value, "UTF-8")
+                            }
+                            postUrl(loginPost.url, body.toByteArray(Charsets.UTF_8))
+                        } else if (sessionCookies.isEmpty()) {
+                            loadUrl(startUrl)
+                        } else {
+                            val validCookies = sessionCookies.filter {
+                                it.key.isNotBlank() && it.value.isNotBlank()
+                            }
+                            if (validCookies.isEmpty()) {
+                                loadUrl(startUrl)
+                            } else {
+                            // setCookie 是异步的：等每个 Cookie 都写进 WebView 存储后再加载，
+                            // 同时额外给首屏带上 Cookie 头，避免第一次请求抢在落盘之前。
+                            val manager = CookieManager.getInstance()
+                            val remaining = java.util.concurrent.atomic.AtomicInteger(validCookies.size)
+                            val loaded = java.util.concurrent.atomic.AtomicBoolean(false)
+                            val cookieHeader = validCookies.entries.joinToString("; ") {
+                                "${it.key}=${it.value}"
+                            }
+                            val loadOnce = {
+                                if (loaded.compareAndSet(false, true)) {
+                                    @Suppress("DEPRECATION")
+                                    runCatching { manager.flush() }
+                                    post { loadUrl(startUrl, mapOf("Cookie" to cookieHeader)) }
+                                }
+                            }
+                            validCookies.forEach { (name, value) ->
+                                manager.setCookie(startUrl, "$name=$value; Path=/") {
+                                    if (remaining.decrementAndGet() == 0) loadOnce()
+                                }
+                            }
+                            // 回调迟迟不来也别把页面卡在空白：800ms 后照常带 Cookie 头加载。
+                            postDelayed({ loadOnce() }, 800L)
+                            }
+                        }
                         webView = this
                     }
                 },

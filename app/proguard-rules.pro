@@ -16,6 +16,9 @@
 # 保留注解与内部类信息，反射/序列化用得到。
 -keepattributes Annotation,Signature,InnerClasses,EnclosingMethod
 
+# ONNX Runtime：Java 类与方法名由 native 侧按名称绑定，混淆后模型调不起来。
+-keep class ai.onnxruntime.** { *; }
+
 # 保留 WebView JS 接口（如有）
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;

@@ -1,0 +1,11 @@
+ddddocr OCR model
+=================
+
+common_old.onnx and charset.json are taken from the ddddocr project:
+
+  https://github.com/sml2h3/ddddocr
+
+ddddocr is licensed under the MIT License.
+
+The model is used offline on-device for login captcha recognition.
+No user data is sent anywhere by this component.

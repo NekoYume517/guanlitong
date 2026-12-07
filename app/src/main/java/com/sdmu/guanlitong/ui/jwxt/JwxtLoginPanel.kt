@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -65,7 +66,7 @@ import kotlinx.coroutines.launch
 /**
  * 教务系统原生登录面板。
  *
- * 验证码由 ML Kit 离线识别后自动填入，识别不准可以直接改；账号密码默认不落盘，
+ * 验证码由 ddddocr 离线识别后自动填入，识别不准可以直接改；账号密码默认不落盘，
  * 勾选「记住密码」才会用 Android Keystore 加密保存。
  */
 @Composable
@@ -80,6 +81,7 @@ fun JwxtLoginPanel(
     feedback: TransientFeedbackState? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     // 面板没有自己的 Scaffold（嵌在账号页、登录弹窗或选课页里），结果用一次性提示。
     val notify = rememberNotifier(feedback)
     val client = remember(serviceUrl) { JwxtLoginClient(serviceUrl) }
@@ -127,7 +129,7 @@ fun JwxtLoginPanel(
             }
 
             captchaHint = "正在识别验证码…"
-            val recognized = runCatching { CaptchaOcr.recognize(bytes) }.getOrDefault("")
+            val recognized = runCatching { CaptchaOcr.recognize(context, bytes) }.getOrDefault("")
             if (recognized.length == 6) {
                 code = recognized.lowercase()
                 captchaHint = "已自动识别：$recognized（可修改）"

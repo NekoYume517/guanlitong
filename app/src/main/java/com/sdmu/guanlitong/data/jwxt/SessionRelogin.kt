@@ -141,7 +141,7 @@ class SessionRelogin(private val accounts: AccountStore) {
                 client.exportCookies().takeIf { it.isNotBlank() }
             } else {
                 // 验证码走离线 OCR；识别不完整就让本轮失败，下一轮会换一张新图。
-                val captcha = runCatching { CaptchaOcr.recognize(client.fetchCaptcha()) }
+                val captcha = runCatching { CaptchaOcr.recognize(accounts.appContext, client.fetchCaptcha()) }
                     .getOrDefault("")
                 if (captcha.length != 6) {
                     throw JwxtLoginException("验证码识别失败")

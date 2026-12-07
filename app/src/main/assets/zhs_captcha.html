@@ -1,40 +1,52 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="__THEME__">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>安全验证</title>
   <style>
+    :root {
+      --bg: #f7f7f8;
+      --card: #ffffff;
+      --text: #1f2329;
+      --muted: #646a73;
+      --accent: #2f6bff;
+    }
+    :root[data-theme="dark"] {
+      --bg: #101214;
+      --card: #1a1d1f;
+      --text: #e6e8ea;
+      --muted: #a4abb2;
+      --accent: #9db7ff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #101214;
+        --card: #1a1d1f;
+        --text: #e6e8ea;
+        --muted: #a4abb2;
+        --accent: #9db7ff;
+      }
+    }
     html, body { margin: 0; padding: 0; height: 100%; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: #f7f7f8;
-      color: #1f2329;
-      margin: 0;
-      padding-top: 40px;
+      background: var(--bg);
+      color: var(--text);
+      padding-top: 32px;
       box-sizing: border-box;
     }
     #panel {
       width: 100%;
       max-width: 360px;
       margin: 0 auto;
-      padding: 0 24px 24px;
+      padding: 0 20px 24px;
       box-sizing: border-box;
       text-align: center;
     }
     #panel h1 { font-size: 17px; font-weight: 600; margin: 0 0 6px; }
-    #panel p { font-size: 13px; line-height: 1.6; color: #646a73; margin: 0 0 18px; }
-    #start {
-      -webkit-appearance: none;
-      border: 0;
-      border-radius: 10px;
-      background: #2f6bff;
-      color: #fff;
-      font-size: 15px;
-      padding: 11px 22px;
-    }
-    #start:disabled { opacity: .5; }
-    #captcha { width: 100%; }
+    #panel p { font-size: 13px; line-height: 1.6; color: var(--muted); margin: 0 0 14px; }
+    #captcha { width: 100%; min-height: 280px; }
   </style>
   <script src="https://cstaticdun.126.net/load.min.js"></script>
 </head>
@@ -42,16 +54,13 @@
 <div id="panel">
   <h1>安全验证</h1>
   <p id="tip">正在加载验证组件…</p>
-  <button id="start" type="button" disabled>开始验证</button>
   <div id="captcha"></div>
 </div>
 <script>
 (function () {
   var captcha = null;
   var reported = false;
-  var popupOpen = false;
   var tip = document.getElementById('tip');
-  var start = document.getElementById('start');
 
   function report(kind, payload) {
     try {
@@ -63,48 +72,24 @@
 
   function fail(message) {
     tip.textContent = message;
-    start.disabled = true;
     report('onFail', message);
   }
 
   function finish(validate) {
     if (reported) return;
     reported = true;
-    popupOpen = false;
     tip.textContent = '验证通过，正在提交登录…';
-    start.disabled = true;
     report('onValidate', validate);
-  }
-
-  // 只在用户点击按钮时调用：WebView 里没有用户手势，易盾弹层可能画不出来。
-  function show() {
-    if (!captcha || popupOpen || reported) return;
-    try {
-      popupOpen = true;
-      start.disabled = true;
-      start.style.display = 'none';
-      captcha.popUp();
-    } catch (e) {
-      popupOpen = false;
-      start.disabled = false;
-      start.style.display = '';
-      tip.textContent = '滑块打开失败，请再次点击「开始验证」。';
-    }
   }
 
   function ready(instance) {
     captcha = instance;
-    tip.textContent = '请点击下方按钮，拖动滑块完成验证。';
-    start.disabled = false;
+    tip.textContent = '请拖动滑块完成验证。';
     report('onReady');
   }
 
   function init() {
-    if (captcha) {
-      start.disabled = false;
-      start.style.display = '';
-      return;
-    }
+    if (captcha) return;
     if (typeof initNECaptcha !== 'function') {
       fail('验证组件加载失败，请检查网络后点「重试」。');
       return;
@@ -113,16 +98,14 @@
     initNECaptcha({
       element: '#captcha',
       captchaId: '75f9f716460a422f89a628f50fd8cc2b',
-      mode: 'popup',
+      // 嵌入式：组件直接渲染在页面里，不需要用户先点「开始验证」。
+      mode: 'embed',
       width: '280px',
       lang: 'zh-CN',
       feedbackEnable: false,
       onVerify: function (error, data) {
         if (error) {
-          popupOpen = false;
-          start.disabled = false;
-          start.style.display = '';
-          tip.textContent = '验证未通过，请重新拖动滑块。';
+          tip.textContent = '请再拖动一次滑块。';
           return;
         }
         if (!data || !data.validate) {
@@ -130,35 +113,23 @@
           return;
         }
         finish(data.validate);
-      },
-      onClose: function () {
-        popupOpen = false;
-        if (!reported) {
-          start.disabled = false;
-          start.style.display = '';
-          tip.textContent = '你关闭了验证窗口，可以再次点击「开始验证」。';
-          report('onClosed');
-        }
       }
     }, ready, function () {
       fail('验证组件初始化失败，请点「重试」。');
     });
   }
 
-  // 原生侧「重试」：清掉失败状态重新拉起；已经初始化过就只恢复按钮。
+  // 原生侧「重试」：已经初始化过就刷新一张新图，否则重新初始化。
   window.zhsRetry = function () {
     reported = false;
-    start.style.display = '';
     if (captcha) {
-      tip.textContent = '请点击下方按钮，拖动滑块完成验证。';
-      start.disabled = false;
+      tip.textContent = '请拖动滑块完成验证。';
       try { captcha.refresh(); } catch (e) {}
     } else {
       init();
     }
   };
 
-  start.addEventListener('click', show);
   init();
 })();
 </script>

@@ -327,6 +327,32 @@ fun AccountPage(serviceId: String, returnAfterLogin: String?, nav: PageNavigator
     )
 }
 
+private fun sportsyunWebWrapper(user: String, pass: String): String {
+    val password = java.net.URLEncoder.encode(pass, "UTF-8")
+    val name = java.net.URLEncoder.encode(user, "UTF-8")
+    return """
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>html,body{margin:0;height:100%;background:#fff}
+#menu{position:fixed;left:0;top:0;width:150px;border:0}
+#main{position:fixed;left:150px;top:0;border:0}</style>
+</head><body>
+<iframe id="menu" name="menuFrame" src="/student/common/left1.jsp?userName=$name&amp;passwd=$password"></iframe>
+<iframe id="main" name="mainframe" src="/student/queryHealthInfo.jsp"></iframe>
+<script>
+function hookMenu(){try{var d=document.getElementById('menu').contentDocument;if(!d||d.__hooked)return;d.__hooked=true;
+d.querySelectorAll('a').forEach(function(a){a.target='mainframe';});
+d.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a'):null;if(!a)return;
+var href=a.getAttribute('href')||'';if(!href||href.indexOf('javascript:')===0)return;
+e.preventDefault();document.getElementById('main').src=a.href;},true);}catch(e){}}
+var menu=document.getElementById('menu');menu.addEventListener('load',hookMenu);hookMenu();
+function sizeFrames(){var h=window.innerHeight,w=window.innerWidth;
+document.getElementById('menu').style.height=h+'px';
+var c=document.getElementById('main');c.style.height=h+'px';c.style.width=(w-150)+'px';}
+window.addEventListener('resize',sizeFrames);sizeFrames();
+</script></body></html>
+""".trimIndent()
+}
+
 @Composable
 fun ServiceWebPage(serviceId: String, handle: String, returnAfterLogin: Boolean, nav: PageNavigator) {
     val ctx = pageContext(nav)
@@ -334,10 +360,48 @@ fun ServiceWebPage(serviceId: String, handle: String, returnAfterLogin: Boolean,
     ReleasePayloadOnDestroy(handle.ifBlank { serviceId }) {
         if (handle.isNotBlank()) WebRequests.remove(handle)
     }
+    // 体测网页必须用站点自己的登录表单建立会话；原生 JSESSIONID 对网页登录页无效，
+    // 带着它提交反而会被判为过期，所以这里不带 Cookie，并在加载前清掉旧会话。
+    val sessionCookies = emptyMap<String, String>()
+    // 体测网页只认站点自己的表单登录；保存过密码时直接提交登录表单。
+    val sportsyunCredentials: Pair<String, String>? = remember(service.id) {
+        if (service.id == "sportsyun") {
+            runCatching {
+                val account = ctx.accounts.accountOf("sportsyun")
+                val user = account.username
+                val pass = ctx.accounts.passwordOf("sportsyun")
+                if (user.isBlank() || pass.isNullOrBlank()) null else user to pass
+            }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val sportsyunLoginPost: com.sdmu.guanlitong.ui.web.WebLoginPost? = remember(sportsyunCredentials) {
+        sportsyunCredentials?.let { (user, pass) ->
+            com.sdmu.guanlitong.ui.web.WebLoginPost(
+                url = com.sdmu.guanlitong.data.sportsyun.SPORTSYUN_BASE_URL + "student/studentFrame.jsp",
+                fields = linkedMapOf(
+                    "operType" to "911",
+                    "loginflag" to "0",
+                    "loginType" to "1",
+                    "userName" to user,
+                    "passwd" to pass,
+                ),
+            )
+        }
+    }
+    val sportsyunPostLoginHtml = remember(sportsyunCredentials) {
+        sportsyunCredentials?.let { (user, pass) -> sportsyunWebWrapper(user, pass) }
+    }
     ServiceWebScreen(
         service = service,
         startUrl = WebRequests.peek(handle) ?: ctx.repository.urlFor(service),
+        loginPost = sportsyunLoginPost,
+        clearCookiesBeforeLoad = service.id == "sportsyun",
+        whiteBackground = service.id == "sportsyun",
+        postLoginHtml = sportsyunPostLoginHtml,
         onBack = { nav.back() },
+        sessionCookies = sessionCookies,
         onLoggedIn = {
             if (!nav.activity.isFinishing) {
                 ctx.accounts.markWebLoggedIn(service.id)
@@ -427,6 +491,9 @@ fun JwxtPageRoute(page: JwxtPage, nav: PageNavigator) {
         ?.let { grab -> urls[grab.id]?.takeIf { it.isNotBlank() } ?: grab.defaultUrl }
         .orEmpty()
     val jwxtAccount = accounts["jwxt"] ?: Account(serviceId = "jwxt")
+    // 主动退出后保留用户名、loggedIn=false；从没登录过的账号用户名为空，两者要分开。
+    val activeAccount = accounts[if (access.source == JwxtSource.Grab) "grab" else "jwxt"]
+    val signedOut = activeAccount?.let { it.username.isNotBlank() && !it.loggedIn } == true
     val savedPassword = remember(jwxtAccount.username, jwxtAccount.hasPassword) {
         ctx.accounts.passwordOf("jwxt").orEmpty()
     }
@@ -457,6 +524,7 @@ fun JwxtPageRoute(page: JwxtPage, nav: PageNavigator) {
             initialUsername = jwxtAccount.username,
             initialPassword = savedPassword,
             rememberInitial = AccountDefaults.REMEMBER_PASSWORD,
+            signedOut = signedOut,
             onLoginSuccess = saveJwxtLogin,
             onGrabLogin = openGrabLogin,
             onOpenAccount = { nav.open(Routes.account("jwxt")) },
@@ -1138,18 +1206,23 @@ fun SportsyunPageRoute(page: SportsyunPage, nav: PageNavigator) {
             SportsyunPasswordHelpDialog(onOpenPassword = openPassword, onDismiss = { nav.back() })
         }
     }
+    val openWeb = { nav.open(Routes.serviceWeb("sportsyun", handle = "")) }
     when (page) {
         SportsyunPage.Current -> SportsyunCurrentScreen(
             repo, { nav.back() }, { openLogin(SportsyunPage.Current) }, openPassword,
+            onOpenWeb = openWeb,
         )
         SportsyunPage.History -> SportsyunHistoryScreen(
             repo, { nav.back() }, { openLogin(SportsyunPage.History) }, openPassword,
+            onOpenWeb = openWeb,
         )
         SportsyunPage.Prescription -> SportsyunPrescriptionScreen(
             repo, { nav.back() }, { openLogin(SportsyunPage.Prescription) }, openPassword,
+            onOpenWeb = openWeb,
         )
         SportsyunPage.Standards -> SportsyunStandardsScreen(
             repo, { nav.back() }, { openLogin(SportsyunPage.Standards) }, openPassword,
+            onOpenWeb = openWeb,
         )
         SportsyunPage.Password -> SportsyunPasswordScreen(
             repo = repo,

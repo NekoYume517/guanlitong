@@ -54,6 +54,8 @@ fun ZhsReloginDialog() {
     var remember by remember { mutableStateOf(true) }
     var account by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
+    // 每次新的重登请求只自动弹一次滑块；取消或失败后回到普通弹窗，避免反复糊脸。
+    var autoOpened by remember { mutableStateOf(false) }
 
     // 每次新的重登请求重置一次输入，避免把上一次的密码留在输入框里。
     LaunchedEffect(state.requested) {
@@ -63,6 +65,18 @@ fun ZhsReloginDialog() {
             remember = true
             account = state.username
             localError = null
+            autoOpened = false
+        }
+    }
+
+    // 有记住的密码和账号时，直接弹滑块验证，不再让用户先点一次「开始验证」。
+    LaunchedEffect(state.requested, state.hasStoredPassword, state.username) {
+        if (
+            state.requested && state.hasStoredPassword && state.username.isNotBlank() &&
+            !autoOpened && !state.busy
+        ) {
+            autoOpened = true
+            verifying = true
         }
     }
 

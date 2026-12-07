@@ -104,7 +104,9 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import com.sdmu.guanlitong.data.sdgy.SdgyClassmate
 import com.sdmu.guanlitong.data.sdgy.SdgyCourseSupplement
 import com.sdmu.guanlitong.data.sdgy.SdgyRepository
@@ -144,6 +146,8 @@ fun JwxtScreen(
     initialUsername: String,
     initialPassword: String,
     rememberInitial: Boolean,
+    /** 用户主动退出过账号；与「会话失效」区分，后者才提示登录失效。 */
+    signedOut: Boolean = false,
     onLoginSuccess: (username: String, password: String, remember: Boolean, cookies: String) -> Unit,
     onGrabLogin: () -> Unit,
     onOpenAccount: () -> Unit,
@@ -154,12 +158,21 @@ fun JwxtScreen(
     val context = LocalContext.current
     val origin = remember(access) { access.origin }
     val usingGrab = access.source == JwxtSource.Grab
+    val loginName = if (usingGrab) "抢课助手" else "教务系统"
+    // 主动退出是用户操作，不是异常，不写「失效」。
+    val fallbackNotice = if (signedOut) {
+        "已退出$loginName，当前显示山管 App 课表"
+    } else {
+        "${loginName}登录状态暂时失效，当前显示山管 App 课表"
+    }
     val coordinator = remember(context) { com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context) }
     val cached = remember(origin, initialUsername) {
         coordinator.cached<Timetable>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.TIMETABLE)
     }
     // 连教务数据都没有时，用山管课表撑起同一个页面；教务数据永远优先。
-    val sdgyFallback = remember { SdgyTimetableSource.toJwxtTimetable(context) }
+    // 本地没有山管缓存时，只要山管已登录，后面会现场拉一次课表。
+    var sdgyFallback by remember { mutableStateOf(SdgyTimetableSource.toJwxtTimetable(context)) }
+    val sdgyRepository = remember(context) { SdgyRepository(context) }
 
     var attempt by remember { mutableIntStateOf(0) }
     var forceRefresh by remember { mutableStateOf(false) }
@@ -202,6 +215,17 @@ fun JwxtScreen(
             )
         }
 
+    /**
+     * 教务进不去时兜底山管课表：本地没缓存就现场拉一次。
+     * 只在山管已登录时成功；未登录或网络失败保持 null，由调用方决定是否提示登录。
+     */
+    suspend fun ensureSdgyFallback() {
+        if (sdgyFallback != null) return
+        sdgyFallback = withContext(Dispatchers.IO) {
+            SdgyTimetableSource.ensureJwxtTimetable(context, sdgyRepository)
+        }
+    }
+
     val cookie = remember(access, refreshToken, attempt) { access.cookie() }
     val client = remember(access, cookie) { access.client(cookie) }
 
@@ -235,9 +259,23 @@ fun JwxtScreen(
                         ?: TimetableState.Failed(reason, false)
                 }
                 com.sdmu.guanlitong.data.refresh.RefreshResult.NotLoggedIn -> {
-                    state = cachedState?.copy(needsLogin = true, notice = "还没登录教务系统，下面是上次加载的课表")
-                        ?: fallbackState("还没登录教务系统，下面是山管 App 课表", needsLogin = true)
-                        ?: TimetableState.Failed("还没登录教务系统，登录后就能看课表", true)
+                    ensureSdgyFallback()
+                    val cachedJwxt = cachedState
+                        ?.takeIf { !it.fromSdgy }
+                        ?.copy(
+                            needsLogin = true,
+                            notice = if (signedOut) {
+                                "已退出$loginName，下面是上次加载的课表"
+                            } else {
+                                "还没登录$loginName，下面是上次加载的课表"
+                            },
+                        )
+                    state = cachedJwxt
+                        ?: fallbackState(fallbackNotice, needsLogin = true)
+                        ?: TimetableState.Failed(
+                            if (signedOut) "已退出$loginName，登录后就能看课表" else "还没登录$loginName，登录后就能看课表",
+                            true,
+                        )
                 }
             }
             refreshing = false
@@ -246,14 +284,16 @@ fun JwxtScreen(
         try {
             when {
                 origin.isBlank() -> {
-                    state = fallbackState("还没配置${access.source.label}地址，下面是山管 App 课表")
+                    ensureSdgyFallback()
+                    state = fallbackState("还没配置${access.source.label}地址，当前显示山管 App 课表")
                         ?: TimetableState.Failed("还没配置${access.source.label}地址", false)
                 }
 
                 cookie.isBlank() -> {
+                    ensureSdgyFallback()
                     val notice = when {
-                        cachedState?.fromSdgy == true ->
-                            "还没登录${if (usingGrab) "抢课助手" else "教务系统"}，下面是山管 App 课表"
+                        cachedState?.fromSdgy == true -> fallbackNotice
+                        signedOut -> "已退出$loginName，下面是上次加载的课表"
                         usingGrab -> "还没登录抢课助手，下面是上次加载的课表"
                         else -> "还没登录教务系统，下面是上次加载的课表"
                     }
@@ -261,17 +301,15 @@ fun JwxtScreen(
                         fromCache = true,
                         needsLogin = true,
                         notice = notice,
-                    ) ?: fallbackState(
-                        "还没登录${if (usingGrab) "抢课助手" else "教务系统"}，下面是山管 App 课表",
-                        needsLogin = true,
-                    ) ?: TimetableState.Failed(
-                        if (usingGrab) {
-                            "还没登录抢课助手，先到「教务系统 → 数据来源」登录"
-                        } else {
-                            "还没登录教务系统，登录后就能看课表"
-                        },
-                        true,
-                    )
+                    ) ?: fallbackState(fallbackNotice, needsLogin = true)
+                        ?: TimetableState.Failed(
+                            when {
+                                signedOut -> "已退出$loginName，登录后就能看课表"
+                                usingGrab -> "还没登录抢课助手，先到「教务系统 → 数据来源」登录"
+                                else -> "还没登录教务系统，登录后就能看课表"
+                            },
+                            true,
+                        )
                 }
 
                 else -> {
@@ -301,16 +339,19 @@ fun JwxtScreen(
                         if (!useFallback) {
                             TimetableState.Failed("登录已失效，重新登录后就能看课表", true)
                         } else {
-                            val notice = if (cachedState?.fromSdgy == true) {
-                                "登录已失效，下面是山管 App 课表"
-                            } else {
-                                "登录已失效，下面是上次加载的课表"
-                            }
-                            cachedState?.copy(
-                                fromCache = true,
-                                needsLogin = true,
-                                notice = notice,
-                            ) ?: fallbackState("登录已失效，下面是山管 App 课表", needsLogin = true)
+                            ensureSdgyFallback()
+                            val cachedJwxt = cachedState
+                                ?.takeIf { !it.fromSdgy }
+                                ?.copy(
+                                    fromCache = true,
+                                    needsLogin = true,
+                                    notice = "登录已失效，下面是上次加载的课表",
+                                )
+                            cachedJwxt
+                                ?: fallbackState(
+                                    "教务系统登录状态暂时失效，当前显示山管 App 课表",
+                                    needsLogin = true,
+                                )
                                 ?: TimetableState.Failed("登录已失效，重新登录后就能看课表", true)
                         }
                     } catch (e: JwxtException) {
@@ -318,15 +359,12 @@ fun JwxtScreen(
                         if (!useFallback) {
                             TimetableState.Failed(reason, false)
                         } else {
-                            val notice = if (cachedState?.fromSdgy == true) {
-                                "$reason，下面是山管 App 课表"
-                            } else {
-                                "$reason，下面是上次加载的课表"
-                            }
-                            cachedState?.copy(
-                                fromCache = true,
-                                notice = notice,
-                            ) ?: fallbackState("$reason，下面是山管 App 课表")
+                            ensureSdgyFallback()
+                            val cachedJwxt = cachedState
+                                ?.takeIf { !it.fromSdgy }
+                                ?.copy(fromCache = true, notice = "$reason，下面是上次加载的课表")
+                            cachedJwxt
+                                ?: fallbackState("$reason，当前显示山管 App 课表")
                                 ?: TimetableState.Failed(reason, false)
                         }
                     } catch (e: Exception) {
@@ -334,17 +372,13 @@ fun JwxtScreen(
                         if (!useFallback) {
                             TimetableState.Failed(reason, false)
                         } else {
-                            val notice = if (cachedState?.fromSdgy == true) {
-                                "$reason，下面是山管 App 课表"
-                            } else {
-                                "$reason，下面是上次加载的课表"
-                            }
-                            cachedState?.copy(
-                                fromCache = true,
-                                notice = notice,
-                            ) ?: fallbackState(
-                                "$reason，下面是山管 App 课表",
-                            ) ?: TimetableState.Failed(reason, false)
+                            ensureSdgyFallback()
+                            val cachedJwxt = cachedState
+                                ?.takeIf { !it.fromSdgy }
+                                ?.copy(fromCache = true, notice = "$reason，下面是上次加载的课表")
+                            cachedJwxt
+                                ?: fallbackState("$reason，当前显示山管 App 课表")
+                                ?: TimetableState.Failed(reason, false)
                         }
                     }
                 }
@@ -783,7 +817,7 @@ private fun CacheNotice(
                 TextButton(
                     onClick = if (needsLogin) onNativeLogin else onRetry,
                 ) {
-                    Text(if (needsLogin) "登录" else "刷新")
+                    Text(if (needsLogin) "去登录" else "刷新")
                 }
             }
         }

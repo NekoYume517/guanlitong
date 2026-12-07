@@ -249,6 +249,8 @@ class SportsyunRepository internal constructor(
     val account get() = session.accountProvider()
     val loggedIn = MutableStateFlow(account.loggedIn)
     fun refreshAccount() {
+        // 单例可能由自动登录用另一个 AccountStore 实例创建，先把磁盘状态读回内存再判断。
+        accountStore?.reload()
         loggedIn.value = account.loggedIn
     }
 

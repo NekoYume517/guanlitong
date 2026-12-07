@@ -97,6 +97,10 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+        // ONNX Runtime 的 .so 很大，压缩进 APK 后再安装解压，避免 release 包再涨 30MB。
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     testOptions {
@@ -143,8 +147,8 @@ dependencies {
         version { strictly(libs.versions.glance.get()) }
     }
 
-    // 教务系统验证码识别：ML Kit 离线文字识别（Latin 模型，打包进 APK，不依赖 Google Play 服务）
-    implementation(libs.mlkit.text.recognition)
+    // 教务系统验证码识别：ddddocr 的 common_old.onnx 模型，离线跑在本机。
+    implementation(libs.onnxruntime.android)
 
     // 一卡通付款码的二维码生成，完全离线。
     implementation(libs.zxing.core)

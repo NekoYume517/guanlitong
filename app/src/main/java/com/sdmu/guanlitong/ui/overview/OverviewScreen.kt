@@ -148,10 +148,12 @@ import com.sdmu.guanlitong.widget.formatClock
 import com.sdmu.guanlitong.widget.nextClassSnapshot
 import com.sdmu.guanlitong.widget.startLabel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -190,11 +192,16 @@ fun OverviewScreen(
     val context = LocalContext.current
     val items by dashboard.items.collectAsState()
     val currentItems by rememberUpdatedState(items)
-    val cached = remember(jwxtBaseUrl) {
-        com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
+    // 教务有缓存就用教务；没有时先读山管课表缓存，仍然没有就等下面现场拉一次。
+    val cachedTimetable = remember(jwxtBaseUrl) {
+        val jwxt = com.sdmu.guanlitong.data.refresh.CacheRefreshService.coordinator(context)
             .cached<com.sdmu.guanlitong.data.jwxt.Timetable>(com.sdmu.guanlitong.data.refresh.CacheRefreshService.TIMETABLE)
-            ?.let { com.sdmu.guanlitong.data.jwxt.CachedTimetable(it.value, it.savedAt) }
+            ?.let { CachedTimetable(it.value, it.savedAt) }
+        val fallback = jwxt ?: com.sdmu.guanlitong.data.sdgy.SdgyTimetableSource.toJwxtTimetable(context)
+            ?.let { CachedTimetable(it, 0L) }
+        mutableStateOf(fallback)
     }
+    val cached by cachedTimetable
     val today = remember { LocalDate.now(ZoneId.of("Asia/Shanghai")) }
     var galleryOpen by remember { mutableStateOf(false) }
     val quickActionState = rememberQuickActionOverlayState()
@@ -202,6 +209,14 @@ fun OverviewScreen(
     val quickPress = remember { QuickActionPressTracker() }
     val quickIdsByWidget by quickActions.idsByWidget.collectAsState()
     val sdgyRepository = remember { com.sdmu.guanlitong.data.sdgy.SdgyRepository(context) }
+    // 没有教务课表时，只要山管已登录就补拉一次，让「今日课程 / 下一节课 / 教务概览」也有内容。
+    LaunchedEffect(jwxtBaseUrl) {
+        if (cachedTimetable.value != null) return@LaunchedEffect
+        val fallback = withContext(Dispatchers.IO) {
+            com.sdmu.guanlitong.data.sdgy.SdgyTimetableSource.ensureJwxtTimetable(context, sdgyRepository)
+        } ?: return@LaunchedEffect
+        cachedTimetable.value = CachedTimetable(fallback, 0L)
+    }
     var sdgyGroups by remember {
         mutableStateOf(com.sdmu.guanlitong.data.sdgy.SdgyAppsStore.load(context)?.groups.orEmpty())
     }

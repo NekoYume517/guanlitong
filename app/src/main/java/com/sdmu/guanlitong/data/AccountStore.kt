@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class AccountStore(context: Context) {
 
-    private val appContext = context.applicationContext
+    internal val appContext = context.applicationContext
 
     private val prefs: SharedPreferences = context.applicationContext
         .getSharedPreferences("guanlitong_accounts", Context.MODE_PRIVATE)
