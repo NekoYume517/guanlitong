@@ -601,6 +601,9 @@ fun AppRoot(repository: AppRepository) {
                         onOpenRatingHistory = {
                             PageActivity.start(context, Routes.ratingCenter())
                         },
+                        onOpenAbout = {
+                            PageActivity.start(context, Routes.about())
+                        },
                     )
                 }
                     else -> Unit

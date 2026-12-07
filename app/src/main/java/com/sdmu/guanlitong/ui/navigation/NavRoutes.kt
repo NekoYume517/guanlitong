@@ -33,6 +33,9 @@ object Routes {
     const val RATING_HISTORY = "rating_history"
     const val RATING_PRIVACY = "rating_privacy"
 
+    /** 关于页：静态说明页。 */
+    const val ABOUT = "about"
+
     /** 插件管理页：内部页，不进 decode/深链白名单。 */
     const val PLUGIN_MANAGER = "plugin_manager"
 
@@ -96,6 +99,8 @@ object Routes {
     fun ratingHistory(): String = RATING_HISTORY
 
     fun ratingPrivacy(): String = RATING_PRIVACY
+
+    fun about(): String = ABOUT
 
     fun pluginManager(): String = PLUGIN_MANAGER
 
@@ -282,6 +287,7 @@ object Routes {
         if (segments.any { it.isEmpty() }) return null
         return when (segments[0]) {
             ONBOARDING -> Dest.Simple(ONBOARDING).takeIf { segments.size == 1 }
+            ABOUT -> Dest.Simple(ABOUT).takeIf { segments.size == 1 }
             ACCOUNT_MANAGEMENT -> Dest.Simple(ACCOUNT_MANAGEMENT).takeIf { segments.size == 1 }
             LLM_SETTINGS -> Dest.Simple(LLM_SETTINGS).takeIf { segments.size == 1 }
             OVERVIEW -> Dest.Root.OVERVIEW.takeIf { segments.size == 1 }

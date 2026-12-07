@@ -28,6 +28,9 @@ object PageScreens {
             .associate { it.substringBefore('=') to Routes.decodeComponent(it.substringAfter('=')) }
         return when (segments[0]) {
             Routes.ONBOARDING -> { { OnboardingPage(nav) } }
+            Routes.ABOUT -> { {
+                com.sdmu.guanlitong.ui.mine.AboutScreen(onBack = { nav.back() })
+            } }
             Routes.ACCOUNT_MANAGEMENT -> { { AccountManagementPage(nav) } }
             // 正式版始终可用的本地配置页，不依赖登录与网络。
             Routes.LLM_SETTINGS -> { { LlmSettingsPage(nav) } }

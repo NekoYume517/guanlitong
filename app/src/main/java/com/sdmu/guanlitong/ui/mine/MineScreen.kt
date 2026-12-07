@@ -82,6 +82,7 @@ fun MineScreen(
     onOpenLlmSettings: () -> Unit = {},
     onOpenPluginManager: () -> Unit = {},
     onOpenRatingHistory: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
 ) {
     val accountServices = ServiceCatalog.accountServices
     // 账号入口只有一个，登录状态跟随当前教务数据来源显示。
@@ -90,7 +91,6 @@ fun MineScreen(
 
     val loggedInCount = accountServices.count { statusAccountOf(it)?.loggedIn == true }
     var showClearDialog by remember { mutableStateOf(false) }
-    var showAboutDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -155,7 +155,7 @@ fun MineScreen(
                 icon = Icons.Outlined.Info,
                 title = "关于管院通",
                 subtitle = "非官方校园服务整合工具",
-                onClick = { showAboutDialog = true },
+                onClick = onOpenAbout,
             )
         }
         item {
@@ -183,7 +183,7 @@ fun MineScreen(
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text("退出全部账号？") },
-            text = { Text("教务系统、抢课助手、山管 App、第二课堂、学习通和知到的账号、密码、网页登录状态和课表缓存都会被删除，需要重新登录。") },
+            text = { Text("教务系统、教务助手、山管 App、第二课堂、学习通和知到的账号、密码、网页登录状态和课表缓存都会被删除，需要重新登录。") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -198,22 +198,7 @@ fun MineScreen(
         )
     }
 
-    if (showAboutDialog) {
-        AlertDialog(
-            onDismissRequest = { showAboutDialog = false },
-            title = { Text("关于管院通") },
-            text = {
-                Text(
-                    "查课表、成绩、考试和选课，管理教务与山管 App 账号。\n\n" +
-                        "本应用由学生开发，与山东管理学院官方无关。",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showAboutDialog = false }) { Text("关闭") }
-            },
-        )
     }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
