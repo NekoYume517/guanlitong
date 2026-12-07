@@ -46,6 +46,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -272,14 +273,7 @@ fun OverviewScreen(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (quickActionState.menu != null && Build.VERSION.SDK_INT >= 31) {
-                        Modifier.blur(12.dp)
-                    } else {
-                        Modifier
-                    },
-                ),
+                .fillMaxSize(),
         ) {
             // 标题随内容一起上滚：滚动时同时缩小、淡出，滚出视野后由顶部小标题条接管。
             val collapsed by remember { derivedStateOf { scrollState.value > 120 } }
@@ -564,29 +558,43 @@ fun OverviewScreen(
         }
     }
 
-    BackHandler(enabled = quickActionState.menu != null) {
-        quickActionState.dismissMenu()
+    val quickMenuSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    fun dismissQuickMenu() {
+        scope.launch { runCatching { quickMenuSheet.hide() } }.invokeOnCompletion {
+            quickActionState.close()
+        }
     }
-    val menu = quickActionState.menu
-    val menuSnapshot = remember(menu) { menu }
+    BackHandler(enabled = quickActionState.menu != null) {
+        dismissQuickMenu()
+    }
+    val menuSnapshot = quickActionState.menu
     if (menuSnapshot != null) {
-        QuickActionContextMenu(
-            visibleState = quickActionState.menuVisible,
-            windowSize = androidx.compose.ui.unit.IntSize(
-                context.resources.displayMetrics.widthPixels,
-                context.resources.displayMetrics.heightPixels,
-            ),
-            modifier = Modifier.fillMaxSize(),
-            feature = menuSnapshot.target.feature,
-            anchor = menuSnapshot.anchor,
-            size = items.firstOrNull { it.id == menuSnapshot.target.widgetId }?.size
-                ?: WidgetSize.Medium,
-            onEdit = quickActionState::edit,
-            onDismiss = {
-                quickActionState.finishDismissMenu()
-                quickActionState.openPendingEditor()
-            },
-        )
+        // 长按快捷功能：底部 sheet 里放操作，不再用浮层菜单。
+        ModalBottomSheet(
+            onDismissRequest = { dismissQuickMenu() },
+            sheetState = quickMenuSheet,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Text(
+                    text = menuSnapshot.target.feature.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+                QuickMenuAction(
+                    text = "编辑快捷功能",
+                    icon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                    onClick = {
+                        scope.launch { runCatching { quickMenuSheet.hide() } }.invokeOnCompletion {
+                            quickActionState.edit()
+                            quickActionState.finishDismissMenu()
+                            quickActionState.openPendingEditor()
+                        }
+                    },
+                )
+            }
+        }
     }
     val editorWidgetId = quickActionState.editorWidgetId
     if (quickActionState.editorOpen && editorWidgetId != null) {

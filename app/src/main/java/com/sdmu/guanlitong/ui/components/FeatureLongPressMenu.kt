@@ -25,11 +25,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
@@ -89,6 +95,11 @@ fun FeatureLongPressMenu(
 ) {
     val density = LocalDensity.current
     val motion = MaterialTheme.motionScheme
+    // Popup 窗口的原点不一定等于 Activity 窗口原点（状态栏/刘海会带来偏移），
+    // 用弹层自己的位置把窗口坐标换算成弹层内坐标。
+    var popupOrigin by remember { mutableStateOf(Offset.Zero) }
+    val localAnchor = anchor.translate(-popupOrigin.x, -popupOrigin.y)
+    val localBounds = bounds.translate(-popupOrigin.x, -popupOrigin.y)
     // 先播放出现动画；visible 变 false 时先播完退场动画，再真正移除。
     val shown = remember { MutableTransitionState(false) }
     LaunchedEffect(Unit) { shown.targetState = true }
@@ -116,7 +127,11 @@ fun FeatureLongPressMenu(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .onGloballyPositioned { popupOrigin = it.positionInWindow() },
+        ) {
             // 点菜单外面关闭：交给调用方，走统一的退场路径。
             Box(
                 modifier = Modifier
@@ -133,14 +148,14 @@ fun FeatureLongPressMenu(
                 enter = fadeIn(motion.fastEffectsSpec()),
                 exit = fadeOut(motion.fastEffectsSpec()),
                 modifier = Modifier.offset {
-                    IntOffset(anchor.left.roundToInt(), anchor.top.roundToInt())
+                    IntOffset(localAnchor.left.roundToInt(), localAnchor.top.roundToInt())
                 },
             ) {
                 Box(
                     modifier = Modifier
                         .size(
-                            with(density) { anchor.width.toDp() },
-                            with(density) { anchor.height.toDp() },
+                            with(density) { localAnchor.width.toDp() },
+                            with(density) { localAnchor.height.toDp() },
                         )
                         .clearAndSetSemantics { },
                 ) {
@@ -153,20 +168,17 @@ fun FeatureLongPressMenu(
             val menuHeight = with(density) { MenuVerticalPadding.toPx() * 2 + MenuItemHeight.toPx() * itemCount }
             val gap = with(density) { MenuGap.toPx() }
             val margin = with(density) { MenuMargin.toPx() }
-            val x = (anchor.center.x - menuWidth / 2)
+            val x = (localAnchor.center.x - menuWidth / 2)
                 .coerceIn(
-                    bounds.left + margin,
-                    (bounds.right - menuWidth - margin).coerceAtLeast(bounds.left + margin),
+                    localBounds.left + margin,
+                    (localBounds.right - menuWidth - margin).coerceAtLeast(localBounds.left + margin),
                 )
-            val below = anchor.bottom + gap
-            val fitsBelow = below + menuHeight <= bounds.bottom - margin
-            val y = if (fitsBelow) {
-                below
-            } else {
-                (anchor.top - gap - menuHeight).coerceAtLeast(bounds.top + margin)
-            }
-            // 从被长按元素的那一侧长出来：在下方就从顶部展开，翻到上方就从底部展开。
-            val originY = if (fitsBelow) 0f else 1f
+            // 菜单直接覆盖在长按元素的位置，不再往下占用下一行。
+            val y = (localAnchor.center.y - menuHeight / 2).coerceIn(
+                localBounds.top + margin,
+                (localBounds.bottom - menuHeight - margin).coerceAtLeast(localBounds.top + margin),
+            )
+            val originY = 0.5f
             AnimatedVisibility(
                 visibleState = shown,
                 enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(

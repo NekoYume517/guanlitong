@@ -1,5 +1,8 @@
 package com.sdmu.guanlitong.ui.features
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -43,6 +47,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
@@ -59,7 +64,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -78,7 +86,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -134,6 +141,7 @@ import com.sdmu.guanlitong.ui.sdgy.SdgyAppsContent
  * 顶部搜索会跨所有服务检索功能；不搜索时只看当前服务。
  * 功能定义都在 [FeatureCatalog]，点击后的跳转由外层处理。
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun FeaturesScreen(
     accounts: Map<String, Account>,
@@ -216,6 +224,7 @@ fun FeaturesScreen(
 
     // 长按胶囊弹菜单，点了「收藏 / 取消收藏」才真的改。
     var menuTarget by remember { mutableStateOf<LongPressTarget?>(null) }
+    val menuSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var menuVisible by remember { mutableStateOf(false) }
     // 关闭菜单统一走这里：先播退场动画，播完由 onDismiss 真正移除。
     val closeMenu = remember {
@@ -351,10 +360,6 @@ fun FeaturesScreen(
     ) {
         // 手机高度优先：分类占一列会把右侧挤成一条窄缝，改成顶部横滑。
         val compact = maxWidth < 600.dp
-        // 长按菜单打开时虚化整个页面；Android 12 起才支持模糊，低版本只是弹出菜单。
-        // 点菜单外面由菜单自己的全屏点击层接住，事件到不了下面的胶囊。
-        val blurMenu = menuTarget != null && Build.VERSION.SDK_INT >= 31
-
         val density = LocalDensity.current
         val statusBarTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
         // 当前可见内容区的滚动位置：搜索、平铺、分栏各用各的 state，标题跟着它一起收起。
@@ -380,8 +385,7 @@ fun FeaturesScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = bottomBarHeight)
-                .then(if (blurMenu) Modifier.blur(12.dp) else Modifier),
+                .padding(bottom = bottomBarHeight),
         ) {
             Column(
                 modifier = Modifier
@@ -643,75 +647,94 @@ fun FeaturesScreen(
             }
         }
 
-        // 收藏结果的提示条，贴在页面底部、导航栏上方。
+        // 提示条要抬到底部导航栏上方，不能压在 tab 底下。
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp)
+                .padding(bottom = bottomBarHeight + 16.dp),
         )
 
-        // 长按菜单：所有胶囊共用这一个。
+        // 长按：统一从底部弹出操作 sheet。
         val target = menuTarget
         if (target != null) {
-            BackHandler(enabled = true) { closeMenu() }
-            FeatureLongPressMenu(
-                anchor = target.anchor.translate(-pageOrigin.x, -pageOrigin.y),
-                itemCount = if (target.showRemoveRecent) 2 else 1,
-                // 页面自身占的范围，菜单不会压到底部导航栏上。
-                bounds = Rect(
-                    0f,
-                    0f,
-                    constraints.maxWidth.toFloat(),
-                    constraints.maxHeight.toFloat(),
-                ),
-                visible = menuVisible,
-                onDismiss = { menuTarget = null },
-                onRequestClose = closeMenu,
-                modifier = Modifier.fillMaxSize(),
-                // 普通分类保持原胶囊；最近使用全宽行必须复用同一行绘制和尺寸。
-                lifted = {
-                    val recentCount = target.recentCount
-                    if (recentCount != null) {
-                        RecentFeatureRow(
-                            count = recentCount,
-                            feature = target.feature,
-                            onClick = {},
-                        )
-                    } else {
-                        // 复用当前样式的同一份绘制，浮起的那份不会变回胶囊。
-                        FeatureItemBody(
-                            feature = target.feature,
-                            style = target.style,
-                            favorited = target.favorited,
-                        )
-                    }
-                },
+            fun closeSheet(after: () -> Unit = {}) {
+                scope.launch { runCatching { menuSheetState.hide() } }.invokeOnCompletion {
+                    menuTarget = null
+                    after()
+                }
+            }
+            BackHandler(enabled = true) { closeSheet() }
+            ModalBottomSheet(
+                onDismissRequest = { closeSheet() },
+                sheetState = menuSheetState,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
-                // 已收藏的用实心星，和「取消收藏」对应；没收藏的是描边星。
-                val removing = favorites.isFavorite(target.feature.id)
-                LongPressMenuItem(
-                    text = if (removing) "取消收藏" else "收藏",
-                    icon = {
-                        Icon(
-                            if (removing) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                            contentDescription = null,
-                        )
-                    },
-                    onClick = { toggleFavorite(target.feature) },
-                )
-                if (target.showRemoveRecent) {
+                val shortcutIcon = rememberFeatureShortcutIcon(target.feature)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(bottom = 8.dp),
+                ) {
+                    Text(
+                        text = target.feature.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
+                    val removing = favorites.isFavorite(target.feature.id)
                     LongPressMenuItem(
-                        text = "从最近使用移除",
+                        text = if (removing) "取消收藏" else "收藏",
                         icon = {
-                            Icon(Icons.Outlined.HistoryToggleOff, contentDescription = null)
+                            Icon(
+                                if (removing) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                                contentDescription = null,
+                            )
                         },
                         onClick = {
-                            // 独立删除事件，不走 openFeature；关闭/取消菜单不调用这里。
-                            recentFeatures.remove(target.feature.id)
-                            closeMenu()
+                            closeSheet { toggleFavorite(target.feature) }
                         },
                     )
+                    LongPressMenuItem(
+                        text = "添加到桌面",
+                        icon = { Icon(Icons.Outlined.AddToHomeScreen, contentDescription = null) },
+                        onClick = {
+                            closeSheet {
+                                if (FeatureShortcut.request(context, target.feature, shortcutIcon)) {
+                                    scope.launch { snackbarHostState.showSnackbar("请在系统弹窗里确认添加") }
+                                } else {
+                                    scope.launch {
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = "当前桌面不支持添加快捷方式",
+                                            actionLabel = "去设置",
+                                            duration = SnackbarDuration.Long,
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(
+                                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                        Uri.parse("package:${context.packageName}"),
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                    if (target.showRemoveRecent) {
+                        LongPressMenuItem(
+                            text = "从最近使用移除",
+                            icon = { Icon(Icons.Outlined.HistoryToggleOff, contentDescription = null) },
+                            onClick = {
+                                closeSheet { recentFeatures.remove(target.feature.id) }
+                            },
+                        )
+                    }
                 }
             }
         }

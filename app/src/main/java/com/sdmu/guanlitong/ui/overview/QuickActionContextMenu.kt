@@ -34,8 +34,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
@@ -62,6 +65,11 @@ internal fun QuickActionContextMenu(
     windowSize: IntSize,
 ) {
     val density = LocalDensity.current
+    // 弹层窗口原点可能比 Activity 窗口低一个状态栏，这里用自己的位置校准。
+    var popupOrigin by remember { mutableStateOf(Offset.Zero) }
+    val localAnchor = anchor.translate(-popupOrigin.x, -popupOrigin.y)
+    val localWidth = windowSize.width - popupOrigin.x
+    val localHeight = windowSize.height - popupOrigin.y
     val visible = remember { MutableTransitionState(false) }
     val motion = MaterialTheme.motionScheme
     LaunchedEffect(Unit) { visible.targetState = true }
@@ -90,7 +98,11 @@ internal fun QuickActionContextMenu(
             ),
             onDismissRequest = onDismiss,
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { popupOrigin = it.positionInWindow() },
+            ) {
                 Box(
                     modifier = Modifier.fillMaxSize().clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -103,14 +115,14 @@ internal fun QuickActionContextMenu(
                     enter = fadeIn(motion.fastEffectsSpec()),
                     exit = fadeOut(motion.fastEffectsSpec()),
                     modifier = Modifier.offset {
-                        IntOffset(anchor.left.roundToInt(), anchor.top.roundToInt())
+                        IntOffset(localAnchor.left.roundToInt(), localAnchor.top.roundToInt())
                     },
                 ) {
                     Box(
                         modifier = Modifier
                             .size(
-                                with(density) { anchor.width.toDp() },
-                                with(density) { anchor.height.toDp() },
+                                with(density) { localAnchor.width.toDp() },
+                                with(density) { localAnchor.height.toDp() },
                             )
                             .clearAndSetSemantics { },
                     ) {
@@ -124,13 +136,12 @@ internal fun QuickActionContextMenu(
                 val margin = with(density) { 16.dp.toPx() }
                 val x = (anchor.center.x - menuWidth / 2)
                     .coerceIn(margin, (windowSize.width - menuWidth - margin).coerceAtLeast(margin))
-                val below = anchor.bottom + gap
-                val y = if (below + menuHeight <= windowSize.height - margin) {
-                    below
-                } else {
-                    (anchor.top - gap - menuHeight).coerceAtLeast(margin)
-                }
-                val originY = if (y > anchor.bottom) 0f else 1f
+                // 菜单直接覆盖在长按卡片的原位置。
+                val y = (localAnchor.center.y - menuHeight / 2).coerceIn(
+                    margin,
+                    (localHeight - menuHeight - margin).coerceAtLeast(margin),
+                )
+                val originY = 0.5f
                 AnimatedVisibility(
                     visibleState = visible,
                     enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(
@@ -166,7 +177,7 @@ internal fun QuickActionContextMenu(
 }
 
 @Composable
-private fun QuickMenuAction(text: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
+internal fun QuickMenuAction(text: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
