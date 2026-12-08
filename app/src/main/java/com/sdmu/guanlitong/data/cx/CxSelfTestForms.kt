@@ -33,21 +33,36 @@ object CxSelfTestForms {
         form["answer$questionId"] = answer
         // 新版页面字段是 answers<qid>；两者都带，服务端认哪个用哪个。
         form["answers$questionId"] = answer
-        page.formInputs.keys
+        // 多空填空：每个 answerEditor 只放自己那一空的答案；单空/非填空写原值。
+        val editors = page.formInputs.keys
             .filter { it.startsWith("answerEditor$questionId") }
-            .forEach { form[it] = answer }
+            .sortedBy { it.removePrefix("answerEditor$questionId").toIntOrNull() ?: Int.MAX_VALUE }
+        if (editors.isEmpty()) {
+            // 老结构没有 answerEditor 字段，保持原行为。
+        } else if (editors.size == 1) {
+            form[editors.single()] = answer
+        } else {
+            val parts = answer.split('|')
+            editors.forEachIndexed { index, name ->
+                form[name] = parts.getOrElse(index) { "" }
+            }
+        }
         return form
     }
 
+    /**
+     * 真正交卷表单：**不带任何 answer<qid> 字段**（对照旧项目 `exam.py submit()`）。
+     *
+     * 答案完全依赖前面逐题 preview-save 暂存；答案字段塞进交卷表单服务端不认，
+     * 这正是「交卷后空卷」的根因。真正交卷只回传 enc/remainTime 等通用字段。
+     */
     fun submitForm(
         page: CxSelfTestAnswerPage,
-        answers: Map<String, String>,
         nowMs: Long = System.currentTimeMillis(),
     ): Map<String, String> {
         val form = common(page, nowMs)
         form["tempSave"] = "false"
         form["type"] = "1"
-        form.putAll(answers)
         return form
     }
 

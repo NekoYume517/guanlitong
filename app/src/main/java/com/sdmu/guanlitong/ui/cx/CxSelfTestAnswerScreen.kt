@@ -93,9 +93,9 @@ import com.sdmu.guanlitong.data.cx.decodeAnswersSnapshot
 import com.sdmu.guanlitong.data.cx.encodeAnswersSnapshot
 import com.sdmu.guanlitong.data.cx.appendContent
 import com.sdmu.guanlitong.data.cx.appendReasoning
-import com.sdmu.guanlitong.data.cx.buildSubmitAnswerFields
 import com.sdmu.guanlitong.data.cx.initialAnswersFromPage
 import com.sdmu.guanlitong.data.cx.mergeDraftIntoAnswers
+import com.sdmu.guanlitong.data.cx.saveAnswerValue
 import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.data.llm.LlmAssistant
 import com.sdmu.guanlitong.data.llm.LlmAssistantResult
@@ -138,6 +138,10 @@ fun CxSelfTestAnswerScreen(
     var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val questions = page.questions
+    // 每暂存一题就把服务端返回的 enc/remainTime/lastUpdateTime 写回这份工作副本，
+    // 后续暂存与最终交卷都拿最新值（不回写会交空卷）。
+    var workingPage by remember(page) { mutableStateOf(page) }
+    var submitStage by remember(page) { mutableStateOf("") }
     var savedPage by rememberSaveable(page) { mutableIntStateOf(0) }
     val pagerState = rememberPagerState(initialPage = savedPage, pageCount = { questions.size })
     LaunchedEffect(pagerState.currentPage) { savedPage = pagerState.currentPage }
@@ -255,14 +259,14 @@ fun CxSelfTestAnswerScreen(
         }
     }
 
-    suspend fun runAi(index: Int, overwrite: Boolean) {
-        if (aiRunningIndex != null) return
+    suspend fun runAi(index: Int, overwrite: Boolean): Boolean {
+        if (aiRunningIndex != null) return false
         if (!LlmAssistant.hasConfiguredModel(context)) {
             modelConfigured = false
             showConfigDialog = true
-            return
+            return false
         }
-        val question = questions.getOrNull(index) ?: return
+        val question = questions.getOrNull(index) ?: return false
         aiRunningIndex = index
         aiErrors.remove(index)
         thinking[index] = ""
@@ -290,20 +294,33 @@ fun CxSelfTestAnswerScreen(
                 }
             }
             val normalized = CxSelfTestAi.normalize(question, state[0].content)
-            if (normalized.ok) {
-                if (overwrite || answers[index].isNullOrBlank()) {
-                    syncFillFromAnswer(index, normalized.answer)
-                }
-                if (explainEnabled) {
-                    explanations[index] = askExplanation(question, normalized.answer)
-                }
-            } else {
+            if (!normalized.ok) {
                 aiErrors[index] = normalized.message
+                return false
             }
+            if (overwrite || answers[index].isNullOrBlank()) {
+                syncFillFromAnswer(index, normalized.answer)
+            }
+            // 每答一题立刻 preview-save 暂存：交卷表单不带答案，没暂存就是空卷。
+            val saved = repository.saveAnswerAndUpdate(
+                workingPage,
+                question.id,
+                saveAnswerValue(question, normalized.answer),
+            )
+            workingPage = saved.page
+            if (!saved.result.ok) {
+                aiErrors[index] = "暂存答案失败：${saved.result.message.ifBlank { "请重试" }}"
+                return false
+            }
+            if (explainEnabled) {
+                explanations[index] = askExplanation(question, normalized.answer)
+            }
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             aiErrors[index] = e.cxMessage()
+            return false
         } finally {
             thinking[index] = state[0].reasoning
             aiRunningIndex = null
@@ -318,24 +335,55 @@ fun CxSelfTestAnswerScreen(
             var index = pagerState.currentPage.coerceAtLeast(0)
             while (isActive && autoMode && index < questions.size) {
                 pagerState.animateScrollToPage(index)
-                if (answers[index].isNullOrBlank()) runAi(index, overwrite = false)
+                if (answers[index].isNullOrBlank()) {
+                    // 暂存失败就停下自动作答，绝不带着未暂存的答案去交卷。
+                    if (!runAi(index, overwrite = false)) {
+                        autoMode = false
+                        break
+                    }
+                }
                 index++
             }
             autoMode = false
         }
     }
 
-    // 提交：只由用户点击；先把各题答案合并成页面字段。
+    /**
+     * 提交：先逐题 preview-save 暂存（任何一题失败即中止、不交卷），
+     * 全部成功后再用最新 enc 交卷；交卷表单不带答案字段。
+     */
     fun submit() {
-        val fields = buildSubmitAnswerFields(page, answers)
-        if (fields.isEmpty()) {
+        val pending = answers.entries
+            .filter { it.value.isNotBlank() }
+            .sortedBy { it.key }
+        if (pending.isEmpty()) {
             result = CxSelfTestSubmitResult(false, "还没有作答，无法交卷")
             return
         }
         scope.launch {
             submitting = true
             try {
-                val outcome = repository.submit(page, fields)
+                var pageCursor = workingPage
+                pending.forEachIndexed { position, (index, raw) ->
+                    val question = questions.getOrNull(index) ?: return@forEachIndexed
+                    submitStage = "正在暂存答案 ${position + 1}/${pending.size}…"
+                    val saved = repository.saveAnswerAndUpdate(
+                        pageCursor,
+                        question.id,
+                        saveAnswerValue(question, raw),
+                    )
+                    pageCursor = saved.page
+                    if (!saved.result.ok) {
+                        result = CxSelfTestSubmitResult(
+                            false,
+                            "第 ${index + 1} 题暂存失败：${saved.result.message.ifBlank { "请重试" }}",
+                        )
+                        return@launch
+                    }
+                }
+                workingPage = pageCursor
+                submitStage = "正在交卷…"
+                val outcome = repository.submit(pageCursor)
                 result = outcome
                 if (outcome.ok) {
                     draftEnabled = false
@@ -347,6 +395,7 @@ fun CxSelfTestAnswerScreen(
                 result = CxSelfTestSubmitResult(false, e.cxMessage())
             } finally {
                 submitting = false
+                submitStage = ""
             }
         }
     }
@@ -454,6 +503,16 @@ fun CxSelfTestAnswerScreen(
                             explainEnabled = on
                             settings.setExplanationEnabled(on)
                         },
+                    )
+                }
+
+                // 交卷前会逐题暂存，这里显示当前阶段与进度。
+                if (submitting) {
+                    Text(
+                        submitStage.ifBlank { "正在交卷…" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
 

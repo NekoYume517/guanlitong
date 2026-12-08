@@ -307,18 +307,19 @@ class CxSelfTestApi(
             next.copy(currentIndex = page.currentIndex + 1)
         }
 
-    /** 交卷，严格按老项目 `exam.py submit()` 的字段与端点。 */
-    suspend fun submit(
-        page: CxSelfTestAnswerPage,
-        answers: Map<String, String>,
-    ): CxSelfTestSubmitResult = withContext(Dispatchers.IO) {
-        val form = CxSelfTestForms.submitForm(page, answers)
-        val url = CxSelfTestForms.submitUrl(page)
-        val referer = page.referer.ifBlank { "$baseUrl/mooc2/exam/preview" }
-        val (status, body) = api.postForm(url, form, referer)
-        if (status != 200) CxSelfTestSubmitResult(false, "交卷失败（HTTP $status）")
-        else CxSelfTestParser.parseSubmit(body)
-    }
+    /**
+     * 交卷，严格按老项目 `exam.py submit()`：**不带答案字段**。
+     * 答案必须先逐题 [saveAnswer] 暂存，交卷只负责提交这份已暂存的答卷。
+     */
+    suspend fun submit(page: CxSelfTestAnswerPage): CxSelfTestSubmitResult =
+        withContext(Dispatchers.IO) {
+            val form = CxSelfTestForms.submitForm(page)
+            val url = CxSelfTestForms.submitUrl(page)
+            val referer = page.referer.ifBlank { "$baseUrl/mooc2/exam/preview" }
+            val (status, body) = api.postForm(url, form, referer)
+            if (status != 200) CxSelfTestSubmitResult(false, "交卷失败（HTTP $status）")
+            else CxSelfTestParser.parseSubmit(body)
+        }
 
     private fun fallbackSaveUrl(page: CxSelfTestAnswerPage, tempSave: Boolean): String =
         "$baseUrl/exam/test/preview-save" +

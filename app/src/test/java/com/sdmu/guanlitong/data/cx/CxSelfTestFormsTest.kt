@@ -78,19 +78,38 @@ class CxSelfTestFormsTest {
     }
 
     @Test
-    fun submitFormCarriesAllAnswersAndUsesOldEndpoint() {
-        val form = CxSelfTestForms.submitForm(
-            page,
-            mapOf("answer890384149" to "AB", "answers890384149" to "AB"),
-            nowMs = 456,
-        )
+    fun submitFormCarriesNoAnswerFields() {
+        // 对照旧项目 exam.py：交卷只提交通用字段，答案完全依赖逐题 preview-save 暂存。
+        val form = CxSelfTestForms.submitForm(page, nowMs = 456)
         assertEquals("false", form["tempSave"])
-        assertEquals("AB", form["answer890384149"])
-        assertEquals("AB", form["answers890384149"])
         assertEquals("456", form["enterPageTime"])
+        assertTrue(form.keys.none { it.startsWith("answer") || it.startsWith("answers") })
+        assertTrue(form.keys.none { it.startsWith("answerEditor") })
         assertEquals(
             "https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionSubmitTestNew",
             CxSelfTestForms.submitUrl(page).substringBefore('?'),
         )
+    }
+
+    @Test
+    fun saveFormSplitsMultiBlankFillIntoEditors() {
+        val fillPage = page.copy(
+            formInputs = mapOf(
+                "type890384150" to "3",
+                "typeName890384150" to "填空题",
+                "answerEditor8903841501" to "",
+                "answerEditor8903841502" to "",
+            ),
+            questions = listOf(
+                CxSelfTestQuestion(
+                    id = "890384150", index = 1, type = CxSelfTestQType.FILL,
+                    typeName = "填空题", title = "题", options = emptyList(), fillCount = 2,
+                ),
+            ),
+        )
+        val form = CxSelfTestForms.saveAnswerForm(fillPage, "890384150", "北京|上海", questionIndex = 0)
+        assertEquals("北京", form["answerEditor8903841501"])
+        assertEquals("上海", form["answerEditor8903841502"])
+        assertEquals("北京|上海", form["answer890384150"])
     }
 }

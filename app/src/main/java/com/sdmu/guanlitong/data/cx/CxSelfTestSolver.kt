@@ -26,11 +26,8 @@ interface CxSelfTestAnswerSink {
     /** 手机端一页一题：取 nextIndex 指定的下一题页。 */
     suspend fun nextQuestion(page: CxSelfTestAnswerPage): CxSelfTestAnswerPage
 
-    /** 交卷：把各页累积的答案字段一起提交。 */
-    suspend fun submit(
-        page: CxSelfTestAnswerPage,
-        answers: Map<String, String>,
-    ): CxSelfTestSubmitResult
+    /** 交卷：答案必须先逐题暂存，这里只提交已暂存的答卷（不带答案字段）。 */
+    suspend fun submit(page: CxSelfTestAnswerPage): CxSelfTestSubmitResult
 }
 
 /** 一页里某道题实际要写的表单字段（多选/单选 answers<qid>，填空 answerEditor…）。 */

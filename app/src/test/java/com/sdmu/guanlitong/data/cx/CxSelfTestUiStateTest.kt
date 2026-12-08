@@ -81,6 +81,44 @@ class CxSelfTestUiStateTest {
         assertEquals(emptyMap<Int, String>(), decodeAnswersSnapshot("not json"))
     }
 
+    private val blankPage = CxSelfTestAnswerPage(
+        courseId = "c", classId = "k", cpi = "p", examId = "e",
+        testPaperId = "e", testUserRelationId = "r",
+        saveUrl = "", formInputs = emptyMap(), questions = emptyList(),
+        enc = "oldEnc", remainTimeParam = "100", lastUpdateTime = "1", total = 0,
+    )
+
+    @Test
+    fun applySaveResultWritesBackEncAndTimers() {
+        val updated = blankPage.applySaveResult(
+            CxSelfTestSubmitResult(
+                ok = true, enc = "newEnc", remainTimeParam = "99", lastUpdateTime = "12345",
+            ),
+        )
+        assertEquals("newEnc", updated.enc)
+        assertEquals("99", updated.remainTimeParam)
+        assertEquals("12345", updated.lastUpdateTime)
+    }
+
+    @Test
+    fun failedSaveDoesNotChangePage() {
+        val updated = blankPage.applySaveResult(
+            CxSelfTestSubmitResult(ok = false, enc = "bad", remainTimeParam = "1", lastUpdateTime = "2"),
+        )
+        assertEquals("oldEnc", updated.enc)
+        assertEquals("100", updated.remainTimeParam)
+        assertEquals("1", updated.lastUpdateTime)
+    }
+
+    @Test
+    fun saveAnswerValueUsesOptionRawValue() {
+        val question = CxSelfTestQuestion(
+            id = "102", index = 2, type = CxSelfTestQType.MULTI, typeName = "多选题",
+            title = "题", options = listOf(CxSelfTestOption("A", "甲", "11"), CxSelfTestOption("B", "乙", "12")),
+        )
+        assertEquals("1112", saveAnswerValue(question, "AB"))
+    }
+
     @Test
     fun streamStateAccumulatesReasoningAndContent() {
         var state = CxSelfTestStreamState()

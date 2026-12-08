@@ -113,11 +113,23 @@ class CxSelfTestRepository(private val repo: CxRepository) : CxSelfTestAnswerSin
             CxSelfTestApi(CxApi(session.cookies)).nextQuestion(page)
         }
 
-    override suspend fun submit(
+    override suspend fun submit(page: CxSelfTestAnswerPage): CxSelfTestSubmitResult =
+        repo.withSession { session ->
+            CxSelfTestApi(CxApi(session.cookies)).submit(page)
+        }
+
+    /**
+     * 逐题暂存并回写最新 enc / remainTimeParam / lastUpdateTime。
+     * 任何一题失败立即返回失败，调用方不得继续交卷。
+     */
+    suspend fun saveAnswerAndUpdate(
         page: CxSelfTestAnswerPage,
-        answers: Map<String, String>,
-    ): CxSelfTestSubmitResult = repo.withSession { session ->
-        CxSelfTestApi(CxApi(session.cookies)).submit(page, answers)
+        questionId: String,
+        answer: String,
+    ): CxSelfTestSaveOutcome = repo.withSession { session ->
+        val result = CxSelfTestApi(CxApi(session.cookies))
+            .saveAnswer(page, questionId, answer, uid = session.uid)
+        CxSelfTestSaveOutcome(result, page.applySaveResult(result))
     }
 
     /** 验证码 WebView 要注入与原生一致的 Cookie 与 uid。 */

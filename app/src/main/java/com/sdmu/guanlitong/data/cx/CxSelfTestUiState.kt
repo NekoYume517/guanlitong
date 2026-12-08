@@ -50,6 +50,33 @@ fun buildSubmitAnswerFields(
     return fields
 }
 
+/** 单题暂存结果 + 回写了最新 enc/remainTime/lastUpdateTime 的页面副本。 */
+data class CxSelfTestSaveOutcome(
+    val result: CxSelfTestSubmitResult,
+    val page: CxSelfTestAnswerPage,
+)
+
+/**
+ * 暂存成功后把服务端返回的 enc / remainTimeParam / lastUpdateTime 写回工作副本。
+ *
+ * 旧项目 `exam.py save_answer()` 明确用响应 `data` 的三段更新后续请求参数；
+ * 不回写就会一直拿旧 enc，交卷时服务端认不出这份答卷（空卷）。
+ */
+fun CxSelfTestAnswerPage.applySaveResult(
+    result: CxSelfTestSubmitResult,
+): CxSelfTestAnswerPage {
+    if (!result.ok) return this
+    return copy(
+        enc = result.enc.ifBlank { enc },
+        remainTimeParam = result.remainTimeParam.ifBlank { remainTimeParam },
+        lastUpdateTime = result.lastUpdateTime.ifBlank { lastUpdateTime },
+    )
+}
+
+/** 一道题暂存时要提交的原始答案（选项 value 映射与交卷字段同一套规则）。 */
+fun saveAnswerValue(question: CxSelfTestQuestion, raw: String): String =
+    CxSelfTestAi.submitValue(question, raw.trim())
+
 /** 流式思考/正文的纯状态累加，便于单测。 */
 data class CxSelfTestStreamState(
     val reasoning: String = "",
