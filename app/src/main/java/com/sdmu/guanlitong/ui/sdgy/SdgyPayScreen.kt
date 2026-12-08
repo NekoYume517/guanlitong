@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -246,7 +247,7 @@ fun SdgyPayScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(10.dp))
             when {
                 ui.paid != null -> PaySuccess(ui.paid!!) { reload++ }
                 ui.firstLoad && ui.error == null -> PaySkeleton()
@@ -269,12 +270,25 @@ fun SdgyPayScreen(
                     }
                 }
                 else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
-                        Box(Modifier.padding(16.dp)) {
-                            QrImage(ui.qr, Modifier.size(272.dp), sizePx = 720)
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                    ) {
+                        Box(
+                            Modifier.fillMaxSize().padding(16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            QrImage(
+                                ui.qr,
+                                Modifier.fillMaxSize(),
+                                sizePx = 1000,
+                                quietZone = 0.dp,
+                                qrMargin = 0,
+                            )
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     if (ui.cardName.isNotBlank()) {
                         Text(
                             ui.cardName,

@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.sdmu.guanlitong.data.sdgy.SdgyException
 import com.sdmu.guanlitong.data.sdgy.SdgyPasswordResetException
@@ -97,9 +98,10 @@ fun SdgyMessage(
     CenteredMessage(text, modifier, onRetry)
 }
 
-/** 把一段文本编码成二维码。纯离线生成，不上传任何内容。 */
-fun qrBitmap(text: String, sizePx: Int = 720): Bitmap {
-    val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, sizePx, sizePx)
+/** 把一段文本编码成二维码。纯离线生成，不上传任何内容。[margin] 为静区模块数，0 表示图案铺满画布。 */
+fun qrBitmap(text: String, sizePx: Int = 720, margin: Int = 4): Bitmap {
+    val hints = mapOf(EncodeHintType.MARGIN to margin)
+    val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
     val pixels = IntArray(sizePx * sizePx)
     for (y in 0 until sizePx) {
         val off = y * sizePx
@@ -113,15 +115,23 @@ fun qrBitmap(text: String, sizePx: Int = 720): Bitmap {
 }
 
 @Composable
-fun QrImage(text: String, modifier: Modifier = Modifier, sizePx: Int = 720) {
-    val bitmap = remember(text, sizePx) { qrBitmap(text, sizePx) }
+fun QrImage(
+    text: String,
+    modifier: Modifier = Modifier,
+    sizePx: Int = 720,
+    quietZone: androidx.compose.ui.unit.Dp = 12.dp,
+    qrMargin: Int = 4,
+) {
+    val bitmap = remember(text, sizePx, qrMargin) { qrBitmap(text, sizePx, qrMargin) }
+    // 圆角不超过静区，否则收紧静区后二维码四角会被裁掉，影响识别。
+    val corner = if (quietZone < 12.dp) quietZone else 12.dp
     Box(
-        modifier.clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White),
+        modifier.clip(RoundedCornerShape(corner)).background(androidx.compose.ui.graphics.Color.White),
     ) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = "二维码",
-            modifier = Modifier.fillMaxSize().padding(12.dp),
+            modifier = Modifier.fillMaxSize().padding(quietZone),
         )
     }
 }
