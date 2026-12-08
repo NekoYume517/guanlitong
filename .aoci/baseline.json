@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-25T16:25:23Z",
-  "updated_at": "2026-12-07T17:37:53Z",
+  "updated_at": "2026-12-08T05:08:57Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -47,9 +47,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "44276879a139cafcd87531e3b5433e2e268442ab59807c627d5058c43c5c8fc3",
-      "size": 438136,
-      "normalized_sha256": "44276879a139cafcd87531e3b5433e2e268442ab59807c627d5058c43c5c8fc3"
+      "sha256": "77910075ed7590e10a46d58c376e03f6ac51eb4453d379868df4603314541a4a",
+      "size": 442192,
+      "normalized_sha256": "77910075ed7590e10a46d58c376e03f6ac51eb4453d379868df4603314541a4a"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -500,6 +500,30 @@
       "sha256": "ea74f07ae76a04d58bb2888d121b7d98ca1d3f9e55abe89175e0b008fdcd4ed4",
       "size": 4685,
       "normalized_sha256": "ea74f07ae76a04d58bb2888d121b7d98ca1d3f9e55abe89175e0b008fdcd4ed4"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/cx/CxSelfTestExportModels.kt": {
+      "role": "index",
+      "sha256": "9fdff4110952db872f35b8c20e2a79f3bcb5b3c54e4a71bf0370b33bd0e9ad8d",
+      "size": 1050,
+      "normalized_sha256": "9fdff4110952db872f35b8c20e2a79f3bcb5b3c54e4a71bf0370b33bd0e9ad8d"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/cx/CxSelfTestExportParser.kt": {
+      "role": "index",
+      "sha256": "5b528b04f14a9ff2662deb9cb50fb67703da5948a4b907f57c76320e6547fdf9",
+      "size": 5776,
+      "normalized_sha256": "5b528b04f14a9ff2662deb9cb50fb67703da5948a4b907f57c76320e6547fdf9"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/cx/CxSelfTestExportRepository.kt": {
+      "role": "index",
+      "sha256": "9159684ff279071ffd0aebbdd3e76b3c8a7b25933ef026455280ce43d04b6386",
+      "size": 5535,
+      "normalized_sha256": "9159684ff279071ffd0aebbdd3e76b3c8a7b25933ef026455280ce43d04b6386"
+    },
+    "app/src/main/java/com/sdmu/guanlitong/data/cx/CxSelfTestExportStore.kt": {
+      "role": "index",
+      "sha256": "dfd998644bb6b8c33318f4279b222b58552597eb4687338f948594eec2181bfb",
+      "size": 3917,
+      "normalized_sha256": "dfd998644bb6b8c33318f4279b222b58552597eb4687338f948594eec2181bfb"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/cx/CxSelfTestForms.kt": {
       "role": "index",
@@ -2121,6 +2145,12 @@
       "size": 22309,
       "normalized_sha256": "0606ae6a65fa8927da5b60d298ce9ccee28be2ab16a4d7af5b41f07863c36959"
     },
+    "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSelfTestExportsScreen.kt": {
+      "role": "index",
+      "sha256": "8fcae4243c59bd55f758cec8b8d2757fed3702500cd7b71cd24dab914688daa2",
+      "size": 12506,
+      "normalized_sha256": "8fcae4243c59bd55f758cec8b8d2757fed3702500cd7b71cd24dab914688daa2"
+    },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSelfTestRequests.kt": {
       "role": "index",
       "sha256": "7031a3d3509f653db1038e336137acd1129de1ca7dcfaa33f047b4223283e2b1",
@@ -2129,9 +2159,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSelfTestScreen.kt": {
       "role": "index",
-      "sha256": "c0727584fdedee381d6bf1fa93e679d587a50e9b7750daaad1ae35de86a2ab76",
-      "size": 15860,
-      "normalized_sha256": "c0727584fdedee381d6bf1fa93e679d587a50e9b7750daaad1ae35de86a2ab76"
+      "sha256": "d49ab44bd62d4f968b203fa8a35b7792e2e5b5b96b09ff597580779693cb98a2",
+      "size": 18196,
+      "normalized_sha256": "d49ab44bd62d4f968b203fa8a35b7792e2e5b5b96b09ff597580779693cb98a2"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/cx/CxSignScreen.kt": {
       "role": "index",
@@ -2297,9 +2327,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/navigation/NavRoutes.kt": {
       "role": "index",
-      "sha256": "4147e84776acd2383b5a50e3ced8102eeef0c0e7c249851dd43ad2c491e13182",
-      "size": 21246,
-      "normalized_sha256": "4147e84776acd2383b5a50e3ced8102eeef0c0e7c249851dd43ad2c491e13182"
+      "sha256": "b96263065a5fa7dfe8cccf19ac433e8e99654ecaa57a52755b957a737f3825b3",
+      "size": 21598,
+      "normalized_sha256": "b96263065a5fa7dfe8cccf19ac433e8e99654ecaa57a52755b957a737f3825b3"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/navigation/RoutePayloads.kt": {
       "role": "index",
@@ -2369,15 +2399,15 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/page/PageContents.kt": {
       "role": "index",
-      "sha256": "fe8a5c1b3911e50a06f8756469ffbdf2d8d86126e9ff10b94e6cc399d2d0bfc4",
-      "size": 52602,
-      "normalized_sha256": "fe8a5c1b3911e50a06f8756469ffbdf2d8d86126e9ff10b94e6cc399d2d0bfc4"
+      "sha256": "8906ec11c0f065e10f6e0c7acb7b69b973d9cb35d9db24dd74d6f228c7191c55",
+      "size": 53143,
+      "normalized_sha256": "8906ec11c0f065e10f6e0c7acb7b69b973d9cb35d9db24dd74d6f228c7191c55"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/page/PageScreens.kt": {
       "role": "index",
-      "sha256": "f570c3491b6400de0e25efa88d0a40907ad023f02fd3ce52f50261c5df8de00d",
-      "size": 12325,
-      "normalized_sha256": "f570c3491b6400de0e25efa88d0a40907ad023f02fd3ce52f50261c5df8de00d"
+      "sha256": "8cfb84e3acfad70ac616fdcc35e4c4093c7bfdec4acef4d8137e4e50ebbea1e6",
+      "size": 12549,
+      "normalized_sha256": "8cfb84e3acfad70ac616fdcc35e4c4093c7bfdec4acef4d8137e4e50ebbea1e6"
     },
     "app/src/main/java/com/sdmu/guanlitong/ui/plugin/PluginDetailScreen.kt": {
       "role": "index",
@@ -3170,6 +3200,18 @@
       "sha256": "318309aed907f8f6be98eb6e7694152f7b5c8cd808c725bc62da806396c31a68",
       "size": 2496,
       "normalized_sha256": "318309aed907f8f6be98eb6e7694152f7b5c8cd808c725bc62da806396c31a68"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/data/cx/CxSelfTestExportParserTest.kt": {
+      "role": "index",
+      "sha256": "300dd5b219e2c3c5dd47b636b029e66aee9defc20f15061874117a89162f9a49",
+      "size": 3812,
+      "normalized_sha256": "300dd5b219e2c3c5dd47b636b029e66aee9defc20f15061874117a89162f9a49"
+    },
+    "app/src/test/java/com/sdmu/guanlitong/data/cx/CxSelfTestExportStoreTest.kt": {
+      "role": "index",
+      "sha256": "a9dc7c7a2aced0f7d45c2eb8371a641dce6ec8e1a83c33c663306812576b9ff6",
+      "size": 1292,
+      "normalized_sha256": "a9dc7c7a2aced0f7d45c2eb8371a641dce6ec8e1a83c33c663306812576b9ff6"
     },
     "app/src/test/java/com/sdmu/guanlitong/data/cx/CxSelfTestFormsTest.kt": {
       "role": "index",
