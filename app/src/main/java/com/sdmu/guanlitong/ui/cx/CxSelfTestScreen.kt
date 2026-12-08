@@ -56,6 +56,8 @@ import com.sdmu.guanlitong.data.cx.CxSelfTestPreviewCache
 import com.sdmu.guanlitong.data.cx.CxSelfTestRepository
 import com.sdmu.guanlitong.data.cx.CxSelfTestStatus
 import com.sdmu.guanlitong.data.cx.cxMessage
+import com.sdmu.guanlitong.data.cx.CxSelfTestExportRepository
+import com.sdmu.guanlitong.data.cx.CxSelfTestExportStore
 import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.sdgy.SdgyMessage
 import kotlinx.coroutines.CancellationException
@@ -75,11 +77,14 @@ fun CxSelfTestScreen(
     onCreate: () -> Unit,
     onCaptcha: (url: String, cpi: String, examId: String, answerId: String) -> Unit,
     onAnswer: (page: CxSelfTestAnswerPage, entryUrl: String, cpi: String, examId: String, answerId: String) -> Unit,
+    onOpenExports: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val repo = remember(context) { CxRepository(context.applicationContext) }
     val selfTestRepo = remember(repo) { CxSelfTestRepository(repo) }
+    val exportRepo = remember(repo) { CxSelfTestExportRepository(repo) }
+    val exportStore = remember(context) { CxSelfTestExportStore(context.applicationContext) }
     val previewCache = remember(context) { CxSelfTestPreviewCache(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val refreshVersion by CxSelfTestRequests.version.collectAsState()
@@ -91,6 +96,9 @@ fun CxSelfTestScreen(
     var refreshKey by remember(course) { mutableIntStateOf(0) }
     var deleting by remember { mutableStateOf<CxSelfTestItem?>(null) }
     var entryLoading by remember { mutableStateOf(false) }
+    var exportingItem by remember { mutableStateOf<CxSelfTestItem?>(null) }
+    var exportDone by remember { mutableIntStateOf(0) }
+    var exportTotal by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(course, refreshKey, refreshVersion) {
         val target = course ?: return@LaunchedEffect
@@ -106,6 +114,32 @@ fun CxSelfTestScreen(
             error = e.cxMessage()
         } finally {
             loading = false
+        }
+    }
+
+    fun exportItem(item: CxSelfTestItem) {
+        val target = course ?: return
+        if (exportingItem != null || cpi.isBlank()) return
+        scope.launch {
+            exportingItem = item
+            exportDone = 0
+            exportTotal = 0
+            try {
+                val export = exportRepo.export(target, cpi, item) { done, total ->
+                    scope.launch {
+                        exportDone = done
+                        exportTotal = total
+                    }
+                }
+                exportStore.save(export)
+                Toast.makeText(context, "已导出 ${export.questions.size} 题", Toast.LENGTH_SHORT).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Toast.makeText(context, "导出失败：${e.cxMessage()}", Toast.LENGTH_LONG).show()
+            } finally {
+                exportingItem = null
+            }
         }
     }
 
@@ -190,6 +224,7 @@ fun CxSelfTestScreen(
                     }
                 },
                 actions = {
+                    TextButton(onClick = onOpenExports) { Text("我的导出") }
                     IconButton(onClick = { refreshKey++ }, enabled = !loading) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "刷新自测")
                     }
@@ -274,6 +309,7 @@ fun CxSelfTestScreen(
                                 item = item,
                                 onOpen = { openItem(item) },
                                 onDelete = { deleting = item },
+                                onExport = { exportItem(item) },
                             )
                         }
                     }
@@ -325,6 +361,24 @@ fun CxSelfTestScreen(
             confirmButton = {},
         )
     }
+
+    exportingItem?.let {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("导出已完成自测") },
+            text = {
+                CenteredLoading(
+                    modifier = Modifier.fillMaxWidth(),
+                    text = if (exportTotal > 0) {
+                        "正在读取题目 $exportDone/$exportTotal…"
+                    } else {
+                        "正在解析题目…"
+                    },
+                )
+            },
+            confirmButton = {},
+        )
+    }
 }
 
 @Composable
@@ -332,6 +386,7 @@ private fun SelfTestCard(
     item: CxSelfTestItem,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
+    onExport: () -> Unit,
 ) {
     Card(
         onClick = onOpen,
@@ -375,6 +430,9 @@ private fun SelfTestCard(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
+            }
+            if (item.status == CxSelfTestStatus.DONE) {
+                TextButton(onClick = onExport) { Text("导出") }
             }
             IconButton(onClick = onDelete) {
                 Icon(

@@ -66,6 +66,8 @@ import com.sdmu.guanlitong.ui.cx.CxSelfTestAnswerScreen
 import com.sdmu.guanlitong.ui.cx.CxSelfTestCaptchaDialog
 import com.sdmu.guanlitong.data.cx.CxSelfTestPreviewCache
 import com.sdmu.guanlitong.ui.cx.CxSelfTestCreateScreen
+import com.sdmu.guanlitong.ui.cx.CxSelfTestExportDetailScreen
+import com.sdmu.guanlitong.ui.cx.CxSelfTestExportsScreen
 import com.sdmu.guanlitong.ui.cx.CxSelfTestRequests
 import com.sdmu.guanlitong.ui.cx.CxSelfTestScreen
 import com.sdmu.guanlitong.ui.cx.CxSignScreen
@@ -847,7 +849,21 @@ fun CxCourseSelfTestPage(courseId: String, clazzId: String, nav: PageNavigator) 
             )
             nav.open(Routes.cxSelfTestAnswer(key))
         },
+        onOpenExports = { nav.open(Routes.cxSelfTestExports()) },
     )
+}
+
+@Composable
+fun CxSelfTestExportsPage(nav: PageNavigator) {
+    CxSelfTestExportsScreen(
+        onBack = { nav.back() },
+        onOpen = { id -> nav.open(Routes.cxSelfTestExport(id)) },
+    )
+}
+
+@Composable
+fun CxSelfTestExportPage(exportId: String, nav: PageNavigator) {
+    CxSelfTestExportDetailScreen(exportId = exportId, onBack = { nav.back() })
 }
 
 @Composable

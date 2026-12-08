@@ -68,6 +68,8 @@ object Routes {
     const val CX_COURSE_DETAIL = "cx_course_detail"
     const val CX_COURSE_MATERIALS = "cx_course_materials"
     const val CX_COURSE_SELFTEST = "cx_course_selftest"
+    const val CX_SELFTEST_EXPORTS = "cx_selftest_exports"  // 内部页，不进深链白名单
+    const val CX_SELFTEST_EXPORT = "cx_selftest_export"    // 内部页，不进深链白名单
     const val CX_WORK = "cx_work"
     const val CX_INBOX_DETAIL = "cx_inbox_detail"  // 内部页，不进深链白名单
     const val ZHS_COURSE_DETAIL = "zhs_course_detail"   // 课程功能页
@@ -167,6 +169,11 @@ object Routes {
 
     fun cxSelfTestAnswer(handle: String): String =
         "$CX_COURSE_SELFTEST/answer?key=${encodeComponent(handle)}"
+
+    fun cxSelfTestExports(): String = CX_SELFTEST_EXPORTS
+
+    fun cxSelfTestExport(id: String): String =
+        "$CX_SELFTEST_EXPORT/${encodeComponent(id)}"
 
     /** 作业答题：entryUrl 带会话参数，只放内存暂存（[WorkRequests]），路由只带句柄。 */
     fun cxWork(handle: String): String = "$CX_WORK/${encodeComponent(handle)}"

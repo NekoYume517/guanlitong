@@ -154,6 +154,9 @@ object PageScreens {
                     )
                 } }
             }
+            Routes.CX_SELFTEST_EXPORTS -> { { CxSelfTestExportsPage(nav) } }
+            Routes.CX_SELFTEST_EXPORT -> segments.getOrNull(1)
+                ?.let { { CxSelfTestExportPage(Routes.decodeComponent(it), nav) } }
             Routes.CX_WORK -> segments.getOrNull(1)
                 ?.let { { CxWorkPage(Routes.decodeComponent(it), nav) } }
             Routes.CX_INBOX_DETAIL -> query["key"]?.let { { CxInboxDetailPage(it, nav) } }
