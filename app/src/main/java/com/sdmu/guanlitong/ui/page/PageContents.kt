@@ -36,6 +36,8 @@ import com.sdmu.guanlitong.data.cx.CxSelfTestRepository
 import com.sdmu.guanlitong.data.cx.cxMessage
 import com.sdmu.guanlitong.data.cx.CxCredStore
 import com.sdmu.guanlitong.data.cx.CxDocTaskStatus
+import com.sdmu.guanlitong.data.express.ExpressLauncher
+import com.sdmu.guanlitong.data.express.ExpressLinks
 import com.sdmu.guanlitong.data.jwxt.JwxtAccess
 import com.sdmu.guanlitong.data.jwxt.JwxtOrigin
 import com.sdmu.guanlitong.data.jwxt.JwxtSource
@@ -202,6 +204,19 @@ private fun openFeature(nav: PageNavigator, feature: ServiceFeature) {
             opened()
             val handle = action.url?.takeIf { it.isNotBlank() }?.let { WebRequests.put(it) }.orEmpty()
             nav.open(Routes.serviceWeb(action.serviceId, handle))
+        }
+        // 快递助手：直接拉起目标 App 的身份码页，不经过路由表，也不需要登录态。
+        is FeatureAction.Express -> {
+            val platform = ExpressLinks.byId(action.platformId)
+            if (platform != null && ExpressLauncher.open(ctx, platform)) {
+                opened()
+            } else {
+                Toast.makeText(
+                    ctx,
+                    "没有能打开「${platform?.name ?: "这个平台"}」的应用",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
         else -> Routes.routeOf(action)?.let { opened(); nav.open(it) }
     }

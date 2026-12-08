@@ -252,7 +252,11 @@ object Routes {
         is FeatureAction.Account -> account(action.serviceId)
         FeatureAction.Srun -> SRUN
         is FeatureAction.Route -> action.route
-        is FeatureAction.Web, is FeatureAction.SdgyApp, is FeatureAction.External -> null
+        is FeatureAction.Web,
+        is FeatureAction.SdgyApp,
+        is FeatureAction.External,
+        is FeatureAction.Express,
+        -> null
     }
 
     /**

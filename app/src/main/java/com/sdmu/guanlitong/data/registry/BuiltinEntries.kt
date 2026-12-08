@@ -2,6 +2,7 @@ package com.sdmu.guanlitong.data.registry
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.AirportShuttle
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Bolt
@@ -17,6 +18,8 @@ import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HowToReg
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.LockReset
 import androidx.compose.material.icons.outlined.MedicalServices
 import androidx.compose.material.icons.outlined.MenuBook
@@ -27,6 +30,8 @@ import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Wifi
@@ -152,6 +157,20 @@ internal object BuiltinEntries {
             accent = Color(0xFF1677B8),
             configurable = false,
             // 只作为功能页入口，不需要账号管理里的登录区。
+            showInFeatures = true,
+            showInAccounts = false,
+        ),
+        SchoolService(
+            id = "express",
+            name = "快递助手",
+            summary = "身份码 · 取件码一键直达",
+            defaultUrl = "",
+            // 不登录也不联网：没有可配置地址，也不出现在账号管理里。
+            loginMode = LoginMode.CREDENTIAL,
+            icon = Icons.Outlined.LocalShipping,
+            accent = Color(0xFF5B6ABF),
+            configurable = false,
+            requiresAccount = false,
             showInFeatures = true,
             showInAccounts = false,
         ),
@@ -417,6 +436,48 @@ internal object BuiltinEntries {
             subtitle = "登录 · 注销 · 联网状态",
             icon = Icons.Outlined.Wifi,
             action = FeatureAction.Srun,
+        ),
+        // 快递助手：平台、包名与深链全部集中在 ExpressLinks，这里只声明入口。
+        ServiceFeature(
+            id = "express.cainiao",
+            serviceId = "express",
+            title = "菜鸟身份码",
+            subtitle = "驿站身份码",
+            icon = Icons.Outlined.LocalShipping,
+            action = FeatureAction.Express("cainiao"),
+        ),
+        ServiceFeature(
+            id = "express.taobao",
+            serviceId = "express",
+            title = "淘宝身份码",
+            subtitle = "取件码页面",
+            icon = Icons.Outlined.ShoppingBag,
+            action = FeatureAction.Express("taobao"),
+        ),
+        ServiceFeature(
+            id = "express.pinduoduo",
+            serviceId = "express",
+            title = "拼多多身份码",
+            subtitle = "取件身份码",
+            icon = Icons.Outlined.Storefront,
+            action = FeatureAction.Express("pinduoduo"),
+        ),
+        ServiceFeature(
+            id = "express.jd",
+            serviceId = "express",
+            title = "京东身份码",
+            subtitle = "出库码",
+            icon = Icons.Outlined.Inventory2,
+            action = FeatureAction.Express("jd"),
+        ),
+        ServiceFeature(
+            id = "express.sf",
+            serviceId = "express",
+            // 顺丰没有公开的身份码深链，只能拉起 App 首页，所以标题不写「身份码」。
+            title = "顺丰",
+            subtitle = "打开顺丰 App",
+            icon = Icons.Outlined.AirportShuttle,
+            action = FeatureAction.Express("sf"),
         ),
     )
 

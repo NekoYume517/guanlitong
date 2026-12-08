@@ -77,6 +77,15 @@ sealed interface FeatureAction {
     /** 校园网认证：深澜门户登录、注销与联网状态。 */
     data object Srun : FeatureAction
 
+    /**
+     * 快递助手：按平台 id 直达该平台 App 的身份码 / 取件码页。
+     *
+     * 这里只放 [com.sdmu.guanlitong.data.express.ExpressLinks] 里的受控 id，
+     * 不接受外部字符串；真正的深链数据集中在 [com.sdmu.guanlitong.data.express.ExpressLinks]，
+     * 不进路由表（[com.sdmu.guanlitong.ui.navigation.Routes.routeOf] 对它返回 null）。
+     */
+    data class Express(val platformId: String) : FeatureAction
+
     /** 打开某个服务的账号页（登录 / 退出 / 记住密码）。 */
     data class Account(val serviceId: String) : FeatureAction
 
@@ -121,6 +130,7 @@ val ServiceFeature.targetServiceId: String
         is FeatureAction.Zhs -> serviceId
         is FeatureAction.Sportsyun -> serviceId
         FeatureAction.Srun -> "srun"
+        is FeatureAction.Express -> serviceId
         is FeatureAction.SdgyApp -> serviceId
         is FeatureAction.Route -> serviceId
         FeatureAction.Timetable -> serviceId

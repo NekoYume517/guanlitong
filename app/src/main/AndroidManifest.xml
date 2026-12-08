@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+        快递助手要按包名探测目标 App 是否安装，并直接拉起它的身份码 / 取件码页。
+        Android 11 起没有这段声明时 resolveActivity 与 getLaunchIntentForPackage 一律返回
+        null，功能会整体失效。这只是包可见性声明，不是运行时权限，也不扩大任何数据访问。
+        新增快递平台时，包的包名必须同步加到这里（见 ExpressLinks.kt）。
+    -->
+    <queries>
+        <package android:name="com.cainiao.wireless" />
+        <package android:name="com.taobao.taobao" />
+        <package android:name="com.xunmeng.pinduoduo" />
+        <package android:name="com.jingdong.app.mall" />
+        <package android:name="com.sf.activity" />
+        <package android:name="com.sfexpress.activity" />
+    </queries>
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 第二课堂「扫一扫」识别签到码 / 个人码。 -->
