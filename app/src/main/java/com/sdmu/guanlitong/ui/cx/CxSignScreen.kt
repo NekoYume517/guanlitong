@@ -273,9 +273,11 @@ fun CxSignScreen(
     )
 
     // 大标题在滚动时平滑收进标准标题栏；签到列表从顶栏下方滚过。
+    // 折叠标题的嵌套滚动挂在列表自身（最内层）而不是 Scaffold：这样下拉时先展开大标题，
+    // 拉到底后剩余的过滚才交给 PullToRefreshBox 触发刷新，两者不再抢同一次下拉手势。
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             LargeFlexibleTopAppBar(
@@ -329,7 +331,9 @@ fun CxSignScreen(
             },
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
