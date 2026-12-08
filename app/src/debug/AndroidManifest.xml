@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    仅 Debug 构建合并的清单：注册插件 adb 调试广播接收器。
+    release 包不会包含本文件，因此这个 exported 的调试入口不会出现在正式版。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <receiver
+            android:name=".debug.PluginAdbReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.sdmu.guanlitong.debug.PLUGIN" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>
