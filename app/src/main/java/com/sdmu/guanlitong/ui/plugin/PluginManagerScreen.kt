@@ -1,5 +1,7 @@
 package com.sdmu.guanlitong.ui.plugin
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -191,24 +193,48 @@ fun PluginManagerScreen(onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
                     )
                 }
                 item {
-                    Button(
-                        onClick = {
-                            picker.launch(
-                                arrayOf(
-                                    "application/zip",
-                                    "application/octet-stream",
-                                    "application/x-gyt",
-                                    "application/gyt",
-                                    "*/*",
-                                )
-                            )
-                        },
-                        enabled = !busy,
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("添加插件")
+                        Button(
+                            onClick = {
+                                picker.launch(
+                                    arrayOf(
+                                        "application/zip",
+                                        "application/octet-stream",
+                                        "application/x-gyt",
+                                        "application/gyt",
+                                        "*/*",
+                                    )
+                                )
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1.3f),
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("添加插件")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse(
+                                                "https://github.com/NekoYume517/guanlitong/blob/main/docs/plugin-ecosystem.md"
+                                            ),
+                                        )
+                                    )
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            Text("阅读开发文档", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
                 item {
