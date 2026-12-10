@@ -1,0 +1,139 @@
+{
+  "project": "管院通",
+  "arch": "docs/arch.md",
+  "nodes": [
+    {
+      "id": "R0",
+      "title": "管院通",
+      "type": "root",
+      "status": "align",
+      "goal": "对齐项目任务范围和架构约定",
+      "contract": "",
+      "files": [],
+      "readonly": [
+        "docs/arch.md"
+      ],
+      "deps": [],
+      "accept": "",
+      "commit": "",
+      "note": "架构见 docs/arch.md。当前版本 1.6.8（versionCode 30）。"
+    },
+    {
+      "id": "G1",
+      "title": "校园服务数据层",
+      "type": "group",
+      "status": "align",
+      "goal": "各校园服务的协议客户端、解析、缓存与账号接入",
+      "contract": "",
+      "files": [],
+      "readonly": [],
+      "parent": "R0",
+      "deps": [],
+      "accept": "",
+      "commit": "",
+      "note": "data/jwxt、data/cx、data/zhs、data/pu、data/sdgy、data/sportsyun、data/srun、data/rating、data/express、data/refresh。新缓存页必须在 CacheRefreshService 注册。"
+    },
+    {
+      "id": "G2",
+      "title": "应用框架与界面",
+      "type": "group",
+      "status": "align",
+      "goal": "入口、路由、全屏页容器、各服务页面与桌面小组件",
+      "contract": "",
+      "files": [],
+      "readonly": [],
+      "parent": "R0",
+      "deps": [],
+      "accept": "",
+      "commit": "",
+      "note": "MainActivity、ui/AppRoot、ui/navigation/NavRoutes、ui/page、ui/* 各服务页面、widget/。"
+    },
+    {
+      "id": "G3",
+      "title": "插件生态",
+      "type": "group",
+      "status": "align",
+      "goal": "插件契约、装载校验、注册、页面宿主与市场",
+      "contract": "",
+      "files": [],
+      "readonly": [],
+      "parent": "R0",
+      "deps": [],
+      "accept": "",
+      "commit": "",
+      "note": ":plugin-api（PLUGIN_API_VERSION=1）、:example-plugin、app/plugin/、ui/plugin/、data/plugin/。调试走 scripts/adb-plugin.sh（仅 debug 包）。"
+    },
+    {
+      "id": "G4",
+      "title": "后台任务与保活",
+      "type": "group",
+      "status": "align",
+      "goal": "刷课、签到、悬浮窗、前台服务与保活兜底",
+      "contract": "",
+      "files": [],
+      "readonly": [],
+      "parent": "R0",
+      "deps": [],
+      "accept": "",
+      "commit": "",
+      "note": "service/ 下学习通刷课与签到、知到刷课/刷分/见面课、BrushOverlayManager、CxKeepAlive。注意学习通风控：不要提高扫描频率。"
+    },
+    {
+      "id": "G5",
+      "title": "发布与仓库治理",
+      "type": "group",
+      "status": "align",
+      "goal": "版本、签名、Release、文档与 AOCI 认知维护",
+      "contract": "",
+      "files": [],
+      "readonly": [],
+      "parent": "R0",
+      "deps": [],
+      "accept": "",
+      "commit": "",
+      "note": "版本号只在 app/build.gradle.kts 改；发版=assembleRelease→tag→GitHub Release 附 APK。受管理文件变更后调 aoci_maintain。"
+    },
+    {
+      "id": "N1",
+      "title": "口袋校园原生库升级到 16KB 页对齐",
+      "type": "task",
+      "status": "align",
+      "goal": "把 libcstring_encrypt.so 与 libsecure_lib_v2.so 换成 16KB ELF 页对齐的构建，避免 Android 16 及后续设备加载失败",
+      "contract": "",
+      "files": [
+        "app/src/main/jniLibs/arm64-v8a/libcstring_encrypt.so",
+        "app/src/main/jniLibs/arm64-v8a/libsecure_lib_v2.so"
+      ],
+      "readonly": [
+        "app/src/main/java/com/pu/encrypt/StringEncryptor.java",
+        "app/proguard-rules.pro"
+      ],
+      "parent": "G1",
+      "deps": [],
+      "accept": "",
+      "commit": "",
+      "note": "已核实：两个 so 的 LOAD 段 p_align=4096，仍是 4KB 对齐。重打包无效，必须换库。升级后需真机验证第二课堂报名与签到（X-Sign 依赖该库）。"
+    },
+    {
+      "id": "N2",
+      "title": "空闲教室周次与校历对齐核对",
+      "type": "task",
+      "status": "align",
+      "goal": "确认空闲教室周表与校历周次口径一致，消除周日列可能差一周的问题",
+      "contract": "",
+      "files": [
+        "app/src/main/java/com/sdmu/guanlitong/data/sdgy/SdgyFreeClassroom.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/sdgy/TimetableWeekGrid.kt",
+        "app/src/main/java/com/sdmu/guanlitong/data/sdgy/SdgySchoolCalendar.kt"
+      ],
+      "readonly": [
+        "docs/arch.md"
+      ],
+      "parent": "G1",
+      "deps": [],
+      "accept": "",
+      "commit": "",
+      "note": "已知差异：周表按周日起算、校历按周一起算，周日那一列可能差一周。需要登录态下对比服务端字段才能确认，不要凭推算改。"
+    }
+  ]
+}

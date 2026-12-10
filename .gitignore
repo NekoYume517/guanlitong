@@ -32,3 +32,5 @@ shot_*.txt
 # 零宽字符 / PDF 防加价插件：源码与打包只在本机保留，不进仓库
 /zkz-plugin/
 /plugin-samples/dist/zkz-zw.gyt
+.graph/evidence/
+.graph/code-intel/
