@@ -86,26 +86,98 @@ class RatingRepository(context: Context) {
     suspend fun submit(draft: RatingDraft): RemoteRating {
         requireConfigured()
         if (!draft.complete) throw RatingApiException("先选完严格程度和点名频率")
-        return authed { token, deviceKey ->
-            try {
-                api.submit(token, deviceKey, draft.toRequestJson(deviceKey))
-            } catch (e: RatingApiException) {
-                // 服务端绑定快照可能只有名称键（或只有课程号键），404 时换另一种键重试一次。
-                val fallback = fallbackKey(
-                    RatingCourseTarget(
-                        courseKey = draft.courseKey,
-                        courseName = draft.courseName,
-                        teacherName = draft.teacherName,
-                        semester = draft.semester,
-                    )
-                )
-                if (e.status == 404 && fallback != draft.courseKey) {
-                    api.submit(token, deviceKey, draft.copy(courseKey = fallback).toRequestJson(deviceKey))
-                } else {
-                    throw e
+        return try {
+            submitOnce(draft)
+        } catch (e: RatingApiException) {
+            // 山管偶发返回空课表时，绑定快照会缺课；这时不能直接认定「不在课表」，
+            // 换其它已登录来源（教务系统 / 教务助手）重新绑定核对一次，再提交。
+            if (e.status == 403 && e.message?.contains("课表") == true) {
+                rebindAllSources()
+                try {
+                    submitOnce(draft)
+                } catch (retry: RatingApiException) {
+                    if (retry.status == 403 && retry.message?.contains("课表") == true) {
+                        throw RatingApiException(
+                            "没在课表里找到这门课：山管课表可能暂时取不到。" +
+                                "稍后再试，或先到教务系统确认这门课在课表里",
+                            403,
+                        )
+                    }
+                    throw retry
                 }
+            } else {
+                throw e
             }
         }
+    }
+
+    private suspend fun submitOnce(draft: RatingDraft): RemoteRating = authed { token, deviceKey ->
+        try {
+            api.submit(token, deviceKey, draft.toRequestJson(deviceKey))
+        } catch (e: RatingApiException) {
+            // 服务端绑定快照可能只有名称键（或只有课程号键），404 时换另一种键重试一次。
+            val fallback = fallbackKey(
+                RatingCourseTarget(
+                    courseKey = draft.courseKey,
+                    courseName = draft.courseName,
+                    teacherName = draft.teacherName,
+                    semester = draft.semester,
+                )
+            )
+            if (e.status == 404 && fallback != draft.courseKey) {
+                api.submit(token, deviceKey, draft.copy(courseKey = fallback).toRequestJson(deviceKey))
+            } else {
+                throw e
+            }
+        }
+    }
+
+    /**
+     * 把当前已登录的所有来源（教务系统、教务助手、山管）都绑定一遍。
+     *
+     * 服务端按学号累积 `binding_courses`，多绑几路能把某一路临时返回的课表补齐，
+     * 避免因为单一路来源抽风就把课判成「不在课表」。
+     */
+    private suspend fun rebindAllSources() = withContext(Dispatchers.IO) {
+        tokenStore.clear()
+        val candidates = candidates()
+        if (candidates.isEmpty()) throw RatingLoginRequiredException()
+        val deviceKey = deviceKeys.deviceKey()
+        val publicKey = deviceKeys.publicKeyBase64()
+        var last: Throwable? = null
+        var bound = false
+        for (candidate in candidates) {
+            try {
+                val result = api.bind(
+                    source = candidate.source,
+                    cookie = candidate.cookie,
+                    sk = candidate.sk,
+                    accessToken = candidate.accessToken,
+                    uniqueCode = candidate.uniqueCode,
+                    schoolId = candidate.schoolId,
+                    upstreamDeviceId = candidate.upstreamDeviceId,
+                    deviceKey = deviceKey,
+                    publicKeyBase64 = publicKey,
+                )
+                tokenStore.save(
+                    RatingTokenStore.Token(
+                        token = result.token,
+                        expiresAt = result.expiresAt,
+                        deviceKey = deviceKey,
+                        identityKey = candidate.identityKey,
+                    )
+                )
+                bound = true
+            } catch (e: RatingApiException) {
+                // 401 说明这一路没登录，502/503 说明上游暂时不可用，都继续试下一路。
+                if (e.status == 401 || e.status == 502 || e.status == 503) {
+                    last = e
+                    continue
+                }
+                throw e
+            }
+        }
+        if (!bound) throw last ?: RatingLoginRequiredException()
     }
 
     suspend fun delete(ratingId: String) {
