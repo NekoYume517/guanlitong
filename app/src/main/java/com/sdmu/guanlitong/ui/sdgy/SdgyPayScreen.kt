@@ -357,10 +357,15 @@ fun SdgyPayScreen(
 
 @Composable
 private fun PaySkeleton() {
-    Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
-        Box(Modifier.padding(16.dp)) {
+    // 与真实付款码外框一致：宽度跟随页面、正方形、内边距 16dp，避免加载完「跳一下」。
+    Surface(
+        color = Color.White,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+    ) {
+        Box(Modifier.fillMaxSize().padding(16.dp)) {
             Box(
-                Modifier.size(272.dp)
+                Modifier.fillMaxSize()
                     .background(Color(0xFFDCDCDC).copy(alpha = paySkeletonAlpha() * 1.6f)),
             )
         }
