@@ -130,6 +130,23 @@ object JwxtTextbookOrders {
     fun afterWriteSucceeded(awaitingRefresh: Set<String>, classId: String): Set<String> =
         awaitingRefresh + classId
 
+    /**
+     * 一次写请求结束后从运行集合里移除该行。
+     *
+     * 只把该行置为 false 会留下 key，[operationEnabled] 按 key 判断，同一行就再也点不动了。
+     */
+    fun runningAfterFinish(running: Set<String>, classId: String): Set<String> =
+        running - classId
+
+    /**
+     * 列表是否还属于切换前的学期。
+     *
+     * 切换学期后首屏刷新失败会保留旧列表；这时不能拿旧教学班 ID 去预订/退订，
+     * 也不能用新学期去拉下一页拼进旧列表。
+     */
+    fun isStaleList(listSemester: Pair<String, Boolean>, current: Pair<String, Boolean>): Boolean =
+        listSemester != current
+
     /** 确认框文案：预订和退订都要明确提示会修改教务数据。 */
     fun confirmMessage(course: String, ordering: Boolean): String {
         val name = course.ifBlank { "这门课" }

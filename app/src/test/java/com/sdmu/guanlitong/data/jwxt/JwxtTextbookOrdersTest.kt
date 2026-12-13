@@ -135,6 +135,26 @@ class JwxtTextbookOrdersTest {
         assertTrue(JwxtTextbookOrders.operationEnabled("J2", emptySet(), awaiting))
     }
 
+    @Test fun failedWriteReleasesTheRowForAnotherAttempt() {
+        // 回归：第一次失败后只把值设 false、留下 key，同一行再也点不动。
+        val runningAfterFailure = JwxtTextbookOrders.runningAfterFinish(setOf("J1"), "J1")
+        assertEquals(emptySet<String>(), runningAfterFailure)
+        assertTrue(JwxtTextbookOrders.operationEnabled("J1", runningAfterFailure, emptySet()))
+        // 第一次失败、同一行第二次提交能继续。
+        val runningAgain = runningAfterFailure + "J1"
+        assertFalse(JwxtTextbookOrders.operationEnabled("J1", runningAgain, emptySet()))
+        assertTrue(JwxtTextbookOrders.operationEnabled("J1", JwxtTextbookOrders.runningAfterFinish(runningAgain, "J1"), emptySet()))
+    }
+
+    @Test fun staleListBlocksOperationsAndPaging() {
+        val spring = "2025|12" to true
+        val autumn = "2025|3" to true
+        assertFalse(JwxtTextbookOrders.isStaleList(autumn, autumn))
+        assertTrue(JwxtTextbookOrders.isStaleList(autumn, spring))
+        // 显示值选项没有代码，切到另一个显示值时同样算旧列表。
+        assertTrue(JwxtTextbookOrders.isStaleList("2025-2026-2" to false, "2025-2026-1" to false))
+    }
+
     @Test fun statusFilterUsesTheOrderedFlag() {
         val json = JSONObject(
             """{"items":[{"jxb_id":"1","kcmc":"A","zdzt":"已订"},{"jxb_id":"2","kcmc":"B","zdzt":"未订"}]}""",

@@ -86,6 +86,8 @@ internal fun JwxtTextbookOrdersScreen(
     var status by rememberSaveable { mutableStateOf("") }
     // 选中的学期和它是否是真实代码：代码选项才允许发服务端参数。
     var semester by rememberSaveable { mutableStateOf("" to false) }
+    // 当前列表实际所属的学期。切换学期后刷新失败时它仍是旧值，用来禁用旧行的写操作。
+    var listSemester by remember(access) { mutableStateOf("" to false) }
     var options by remember(access) { mutableStateOf(TextbookOptions()) }
     // 预订/退订、刷新的结果是一次性提示：走页面底部的 Snackbar，不占页面内容。
     val snackbar = remember { SnackbarHostState() }
@@ -109,6 +111,7 @@ internal fun JwxtTextbookOrdersScreen(
         // 已有列表时刷新不清空页面，只在顶部显示进度。
         if (items.isEmpty()) state = DataState.Loading
         val awaitingBefore = awaiting
+        val requestedSemester = semester
         var message: String? = null
         try {
             // 只有真实代码选项才把选中的学年/学期发给服务端。
@@ -122,6 +125,7 @@ internal fun JwxtTextbookOrdersScreen(
             items = first.items
             total = first.total
             page = 1
+            listSemester = requestedSemester
             state = DataState.Ready(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -144,7 +148,15 @@ internal fun JwxtTextbookOrdersScreen(
     }
 
     fun submit(item: TextbookOrderItem, ordered: Boolean) {
-        if (!JwxtTextbookOrders.operationEnabled(item.classId, running.keys.toSet(), awaiting)) return
+        // 列表还停留在旧学期时，旧行的 classId 对新标签没有意义，先不写。
+        if (JwxtTextbookOrders.isStaleList(listSemester, semester)) {
+            pending = null
+            scope.launch { snackbar.showSnackbar("学期已切换，先刷新列表再操作") }
+            return
+        }
+        // 按值判断，只有真正在跑的行才算占用；即使某处留下 false 的 key 也不能挡住这一行。
+        val busyRows = running.filterValues { it }.keys.toSet()
+        if (!JwxtTextbookOrders.operationEnabled(item.classId, busyRows, awaiting)) return
         pending = null
         running[item.classId] = true
         scope.launch {
@@ -176,7 +188,8 @@ internal fun JwxtTextbookOrdersScreen(
                 snackbar.showSnackbar("结果不确定，已刷新列表，请核对教材状态")
                 attempt++
             } finally {
-                running[item.classId] = false
+                // 必须整条移除，只把值设 false 会留下 key，这一行之后再也点不动。
+                running.remove(item.classId)
             }
         }
     }
@@ -196,6 +209,8 @@ internal fun JwxtTextbookOrdersScreen(
         // 空 jxb_id 发不出写请求，重复 classId 会让列表 key 冲突，两者都不进入可操作列表。
         val operable = JwxtTextbookOrders.operableItems(items)
         val tabs = JwxtTextbookOrders.semesterTabs(items, options)
+        // 切换学期后首屏还没刷新成功：列表里是旧学期的行，不能拿它们的 classId 去写。
+        val stale = JwxtTextbookOrders.isStaleList(listSemester, semester)
         val shown = operable.filter {
             JwxtTextbookOrders.matches(it, status, semester.first, semester.second)
         }
@@ -251,12 +266,14 @@ internal fun JwxtTextbookOrdersScreen(
                             item = item,
                             running = running[item.classId] == true,
                             awaitingRefresh = item.classId in awaiting,
+                            staleSemester = stale,
                             onToggle = { pending = item },
                             modifier = Modifier.animateItem(),
                         )
                     }
                 }
-                if (items.size < total) {
+                // 列表还属于旧学期时不翻页，否则会把新学期第 2 页拼进旧列表。
+                if (items.size < total && !stale) {
                     item {
                         if (loadingMore) {
                             CenteredLoading(Modifier.fillMaxWidth().padding(vertical = 8.dp))
@@ -316,10 +333,12 @@ private fun TextbookOrderCard(
     item: TextbookOrderItem,
     running: Boolean,
     awaitingRefresh: Boolean,
+    staleSemester: Boolean = false,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val busy = running || awaitingRefresh
+    val disabled = busy || staleSemester
     Card(
         modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -332,7 +351,7 @@ private fun TextbookOrderCard(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedButton(onClick = onToggle, enabled = !busy) {
+                OutlinedButton(onClick = onToggle, enabled = !disabled) {
                     if (busy) {
                         InlineLoading()
                         Spacer(Modifier.width(8.dp))

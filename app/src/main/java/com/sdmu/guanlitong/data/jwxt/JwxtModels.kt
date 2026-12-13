@@ -80,6 +80,8 @@ object ZcdParser {
             .replace('，', ',')
             .replace('、', ',')
             .replace('；', ',')
+            // 半角分号也必须切段，否则「(单)」会错误地作用到前一段，丢掉正常周次。
+            .replace(';', ',')
             .replace('（', '(')
             .replace('）', ')')
             .replace("单周", "(单)")
