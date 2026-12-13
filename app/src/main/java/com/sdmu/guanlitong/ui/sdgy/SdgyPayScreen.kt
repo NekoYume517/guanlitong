@@ -98,6 +98,9 @@ fun SdgyPayScreen(
     var reload by remember { mutableIntStateOf(0) }
     var balanceReload by remember { mutableIntStateOf(0) }
     var countdown by remember { mutableLongStateOf(60) }
+    // 每完成一次刷新（成功或失败）都递增，倒计时按这个序号重启；
+    // 失败时旧码不变，但重试计时必须继续走，不能停在 60 秒。
+    var attemptSerial by remember { mutableIntStateOf(0) }
     var showWallets by remember { mutableStateOf(false) }
     // 每张付款码只记一次完成；换码（60 秒或重新进入）后是新的码，可再记。
     val paidCodes = remember { mutableSetOf<String>() }
@@ -147,11 +150,12 @@ fun SdgyPayScreen(
         prefs.edit().putString("acc_num", result.cardNo)
             .putString("acc_name", result.cardName).apply()
         ui = result
-        countdown = 60
+        attemptSerial++
     }
 
     LaunchedEffect(studentId, reload) { refreshCode() }
-    LaunchedEffect(ui.qr) {
+    // 有码才自动重试；首次加载失败、连码都没有时交给用户手动刷新。
+    LaunchedEffect(attemptSerial, studentId) {
         if (ui.qr.isBlank()) return@LaunchedEffect
         countdown = 60
         while (countdown > 0) {
@@ -304,14 +308,19 @@ fun SdgyPayScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        if (ui.refreshing) "正在更新…（当前码仍可用）" else "${countdown}s 后自动刷新",
+                        when {
+                            ui.refreshing -> "正在更新…"
+                            // 失败时旧码没换，服务端也无法确认它是否还有效，不能声称「仍可用」。
+                            ui.error != null -> "未能更新，${countdown}s 后重试"
+                            else -> "${countdown}s 后自动刷新"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.outline,
                     )
                     ui.error?.let {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "刷新失败，当前码仍可用",
+                            "未能更新，请点下方按钮重试",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelSmall,
                             textAlign = TextAlign.Center,
