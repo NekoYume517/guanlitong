@@ -34,3 +34,7 @@ shot_*.txt
 /plugin-samples/dist/zkz-zw.gyt
 .graph/evidence/
 .graph/code-intel/
+
+# 本机在做的宣传落地页与本地预览配置，暂不入库
+/landing/
+/.claude/launch.json
