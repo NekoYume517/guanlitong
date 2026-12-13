@@ -620,6 +620,9 @@ fun AppRoot(repository: AppRepository) {
                         onOpenAbout = {
                             PageActivity.start(context, Routes.about())
                         },
+                        onOpenAppIcon = {
+                            PageActivity.start(context, Routes.appIcon())
+                        },
                     )
                 }
                     else -> Unit

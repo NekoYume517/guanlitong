@@ -31,6 +31,10 @@ object PageScreens {
             Routes.ABOUT -> { {
                 com.sdmu.guanlitong.ui.mine.AboutScreen(onBack = { nav.back() })
             } }
+            // 应用图标选择：内部页，不进深链白名单。
+            Routes.APP_ICON -> { {
+                com.sdmu.guanlitong.ui.mine.AppIconScreen(onBack = { nav.back() })
+            } }
             Routes.ACCOUNT_MANAGEMENT -> { { AccountManagementPage(nav) } }
             // 正式版始终可用的本地配置页，不依赖登录与网络。
             Routes.LLM_SETTINGS -> { { LlmSettingsPage(nav) } }

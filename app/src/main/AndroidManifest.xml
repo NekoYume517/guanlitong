@@ -82,17 +82,46 @@
                 android:resource="@xml/share_paths" />
         </provider>
 
+        <!--
+            MainActivity 自己不挂 LAUNCHER，桌面图标由下面两个 activity-alias 提供：
+            同一时间只启用一个，切换就是启停 alias。两套图标都必须在安装包里预置。
+        -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- 默认图标：安装后默认启用。 -->
+        <activity-alias
+            android:name=".LauncherDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <!-- 校徽图标：默认关闭，用户在「我的」里切换时启用。 -->
+        <activity-alias
+            android:name=".LauncherSchool"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_school"
+            android:roundIcon="@mipmap/ic_launcher_school"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!--
             全屏功能页的统一容器：非导出、standard，每次打开一个实例，

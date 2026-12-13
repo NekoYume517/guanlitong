@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    校徽前景：自适应图标的安全区是 108dp 里的 66dp，约 61%。
+    源图已经是贴着校徽外圆的方形，所以这里留 20% 边距，让图案落在安全区内，
+    和系统里其它应用图标看起来一样大，不会被遮罩裁到、也不会显得偏大。
+-->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_launcher_school_source"
+    android:inset="20%" />

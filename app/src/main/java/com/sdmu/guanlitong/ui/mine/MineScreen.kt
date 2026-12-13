@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.RateReview
@@ -40,11 +41,15 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -56,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.BuildConfig
 import com.sdmu.guanlitong.data.Account
+import com.sdmu.guanlitong.data.AppIcon
+import com.sdmu.guanlitong.data.AppIconStore
 import com.sdmu.guanlitong.data.SchoolService
 import com.sdmu.guanlitong.data.ServiceCatalog
 import com.sdmu.guanlitong.data.jwxt.JwxtSource
@@ -83,6 +90,7 @@ fun MineScreen(
     onOpenPluginManager: () -> Unit = {},
     onOpenRatingHistory: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onOpenAppIcon: () -> Unit = {},
 ) {
     val accountServices = ServiceCatalog.accountServices
     // 账号入口只有一个，登录状态跟随当前教务数据来源显示。
@@ -90,7 +98,18 @@ fun MineScreen(
         accounts[if (service.id == "jwxt" && jwxtSource == JwxtSource.Grab) "grab" else service.id]
 
     val loggedInCount = accountServices.count { statusAccountOf(it)?.loggedIn == true }
+    val context = LocalContext.current
     var showClearDialog by remember { mutableStateOf(false) }
+    var currentIcon by remember { mutableStateOf(AppIconStore.current(context)) }
+    // 从图标页返回时刷新一次，避免这里还显示切换前的名字。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) currentIcon = AppIconStore.current(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -132,6 +151,17 @@ fun MineScreen(
                 title = "插件管理",
                 subtitle = "安装 .gyt、卸载与版本校验",
                 onClick = onOpenPluginManager,
+            )
+        }
+        item {
+            SettingsRow(
+                icon = Icons.Outlined.Palette,
+                title = "更换应用图标",
+                subtitle = when (currentIcon) {
+                    AppIcon.SCHOOL -> "当前：校徽"
+                    AppIcon.DEFAULT -> "当前：默认"
+                },
+                onClick = onOpenAppIcon,
             )
         }
         item {

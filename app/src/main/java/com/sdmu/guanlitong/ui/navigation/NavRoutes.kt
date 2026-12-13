@@ -36,6 +36,9 @@ object Routes {
     /** 关于页：静态说明页。 */
     const val ABOUT = "about"
 
+    /** 应用图标选择页：内部页，不进 decode/深链白名单。 */
+    const val APP_ICON = "app_icon"
+
     /** 插件管理页：内部页，不进 decode/深链白名单。 */
     const val PLUGIN_MANAGER = "plugin_manager"
 
@@ -103,6 +106,8 @@ object Routes {
     fun ratingPrivacy(): String = RATING_PRIVACY
 
     fun about(): String = ABOUT
+
+    fun appIcon(): String = APP_ICON
 
     fun pluginManager(): String = PLUGIN_MANAGER
 
