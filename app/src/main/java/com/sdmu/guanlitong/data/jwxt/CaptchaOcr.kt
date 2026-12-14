@@ -27,6 +27,8 @@ import kotlin.math.roundToInt
  *
  * 模型和字符集随 APK 打包在 `assets/ddddocr/`，不联网、不上传图片。
  * 只保留 6 位 ASCII 字母数字，作为登录框默认值，用户可改。
+ * 分类层已裁到「空白 + 62 个字母数字」（8210 → 63 类，8.2MB → 63KB），
+ * 只删未使用的输出行，保留字符的推理结果不变。
  */
 object CaptchaOcr {
 

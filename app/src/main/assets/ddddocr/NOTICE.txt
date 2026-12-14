@@ -1,9 +1,14 @@
 ddddocr OCR model
 =================
 
-common_old.onnx and charset.json are taken from the ddddocr project:
+common_old.onnx and charset.json are taken from the ddddocr project and modified:
 
   https://github.com/sml2h3/ddddocr
+
+The output classification layer is trimmed to the CTC blank plus 62 ASCII
+alphanumeric characters (class dimension 8210 -> 63); charset.json lists only
+those characters. Trimming only removes unused output rows, inference for the
+kept characters is unchanged.
 
 ddddocr is licensed under the MIT License.
 
