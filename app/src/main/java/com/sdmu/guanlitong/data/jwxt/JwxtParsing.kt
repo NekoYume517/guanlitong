@@ -90,6 +90,13 @@ internal fun parseSelectionCourses(list: JSONArray): List<SelectionCourse> =
             credit = item.str("xf"),
             cxbj = item.str("cxbj").ifBlank { "0" },
             fxbj = item.str("fxbj").ifBlank { "0" },
+            kklxdm = item.str("kklxdm"),
+            classes = parseTeachingClasses(
+                item.optJSONArray("klass")
+                    ?: item.optJSONArray("jxbs")
+                    ?: item.optJSONArray("jxb_list")
+                    ?: JSONArray(),
+            ),
         )
     }
 
@@ -109,9 +116,119 @@ internal fun parseTeachingClasses(array: JSONArray): List<TeachingClass> =
             capacity = item.str("jxbrl").toIntOrNull(),
             credit = item.str("xf"),
             type = item.str("kclbmc"),
-            campus = item.str("xqumc"),
+            campus = item.str("xqumc", "yqmc"),
+            jxbzls = item.str("jxbzls").ifBlank { "0" },
+            weeks = item.str("jxbzc"),
+            examTime = item.str("kssj"),
+            teachingMode = item.str("jxms"),
+            nature = item.str("kcxzmc"),
+            explicitCanSelect = item.str("can_select").let {
+                when (it.lowercase()) {
+                    "true", "1" -> true
+                    "false", "0" -> false
+                    else -> null
+                }
+            },
         )
     }
+
+/**
+ * 选课入口页的类型 tab。
+ *
+ * 官方页面写成 `<a id="tab_kklx_{kklxdm}_{xkkz_id}_{njdm}_{zyh}" ...>名称</a>`，
+ * 点开后的许可串 xkkz_xh 只出现在该 tab 元素的 onclick 参数里，
+ * 所以类型与控制 ID、许可串必须一起取，不能只用类型代码区分。
+ */
+internal fun parseSelectionTabsHtml(html: String): List<SelectionTab> {
+    val pattern = Regex(
+        """<a\b[^>]*id=["']tab_kklx_([^"']+)["'][^>]*>(.*?)</a>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+    val firstParams = parseFirstSelectionParams(html)
+    val tabs = pattern.findAll(html).mapNotNull { match ->
+        val parts = match.groupValues[1].split('_')
+        if (parts.size < 4) return@mapNotNull null
+        val kklxdm = parts[0]
+        val xkkzId = parts[1]
+        val njdm = parts[2]
+        val zyh = parts[3]
+        val tag = match.value
+        // onclick 外层可能是双引号，参数本身是单引号；按外层引号成对截取，不能遇到参数单引号就停。
+        val onclick = Regex(
+            """onclick\s*=\s*(?:"([^"]*)"|'([^']*)')""",
+            RegexOption.IGNORE_CASE,
+        ).find(tag)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val controlOrder = Regex("""'([^']*)'""").findAll(onclick)
+            .map { it.groupValues[1] }.drop(4).firstOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: firstParams["firstXkkzXh"].orEmpty().ifBlank { firstParams["xkkz_xh"].orEmpty() }
+        val name = match.groupValues[2].replace(Regex("<[^>]+>"), "").trim()
+            .ifBlank { kklxdm }
+        SelectionTab(
+            kklxdm = kklxdm,
+            xkkzId = xkkzId,
+            name = name,
+            njdm = njdm,
+            zyh = zyh,
+            controlOrder = controlOrder,
+        )
+    }.toList()
+    if (tabs.isNotEmpty()) return tabs
+    val kklxdm = firstParams["firstKklxdm"].orEmpty()
+    val xkkzId = firstParams["firstXkkzId"].orEmpty()
+    if (kklxdm.isBlank() && xkkzId.isBlank()) return emptyList()
+    return listOf(
+        SelectionTab(
+            kklxdm = kklxdm,
+            xkkzId = xkkzId,
+            name = firstParams["firstKklxmc"].orEmpty().ifBlank { kklxdm },
+            njdm = firstParams["firstNjdmId"].orEmpty(),
+            zyh = firstParams["firstZyhId"].orEmpty(),
+            controlOrder = firstParams["firstXkkzXh"].orEmpty()
+                .ifBlank { firstParams["xkkz_xh"].orEmpty() },
+        ),
+    )
+}
+
+/** 页面上全部 hidden input 的键值，兼容 id/name 两种写法与前后任意属性顺序。 */
+internal fun parseHiddenFields(html: String): Map<String, String> {
+    val tagPattern = Regex("""<input\b[^>]*>""", RegexOption.IGNORE_CASE)
+    val fields = linkedMapOf<String, String>()
+    for (tag in tagPattern.findAll(html)) {
+        val text = tag.value
+        if (!text.contains("hidden", ignoreCase = true)) continue
+        val key = attr(text, "name") ?: attr(text, "id") ?: continue
+        if (key.isBlank()) continue
+        val value = attr(text, "value").orEmpty()
+        // 同名 hidden 以最后一个为准，与官方页面把最新批次写在后面的行为一致。
+        fields[key] = value
+    }
+    return fields
+}
+
+/** 官方分页：第 1 页从 0 开始，之后每页跨 50 条。 */
+internal fun selectionPageRange(page: Int): Pair<Int, Int> {
+    val safe = page.coerceAtLeast(1)
+    return if (safe == 1) 0 to 50 else (safe - 1) * 50 + 1 to safe * 50
+}
+
+private fun parseFirstSelectionParams(html: String): Map<String, String> {
+    val fields = parseHiddenFields(html)
+    val names = listOf(
+        "firstKklxdm", "firstXkkzId", "firstKklxmc", "firstNjdmId", "firstZyhId",
+        "firstXkkzXh", "xkkz_xh",
+    )
+    return names.associateWith { name -> fields[name] ?: "" }
+}
+
+private fun attr(tag: String, name: String): String? {
+    val pattern = Regex(
+        """\b$name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""",
+        RegexOption.IGNORE_CASE,
+    )
+    val match = pattern.find(tag) ?: return null
+    return match.groupValues.drop(1).firstOrNull { it.isNotEmpty() }
+}
 
 internal fun parseChosenRows(array: JSONArray): List<ChosenCourse> =
     (0 until array.length()).mapNotNull { index ->

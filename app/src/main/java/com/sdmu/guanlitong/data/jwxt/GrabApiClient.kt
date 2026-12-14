@@ -245,9 +245,52 @@ class GrabApiClient(
         root.optBoolean("success", false) && root.optBoolean("is_open", false)
     }
 
-    suspend fun queryCourses(keyword: String): SelectionStatus = withContext(Dispatchers.IO) {
+    suspend fun selectionTabs(): List<SelectionTab> = withContext(Dispatchers.IO) {
         requireSession()
-        val root = request("/api/courses/list?keyword=" + enc(keyword.trim()))
+        val rows = checkSuccess(request("/api/courses/tabs")).optJSONArray("tabs") ?: JSONArray()
+        (0 until rows.length()).mapNotNull { index ->
+            rows.optJSONObject(index)?.let {
+                SelectionTab(
+                    kklxdm = it.str("kklxdm"),
+                    xkkzId = it.str("xkkz_id"),
+                    name = it.str("kklxmc"),
+                    njdm = it.str("njdm_id"),
+                    zyh = it.str("zyh_id"),
+                    order = it.str("px"),
+                    controlOrder = it.str("xkkz_xh"),
+                )
+            }
+        }
+    }
+
+    suspend fun selectionLines(): SelectionLines = withContext(Dispatchers.IO) {
+        requireSession()
+        val root = request("/api/lines")
+        val rows = root.optJSONArray("lines") ?: JSONArray()
+        SelectionLines(
+            root.optBoolean("multi_line_enabled"), root.str("current_line"), root.str("current_url"),
+            (0 until rows.length()).mapNotNull { index ->
+                rows.optJSONObject(index)?.let {
+                    SelectionLine(it.str("tag"), it.str("url"), it.str("latency"),
+                        it.optBoolean("is_current"), it.optBoolean("prewarmed"))
+                }
+            }, root.str("my_line"),
+        )
+    }
+
+    suspend fun selectLine(line: String): OperationResult = withContext(Dispatchers.IO) {
+        requireSession()
+        operation(request("/api/lines/select", JSONObject().put("line", line), true), "切换线路")
+    }
+
+    suspend fun queryCourses(keyword: String): SelectionStatus =
+        queryCourses(keyword, selectionTabs().firstOrNull(), 1)
+
+    suspend fun queryCourses(keyword: String, tab: SelectionTab?, page: Int): SelectionStatus = withContext(Dispatchers.IO) {
+        requireSession()
+        val root = request("/api/courses/search_full?keyword=" + enc(keyword.trim()) +
+            "&kklxdm=" + enc(tab?.kklxdm.orEmpty()) + "&xkkz_id=" + enc(tab?.xkkzId.orEmpty()) +
+            "&page=$page&page_size=50")
         if (!root.optBoolean("success", true)) {
             val message = friendly(root.optString("message").ifBlank { "查询课程失败" })
             if (!root.optBoolean("is_open", false)) {
@@ -255,11 +298,16 @@ class GrabApiClient(
             }
             throw JwxtException(message)
         }
-        val courses = parseSelectionCourses(root.optJSONArray("courses") ?: JSONArray())
+        val rows = root.optJSONArray("courses") ?: JSONArray()
+        val courses = parseSelectionCourses(rows).map {
+            it.copy(kklxdm = tab?.kklxdm ?: it.kklxdm, xkkzId = tab?.xkkzId.orEmpty())
+        }.distinctBy { it.identity }
         SelectionStatus(
-            open = true,
+            open = root.optBoolean("is_open", true),
             courses = courses,
             message = if (courses.isEmpty()) "没有查询到课程" else "共 ${courses.size} 门课",
+            page = page,
+            hasMore = rows.length() >= 50,
         )
     }
 
@@ -296,6 +344,20 @@ class GrabApiClient(
             .put("kch_id", kchId)
             .put("kcmc", courseName)
         operation(request("/api/courses/add", body), "选课")
+    }
+
+    suspend fun choose(course: SelectionCourse, klass: TeachingClass): OperationResult = withContext(Dispatchers.IO) {
+        requireSession()
+        val body = JSONObject().put("jxb_id", klass.jxbId).put("do_jxb_id", klass.doJxbId)
+            .put("kch_id", course.kchId).put("kklxdm", course.kklxdm).put("kcmc", course.name)
+        operation(request("/api/courses/add", body), "选课")
+    }
+
+    suspend fun drop(course: ChosenCourse): OperationResult = withContext(Dispatchers.IO) {
+        requireSession()
+        val body = JSONObject().put("jxb_id", course.jxbId).put("do_jxb_id", course.doJxbId)
+            .put("kch_id", course.kchId)
+        operation(request("/api/courses/drop", body), "退课")
     }
 
     suspend fun drop(
@@ -350,8 +412,9 @@ class GrabApiClient(
             .put("jxb_id", klass.jxbId)
             .put("do_jxb_id", klass.doJxbId)
             .put("kch_id", course.kchId)
-            .put("kklxdm", "")
-            .put("jxbzls", "0")
+            .put("kklxdm", course.kklxdm)
+            .put("jxbzls", klass.jxbzls)
+            .put("rules", JSONObject.NULL)
             .put("teacher_name", klass.teacher)
             .put("credit", klass.credit)
             .put(
@@ -411,7 +474,7 @@ class GrabApiClient(
         if (cookie.isBlank()) throw JwxtSessionExpiredException("还没登录教务助手，先到「我的 → 教务系统」登录")
     }
 
-    private fun request(path: String, body: JSONObject? = null): JSONObject {
+    private fun request(path: String, body: JSONObject? = null, lineSelection: Boolean = false): JSONObject {
         val connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
             requestMethod = if (body == null) "GET" else "POST"
             connectTimeout = 10_000
@@ -431,11 +494,15 @@ class GrabApiClient(
                 connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             }
             val code = connection.responseCode
-            if (code in 300..399 || code == 401 || code == 403) {
+            if (code in 300..399 || code == 401 || (code == 403 && !lineSelection)) {
                 throw JwxtSessionExpiredException("教务助手登录状态已失效，请重新登录")
             }
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (lineSelection && code in listOf(400, 403)) {
+                return runCatching { JSONObject(text).put("success", false) }
+                    .getOrElse { throw JwxtException("切换线路失败") }
+            }
             if (code !in 200..299) {
                 throw JwxtException("教务助手返回 HTTP $code ${text.take(80)}".trim())
             }

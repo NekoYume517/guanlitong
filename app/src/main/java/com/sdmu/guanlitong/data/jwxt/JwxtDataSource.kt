@@ -50,6 +50,19 @@ interface JwxtDataSource {
 
     suspend fun queryCourses(keyword: String): SelectionStatus
 
+    suspend fun selectionTabs(): List<SelectionTab> = emptyList()
+    suspend fun selectionLines(): SelectionLines = SelectionLines()
+    suspend fun selectLine(line: String): OperationResult = OperationResult(false, "当前来源不支持线路切换")
+
+    /** 下拉刷新时丢弃入口页与 Display 的旧上下文，重新读取当前选课批次开关。 */
+    fun refreshSelectionContext() {}
+    suspend fun queryCourses(keyword: String, tab: SelectionTab?, page: Int): SelectionStatus =
+        queryCourses(keyword)
+    suspend fun choose(course: SelectionCourse, klass: TeachingClass): OperationResult =
+        choose(course.kchId, klass.doJxbId.ifBlank { klass.jxbId }, course.name)
+    suspend fun drop(course: ChosenCourse): OperationResult =
+        drop(course.kchId, course.doJxbId.ifBlank { course.jxbId })
+
     suspend fun classes(course: SelectionCourse): List<TeachingClass>
 
     suspend fun fetchChosen(): List<ChosenCourse>
@@ -144,6 +157,16 @@ private class OfficialJwxtDataSource(
 
     override suspend fun queryCourses(keyword: String): SelectionStatus = api.queryCourses(keyword)
 
+    override suspend fun selectionTabs(): List<SelectionTab> = api.selectionTabs()
+
+    override fun refreshSelectionContext() = api.invalidateSelectionContext()
+
+    override suspend fun queryCourses(keyword: String, tab: SelectionTab?, page: Int): SelectionStatus =
+        api.queryCourses(keyword, tab, page)
+
+    override suspend fun choose(course: SelectionCourse, klass: TeachingClass): OperationResult =
+        api.choose(course, klass)
+
     override suspend fun classes(course: SelectionCourse): List<TeachingClass> = api.classes(course)
 
     override suspend fun fetchChosen(): List<ChosenCourse> = api.fetchChosen()
@@ -161,6 +184,14 @@ private class OfficialJwxtDataSource(
 private class GrabJwxtDataSource(baseUrl: String, cookie: String) : JwxtDataSource {
 
     private val api = GrabApiClient(baseUrl, cookie)
+
+    override suspend fun selectionTabs() = api.selectionTabs()
+    override suspend fun selectionLines() = api.selectionLines()
+    override suspend fun selectLine(line: String) = api.selectLine(line)
+    override suspend fun queryCourses(keyword: String, tab: SelectionTab?, page: Int) =
+        api.queryCourses(keyword, tab, page)
+    override suspend fun choose(course: SelectionCourse, klass: TeachingClass) = api.choose(course, klass)
+    override suspend fun drop(course: ChosenCourse) = api.drop(course)
 
     override suspend fun fetchTimetable(xnm: String, xqm: String): Timetable =
         api.fetchTimetable(xnm, xqm)
@@ -253,6 +284,15 @@ private class ReloginJwxtDataSource(
     private val recreate: (String) -> JwxtDataSource?,
 ) : JwxtDataSource {
 
+    override suspend fun selectionTabs() = guard { it.selectionTabs() }
+    override suspend fun selectionLines() = guard { it.selectionLines() }
+    override fun refreshSelectionContext() = delegate.refreshSelectionContext()
+    override suspend fun selectLine(line: String) = delegate.selectLine(line)
+    override suspend fun queryCourses(keyword: String, tab: SelectionTab?, page: Int) =
+        guard { it.queryCourses(keyword, tab, page) }
+    override suspend fun choose(course: SelectionCourse, klass: TeachingClass) = delegate.choose(course, klass)
+    override suspend fun drop(course: ChosenCourse) = delegate.drop(course)
+
     private suspend fun <T> guard(block: suspend (JwxtDataSource) -> T): T = try {
         block(delegate)
     } catch (e: JwxtSessionExpiredException) {
@@ -334,7 +374,7 @@ private class ReloginJwxtDataSource(
     override suspend fun createTask(
         course: SelectionCourse,
         klass: TeachingClass,
-    ): OperationResult = guard { it.createTask(course, klass) }
+    ): OperationResult = delegate.createTask(course, klass)
 
     override suspend fun cancelTask(taskId: Int): OperationResult = guard { it.cancelTask(taskId) }
 

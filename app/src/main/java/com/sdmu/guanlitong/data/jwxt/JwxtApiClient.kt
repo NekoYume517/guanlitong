@@ -72,9 +72,15 @@ data class TeachingClass(
     val credit: String,
     val type: String,
     val campus: String,
+    val jxbzls: String = "0",
+    val weeks: String = "",
+    val examTime: String = "",
+    val teachingMode: String = "",
+    val nature: String = "",
+    val explicitCanSelect: Boolean? = null,
 ) {
-    val canSelect: Boolean =
-        capacity == null || capacity <= 0 || (selected ?: 0) < capacity
+    val canSelect: Boolean = explicitCanSelect ?:
+        (capacity == null || capacity <= 0 || (selected ?: 0) < capacity)
 }
 
 data class SelectionCourse(
@@ -85,7 +91,11 @@ data class SelectionCourse(
     val cxbj: String,
     val fxbj: String,
     val classes: List<TeachingClass> = emptyList(),
-)
+    val kklxdm: String = "",
+    val xkkzId: String = "",
+) {
+    val identity: List<String> get() = listOf(kklxdm, xkkzId, kchId, cxbj, fxbj)
+}
 
 data class ChosenCourse(
     val kchId: String,
@@ -103,6 +113,8 @@ data class SelectionStatus(
     val open: Boolean,
     val courses: List<SelectionCourse>,
     val message: String,
+    val page: Int = 1,
+    val hasMore: Boolean = false,
 )
 
 data class OperationResult(val success: Boolean, val message: String)
@@ -171,44 +183,147 @@ class JwxtApiClient(
 
     /** 选课入口参数；同一个 [JwxtApiClient] 实例内缓存，避免重复 GET 打乱会话。 */
     private var selectionParams: Map<String, String>? = null
+    private var selectionIndexHtml: String? = null
+    private var selectionTabsCache: List<SelectionTab>? = null
+
+    /** 按 kklxdm 缓存的 Display 上下文；每次查询前连同入口页参数整份清空，重新读取批次开关。 */
+    private val displayContexts = linkedMapOf<String, Map<String, String>>()
+
+    /** 清空选课上下文；下拉刷新或批次变化后必须重新读取入口页与 Display，不能沿用旧开关。 */
+    fun invalidateSelectionContext() {
+        selectionParams = null
+        selectionIndexHtml = null
+        selectionTabsCache = null
+        displayContexts.clear()
+    }
 
     suspend fun selectionOpen(): Boolean = withContext(Dispatchers.IO) {
         requireSession()
         indexParams()["iskxk"] == "1"
     }
 
-    suspend fun queryCourses(keyword: String): SelectionStatus = withContext(Dispatchers.IO) {
+    suspend fun selectionTabs(): List<SelectionTab> = withContext(Dispatchers.IO) {
+        requireSession()
+        selectionTabsCache?.let { return@withContext it }
+        val html = indexHtml()
+        val tabs = parseSelectionTabsHtml(html)
+        selectionTabsCache = tabs
+        tabs
+    }
+
+    suspend fun queryCourses(keyword: String): SelectionStatus =
+        queryCourses(keyword, selectionTabs().firstOrNull(), 1)
+
+    suspend fun queryCourses(
+        keyword: String,
+        tab: SelectionTab?,
+        page: Int,
+    ): SelectionStatus = withContext(Dispatchers.IO) {
         requireSession()
         val p = indexParams()
         if (p["iskxk"] != "1") {
             return@withContext SelectionStatus(false, emptyList(), "当前不在选课时间")
         }
-        val payload = selectionQueryPayload(p).apply {
-            put("filter_list[0]", keyword)
-            put("kspage", "0")
-            put("jspage", "100")
+        val selected = tab ?: selectionTabs().firstOrNull()
+        val display = selected?.let { displayContext(it) }.orEmpty()
+        val payload = linkedMapOf<String, String>()
+        p.forEach { (key, value) -> if (value.isNotBlank()) payload[key] = value }
+        display.forEach { (key, value) -> if (value.isNotBlank()) payload[key] = value }
+        val (kspage, jspage) = selectionPageRange(page)
+        payload["filter_list[0]"] = keyword
+        payload["kspage"] = kspage.toString()
+        payload["jspage"] = jspage.toString()
+        selected?.let {
+            payload["xkkz_id"] = it.xkkzId
+            payload["kklxdm"] = it.kklxdm
+            if (it.controlOrder.isNotBlank()) payload["xkkz_xh"] = it.controlOrder
         }
+        payload.putIfAbsent("xkkz_id", p.def("xkkz_id"))
+        payload.putIfAbsent("kklxdm", p.def("kklxdm"))
+        payload.putIfAbsent("xkkz_xh", p.def("xkkz_xh"))
+        payload["gnmkdm"] = GNMKDM
+        payload["rwlx"] = payload.def("rwlx", "2")
+        payload["xklc"] = payload.def("xklc", "1")
+        payload["xkly"] = payload.def("xkly", "0")
         val text = request(
             url = "$baseUrl/xsxk/zzxkyzb_cxZzxkYzbPartDisplay.html",
             body = form(payload),
             referer = menuReferer,
         )
-        if (text.trim() == "0") {
-            return@withContext SelectionStatus(true, emptyList(), "教务系统拒绝了查询（可能是选课批次已结束）")
+        val root = runCatching { JSONObject(text.trim()) }.getOrNull()
+        if (text.trim() == "0" || (root != null && root.str("flag") == "0" &&
+                (root.optJSONArray("tmpList")?.length() ?: 0) == 0)
+        ) {
+            val message = root?.str("msg", "message").orEmpty()
+                .ifBlank { "教务系统拒绝了查询（可能是选课批次已结束）" }
+            return@withContext SelectionStatus(true, emptyList(), message, page, false)
         }
-        val root = runCatching { JSONObject(text) }.getOrNull()
-            ?: return@withContext SelectionStatus(true, emptyList(), "教务系统返回了无法识别的内容")
+        if (root == null) {
+            return@withContext SelectionStatus(true, emptyList(), "教务系统返回了无法识别的内容", page, false)
+        }
         val courses = parseSelectionCourses(root.optJSONArray("tmpList") ?: JSONArray())
+            .map { it.copy(kklxdm = selected?.kklxdm ?: it.kklxdm, xkkzId = selected?.xkkzId.orEmpty()) }
+            .distinctBy { it.identity }
         SelectionStatus(
             open = true,
             courses = courses,
             message = if (courses.isEmpty()) "没有查询到课程" else "共 ${courses.size} 门课",
+            page = page,
+            hasMore = courses.size >= 50,
         )
+    }
+
+    /**
+     * 入口页 + 该类型的 Display 页一起决定的选课上下文。
+     *
+     * Display 页的 hidden 字段每门课都一样，按 kklxdm 复用，切类型时再取。
+     */
+    private fun displayContext(tab: SelectionTab): Map<String, String> {
+        displayContexts[tab.kklxdm]?.let { return it }
+        val body = linkedMapOf(
+            "xkkz_id" to tab.xkkzId,
+            "kklxdm" to tab.kklxdm,
+            "xszxzt" to indexParams().def("xszxzt"),
+            "njdm_id" to tab.njdm.ifBlank { indexParams().def("njdm_id") },
+            "zyh_id" to tab.zyh.ifBlank { indexParams().def("zyh_id") },
+            "xkkz_xh" to tab.controlOrder,
+            "kspage" to "0",
+            "jspage" to "0",
+            "gnmkdm" to GNMKDM,
+        )
+        val html = request(
+            url = "$baseUrl/xsxk/zzxkyzb_cxZzxkYzbDisplay.html",
+            body = form(body),
+            referer = menuReferer,
+        )
+        val fields = parseHiddenFields(html)
+        displayContexts[tab.kklxdm] = fields
+        return fields
+    }
+
+    private suspend fun tabOf(course: SelectionCourse): SelectionTab? {
+        val tabs = selectionTabs()
+        return tabs.firstOrNull {
+            it.kklxdm == course.kklxdm && (course.xkkzId.isBlank() || it.xkkzId == course.xkkzId)
+        } ?: tabs.firstOrNull { it.kklxdm == course.kklxdm }
+    }
+
+    private fun indexHtml(): String {
+        selectionIndexHtml?.let { return it }
+        val html = request(
+            url = "$baseUrl/xsxk/zzxkyzb_cxZzxkYzbIndex.html?gnmkdm=N253512&layout=default",
+            body = null,
+            referer = menuReferer,
+        )
+        selectionIndexHtml = html
+        return html
     }
 
     suspend fun classes(course: SelectionCourse): List<TeachingClass> = withContext(Dispatchers.IO) {
         requireSession()
         val p = indexParams()
+        val tab = tabOf(course)
+        val display = tab?.let { displayContext(it) }.orEmpty()
         val payload = linkedMapOf(
             "searchInput" to "",
             "rwlx" to p.def("rwlx", "2"),
@@ -248,24 +363,39 @@ class JwxtApiClient(
             "rlkz" to p.def("rlkz"),
             "cdrlkz" to p.def("cdrlkz"),
             "rlzlkz" to p.def("rlzlkz"),
-            "kklxdm" to p.def("kklxdm"),
+            "kklxdm" to (course.kklxdm.ifBlank { p.def("kklxdm") }),
             "kch_id" to course.kchId,
             "jxbzcxskg" to p.def("jxbzcxskg"),
             "xklc" to p.def("xklc"),
-            "xkkz_id" to p.def("xkkz_id"),
+            "xkkz_id" to (course.xkkzId.ifBlank { p.def("xkkz_id") }),
             "cxbj" to course.cxbj,
             "fxbj" to course.fxbj,
         )
+        display.forEach { (key, value) -> if (value.isNotBlank()) payload[key] = value }
+        payload["searchInput"] = ""
+        payload["kklxdm"] = course.kklxdm.ifBlank { p.def("kklxdm") }
+        payload["kch_id"] = course.kchId
+        payload["xkkz_id"] = course.xkkzId.ifBlank { p.def("xkkz_id") }
+        payload["cxbj"] = course.cxbj
+        payload["fxbj"] = course.fxbj
+        payload["dzm"] = ""
+        payload["adzxk"] = display.def("adzxk", "0")
+        payload["gnmkdm"] = GNMKDM
+        // 许可串即使为空也要显式发送：服务器把它与 xkkz_id/kklxdm 做配对校验。
+        payload["xkkz_xh"] = tab?.controlOrder?.takeIf { it.isNotBlank() } ?: p.def("xkkz_xh")
         val text = request(
             url = "$baseUrl/xsxk/zzxkyzbjk_cxJxbWithKchZzxkYzb.html",
             body = form(payload),
             referer = menuReferer,
         )
+        if (text.trim() == "0" || text.trim() == "null") {
+            throw JwxtException("教学班没加载出来，选课批次或许可串可能已失效，请刷新重试")
+        }
         val root = runCatching { JSONObject(text) }.getOrNull()
         val array = when {
             text.trim().startsWith("[") -> JSONArray(text)
             root != null -> root.optJSONArray("items") ?: JSONArray()
-            else -> JSONArray()
+            else -> throw JwxtException("教务系统返回了无法识别的教学班数据")
         }
         return@withContext parseTeachingClasses(array)
     }
@@ -296,6 +426,50 @@ class JwxtApiClient(
             ?: JSONArray()
         return@withContext parseChosenRows(array)
     }
+
+    suspend fun choose(course: SelectionCourse, klass: TeachingClass): OperationResult =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                requireSession()
+                val p = indexParams()
+                if (p["iskxk"] != "1") return@runCatching OperationResult(false, "当前不在选课时间")
+                val tab = tabOf(course)
+                val display = tab?.let { displayContext(it) }.orEmpty()
+                val rlkz = display.def("rlkz", p.def("rlkz", "0"))
+                val cdrlkz = display.def("cdrlkz", p.def("cdrlkz", "0"))
+                val rlzlkz = display.def("rlzlkz", p.def("rlzlkz", "0"))
+                val payload = linkedMapOf<String, String>()
+                display.forEach { (key, value) -> if (value.isNotBlank()) payload[key] = value }
+                p.forEach { (key, value) -> if (value.isNotBlank()) payload.putIfAbsent(key, value) }
+                payload["kcmc"] = course.name
+                payload["kch_id"] = course.kchId
+                payload["jxb_ids"] = klass.doJxbId.ifBlank { klass.jxbId }
+                payload["rwlx"] = display.def("rwlx", p.def("rwlx", "2"))
+                payload["rlkz"] = rlkz
+                payload["cdrlkz"] = cdrlkz
+                payload["rlzlkz"] = rlzlkz
+                payload["sxbj"] = if (rlkz == "1" || cdrlkz == "1" || rlzlkz == "1") "1" else "0"
+                payload["xxkbj"] = display.def("xxkbj", p.def("xxkbj", "0"))
+                payload["cxbj"] = course.cxbj.ifBlank { display.def("cxbj", "0") }
+                payload["xkkz_id"] = course.xkkzId.ifBlank { tab?.xkkzId ?: p.def("xkkz_id") }
+                payload["kklxdm"] = course.kklxdm.ifBlank { tab?.kklxdm ?: p.def("kklxdm") }
+                payload["njdm_id"] = tab?.njdm?.ifBlank { p.def("njdm_id") } ?: p.def("njdm_id")
+                payload["zyh_id"] = tab?.zyh?.ifBlank { p.def("zyh_id") } ?: p.def("zyh_id")
+                payload["xklc"] = display.def("xklc", p.def("xklc", "1"))
+                payload["xkxnm"] = display.def("xkxnm", p.def("xkxnm"))
+                payload["xkxqm"] = display.def("xkxqm", p.def("xkxqm"))
+                payload["qz"] = display.def("qz", "0")
+                payload["qzz"] = display.def("qzz", "0")
+                payload["jcxx_id"] = ""
+                payload["xkkz_xh"] = tab?.controlOrder?.takeIf { it.isNotBlank() } ?: p.def("xkkz_xh")
+                val text = request(
+                    url = "$baseUrl/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html?gnmkdm=N253512",
+                    body = form(payload),
+                    referer = menuReferer,
+                )
+                parseOperation(text, "选课")
+            }.getOrElse { OperationResult(false, operationErrorMessage(it, "选课失败，请稍后重试")) }
+        }
 
     suspend fun choose(
         kchId: String,
@@ -350,7 +524,7 @@ class JwxtApiClient(
     ): OperationResult = withContext(Dispatchers.IO) {
         runCatching {
             requireSession()
-            selectionParams = null
+            invalidateSelectionContext()
             val p = indexParams()
             if (p["iskxk"] != "1") return@runCatching OperationResult(false, "当前不在选课时间")
             runCatching {
@@ -387,11 +561,7 @@ class JwxtApiClient(
 
     private fun indexParams(): Map<String, String> {
         selectionParams?.let { return it }
-        val html = request(
-            url = "$baseUrl/xsxk/zzxkyzb_cxZzxkYzbIndex.html?gnmkdm=N253512&layout=default",
-            body = null,
-            referer = menuReferer,
-        )
+        val html = indexHtml()
         val params = linkedMapOf(
             "iskxk" to hidden(html, "iskxk"),
             "csrftoken" to hidden(html, "csrftoken"),
@@ -401,6 +571,7 @@ class JwxtApiClient(
             "kklxmc" to hidden(html, "firstKklxmc"),
             "njdm_id" to hidden(html, "firstNjdmId"),
             "zyh_id" to hidden(html, "firstZyhId"),
+            "xkkz_xh" to hidden(html, "firstXkkzXh").ifBlank { hidden(html, "xkkz_xh") },
             "xkxnm" to hidden(html, "xkxnm"),
             "xkxqm" to hidden(html, "xkxqm"),
             "xszxzt" to hidden(html, "xszxzt"),
@@ -843,6 +1014,8 @@ class JwxtApiClient(
                 ?: fallback
             else -> "操作失败，请检查网络后重试"
         }
+
+        private const val GNMKDM = "N253512"
 
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
