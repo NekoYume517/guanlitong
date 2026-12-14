@@ -65,10 +65,10 @@ android {
             }
         }
         release {
-            // 发布包只带 ARM 原生库：x86/x86_64 的 onnxruntime 加起来约 43MB，
-            // 模拟器有 ARM 转译可以照常跑，去掉后安装包明显变小。
-            // debug 包不限制，MuMu 这类 x86 模拟器调试时仍可直装。
-            ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+            // 发布包只带 arm64-v8a 原生库：x86/x86_64 的 onnxruntime 加起来约 43MB，
+            // armeabi-v7a 的又占 5.7MB，minSdk 26 的 32 位设备几乎绝迹。
+            // 模拟器有 ARM 转译可以照常跑；debug 包不限制，MuMu 这类 x86 模拟器可直装。
+            ndk { abiFilters += "arm64-v8a" }
             // R8 收缩 + 混淆：插件 dex 由 DexClassLoader 在运行时加载，R8 看不到其中的
             // 符号引用，契约包与宿主共享运行时必须在 proguard-rules.pro 里保持原名。
             isMinifyEnabled = true
