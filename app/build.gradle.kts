@@ -42,6 +42,8 @@ android {
         versionCode = 32
         versionName = "1.7.0"
         buildConfigField("String", "RATING_API_BASE", "\"$ratingApiBaseLiteral\"")
+        // 只保留中英两种语言资源，避免依赖库带进来的其他语言打包进 APK。
+        resourceConfigurations += listOf("zh", "en")
     }
 
     signingConfigs {
@@ -151,8 +153,10 @@ dependencies {
         version { strictly(libs.versions.glance.get()) }
     }
 
-    // 教务系统验证码识别：ddddocr 的 common_old.onnx 模型，离线跑在本机。
-    implementation(libs.onnxruntime.android)
+    // 教务系统验证码识别：本地自编译的 ONNX Runtime 最小构建（只含 CRNN 需要的算子，
+    // arm64 单架构，1.3MB），模型也换成了 ORT 格式；官方包四个 ABI 加起来 20MB+。
+    // 重新构建方法见 docs/ort-minimal-build.md。
+    implementation(files("libs/onnxruntime-android-minimal.aar"))
 
     // 一卡通付款码的二维码生成，完全离线。
     implementation(libs.zxing.core)

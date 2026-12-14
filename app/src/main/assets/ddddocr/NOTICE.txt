@@ -10,6 +10,10 @@ alphanumeric characters (class dimension 8210 -> 63); charset.json lists only
 those characters. Trimming only removes unused output rows, inference for the
 kept characters is unchanged.
 
+The trimmed model is converted to ONNX Runtime's ORT format (common_old.ort)
+with a fixed-level optimization pass; outputs are identical to the ONNX model
+(verified on 100 synthetic captchas).
+
 ddddocr is licensed under the MIT License.
 
 The model is used offline on-device for login captcha recognition.

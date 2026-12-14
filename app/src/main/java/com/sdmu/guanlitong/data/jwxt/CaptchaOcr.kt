@@ -18,7 +18,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * 验证码识别：离线跑 ddddocr 的 `common_old.onnx`（CRNN + CTC）。
+ * 验证码识别：离线跑 ddddocr 的 `common_old.ort`（CRNN + CTC，ORT 格式）。
  *
  * 与 ddddocr Python 版保持一致：
  * 1. 按高度 64 等比缩放，转灰度；
@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
 object CaptchaOcr {
 
     private const val CAPTCHA_LENGTH = 6
-    private const val MODEL_ASSET = "ddddocr/common_old.onnx"
+    private const val MODEL_ASSET = "ddddocr/common_old.ort"
     private const val CHARSET_ASSET = "ddddocr/charset.json"
     private const val INPUT_NAME = "input1"
     private const val TARGET_HEIGHT = 64
@@ -73,7 +73,7 @@ object CaptchaOcr {
         }
     }
 
-    /** 首次使用时加载 13MB 模型；之后复用同一个 session。 */
+    /** 首次使用时加载 5MB 的 ORT 格式模型；之后复用同一个 session。 */
     private fun ensureSession(context: Context): OrtSession? {
         session?.let { return it }
         synchronized(this) {
