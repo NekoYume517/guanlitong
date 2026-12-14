@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-25T16:25:23Z",
-  "updated_at": "2026-12-14T08:52:05Z",
+  "updated_at": "2026-12-14T11:20:09Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -47,9 +47,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "85b8ee1bbe34c03234621ee9d442336d62908eae5a510bfa13dd263049576312",
-      "size": 452842,
-      "normalized_sha256": "85b8ee1bbe34c03234621ee9d442336d62908eae5a510bfa13dd263049576312"
+      "sha256": "73e235d1674a6bcfb64acada64ca16fc04f2ad52d1f93e66be8379a52d452f5d",
+      "size": 453442,
+      "normalized_sha256": "73e235d1674a6bcfb64acada64ca16fc04f2ad52d1f93e66be8379a52d452f5d"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -65,9 +65,9 @@
     },
     "app/build.gradle.kts": {
       "role": "index",
-      "sha256": "25db88e2e3c6540211bb2a6b94750f42ddb6062d91f95e002334dcb50470ce36",
-      "size": 6520,
-      "normalized_sha256": "9292bdeb6598f126abe91bd7a3f9cb81e6d005ad17fafcffd30b4145d69e2d3c"
+      "sha256": "11c5e882979b46bf7c61c14966c228ab09006f8a59e7b71c8e447213a63a5f69",
+      "size": 6885,
+      "normalized_sha256": "3bec7003721bde9a019a58249ffb7cb35655a2ab35161df5cb37af94d0eb286e"
     },
     "app/proguard-rules.pro": {
       "role": "index",
@@ -119,9 +119,9 @@
     },
     "app/src/main/assets/ddddocr/NOTICE.txt": {
       "role": "index",
-      "sha256": "325e3ed5e9cd9096dc8d9cf6ea02b21cfd708ce0ba70f1a3c3a8ef8b1f816d79",
-      "size": 578,
-      "normalized_sha256": "325e3ed5e9cd9096dc8d9cf6ea02b21cfd708ce0ba70f1a3c3a8ef8b1f816d79"
+      "sha256": "9374f048272078c7cbb31b879bb6c57ff11085536304f4c8764e4afa99d9c1a5",
+      "size": 772,
+      "normalized_sha256": "9374f048272078c7cbb31b879bb6c57ff11085536304f4c8764e4afa99d9c1a5"
     },
     "app/src/main/assets/ddddocr/charset.json": {
       "role": "index",
@@ -755,9 +755,9 @@
     },
     "app/src/main/java/com/sdmu/guanlitong/data/jwxt/CaptchaOcr.kt": {
       "role": "index",
-      "sha256": "48447d8343e0bc55e99dd6f2e7727c1b50cd2e38fb7407c548817f6cf263f1cb",
-      "size": 5753,
-      "normalized_sha256": "48447d8343e0bc55e99dd6f2e7727c1b50cd2e38fb7407c548817f6cf263f1cb"
+      "sha256": "4a25966d7976ad6b7f4b3cf16dc69afee654a3e92d5fdebad477f9e5060a02b4",
+      "size": 5777,
+      "normalized_sha256": "4a25966d7976ad6b7f4b3cf16dc69afee654a3e92d5fdebad477f9e5060a02b4"
     },
     "app/src/main/java/com/sdmu/guanlitong/data/jwxt/GrabApiClient.kt": {
       "role": "index",
@@ -4322,6 +4322,12 @@
       "sha256": "59083dffa5781e030f5c91eefe23a45f1cf85994237c264f677d5a1b36da25df",
       "size": 12367,
       "normalized_sha256": "59083dffa5781e030f5c91eefe23a45f1cf85994237c264f677d5a1b36da25df"
+    },
+    "docs/ort-minimal-build.md": {
+      "role": "index",
+      "sha256": "c174b2be4a73a7daed0e5576bd7f8b0f4224e503ad04f4d7d49a94d84f7a3273",
+      "size": 3501,
+      "normalized_sha256": "c174b2be4a73a7daed0e5576bd7f8b0f4224e503ad04f4d7d49a94d84f7a3273"
     },
     "docs/plugin-adb-testing.md": {
       "role": "index",
