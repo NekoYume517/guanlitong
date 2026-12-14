@@ -134,6 +134,70 @@
       "accept": "",
       "commit": "",
       "note": "已知差异：周表按周日起算、校历按周一起算，周日那一列可能差一周。需要登录态下对比服务端字段才能确认，不要凭推算改。"
+    },
+    {
+      "id": "N3",
+      "title": "教务助手选课完整适配",
+      "type": "task",
+      "status": "check",
+      "goal": "对齐网页版选课协议并交付默认展开、类型与线路切换及抢课任务",
+      "contract": "1.教务助手选课按 tabs 的 kklxdm 与 xkkz_id 配对查询 search_full 并支持分页；2.课程默认展开且正确展示班级、教师、校区、周次与满额状态；3.线路按 lines/select 协议显式切换，auto 交后端选择，不自动重放外部写操作；4.选退课及抢课任务保留两种教学班ID、类型和jxbzls，操作单飞且仅服务端明确成功记录完成；5.搜索、类型、线路、账号切换不串旧请求与旧教学班，取消上抛，失败可重试；6.使用统一登录门和现有M3E组件；7.真实凭据不进源码测试日志路由缓存；8.assembleDebug与testDebugUnitTest通过，真机登录与真实写操作留给用户确认",
+      "files": [
+        "app/src/main/java/com/sdmu/guanlitong/data/jwxt/GrabApiClient.kt",
+        "app/src/main/java/com/sdmu/guanlitong/data/jwxt/JwxtApiClient.kt",
+        "app/src/main/java/com/sdmu/guanlitong/data/jwxt/JwxtDataSource.kt",
+        "app/src/main/java/com/sdmu/guanlitong/data/jwxt/JwxtParsing.kt",
+        "app/src/main/java/com/sdmu/guanlitong/data/jwxt/JwxtSelection.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/jwxt/JwxtDataScreens.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/jwxt/JwxtSelectionScreen.kt",
+        "app/src/test/java/com/sdmu/guanlitong/data/jwxt/GrabSelectionTest.kt",
+        "app/src/test/java/com/sdmu/guanlitong/data/jwxt/GrabSelectionApiTest.kt"
+      ],
+      "readonly": [
+        "docs/arch.md",
+        "AGENTS.md",
+        "app/src/main/java/com/sdmu/guanlitong/data/jwxt/JwxtSource.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/page/PageContents.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/theme/Dimens.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/components/TabGroup.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/components/LoginRequired.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/components/TransientFeedback.kt"
+      ],
+      "deps": [],
+      "accept": "cmd.exe /c gradlew.bat assembleDebug testDebugUnitTest",
+      "commit": "",
+      "note": "复核·N3(opus)通过：契约15/15，P1无；已补满页50条hasMore用例并修正重复断言；用户未授权commit，done需commit，保持待提交。证据.graph/evidence/N3/。",
+      "parent": "G1"
+    },
+    {
+      "id": "N4",
+      "title": "官方教务选课同口径适配",
+      "type": "task",
+      "status": "align",
+      "goal": "让官方教务选课具备类型标签、分页、默认展开与类型内教学班/选课参数",
+      "contract": "1.官方选课从入口页解析 tab_kklx_* 标签及各自 xkkz_xh，kklxdm/xkkz_id 成对使用；2.查询前按所选标签 POST Display 合并 hidden 开关字段，PartDisplay 使用 kspage/jspage 分页（每页50），返回 hasMore 与本页课程；3.教学班展开使用所选标签的 Display 上下文与 xkkz_xh，课程 kklxdm/xkkzId 随课程模型传递；4.选课请求使用课程所属标签的 xkkz_id/kklxdm/xkkz_xh 与 do_jxb_id，旧无标签调用回退首个标签；5.官方无多线路与抢课任务，保持不展示相应入口；6.页面复用现有默认展开、搜索、类型切换与登录门，不新增另一套UI；7.纯解析与分页映射可JVM单测，虚构HTML/JSON，不联网；8.assembleDebug与testDebugUnitTest通过",
+      "files": [
+        "app/src/main/java/com/sdmu/guanlitong/data/jwxt/JwxtApiClient.kt",
+        "app/src/main/java/com/sdmu/guanlitong/data/jwxt/JwxtParsing.kt",
+        "app/src/main/java/com/sdmu/guanlitong/data/jwxt/JwxtDataSource.kt",
+        "app/src/test/java/com/sdmu/guanlitong/data/jwxt/OfficialSelectionTest.kt",
+        "app/src/test/java/com/sdmu/guanlitong/data/jwxt/OfficialSelectionApiTest.kt"
+      ],
+      "readonly": [
+        "docs/arch.md",
+        "AGENTS.md",
+        "app/src/main/java/com/sdmu/guanlitong/data/jwxt/GrabApiClient.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/jwxt/JwxtSelectionScreen.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/jwxt/JwxtDataScreens.kt",
+        "app/src/main/java/com/sdmu/guanlitong/ui/components/LoginRequired.kt"
+      ],
+      "deps": [
+        "N3"
+      ],
+      "accept": "",
+      "commit": "",
+      "note": "实现完成；复核提出 P2 缓存失效/gnmkdm/教学班失败吞掉/单门拖垮整页/输入清空已修；最终 --rerun-tasks 1613 tests 0 failures。N3未commit，图状态暂为align。证据.graph/evidence/N4/。",
+      "parent": "N3"
     }
   ]
 }
