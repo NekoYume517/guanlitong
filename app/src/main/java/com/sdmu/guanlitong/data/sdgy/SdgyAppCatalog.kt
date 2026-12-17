@@ -55,6 +55,7 @@ object SdgyAppCatalog {
         SdgyNativeTool(SdgyPage.Pay, "一卡通付款码", "余额 · 付款码"),
         SdgyNativeTool(SdgyPage.Power, "宿舍用电", "剩余电量 · 近 14 天用量"),
         SdgyNativeTool(SdgyPage.Shot, "请销假", "生成申请图片"),
+        SdgyNativeTool(SdgyPage.Dpxt, "督评评教", "评教任务 · 一键评教"),
     )
 
     /** 解析 `api/app/list` 解密后的 JSON；兼容正文直接是数组或对象包一层 DATA。 */
@@ -170,7 +171,9 @@ object SdgyAppCatalog {
 
     /** 官方列表里已有的原生页面不再重复，缺的补进「原生工具」分组。 */
     fun withNativeTools(groups: List<SdgyAppGroup>): List<SdgyAppGroup> {
-        val present = groups.flatMap { it.apps }.mapNotNull { it.nativePage }.toSet()
+        // 服务端条目往往只在解析时识别出原生页（nativePage 字段为空），
+        // 必须用 resolvedNativePage 判重，否则会给官方条目再补一个重复入口。
+        val present = groups.flatMap { it.apps }.mapNotNull { it.resolvedNativePage }.toSet()
         val missing = nativeTools.filter { it.page !in present }
         if (missing.isEmpty()) return groups
         val apps = missing.map { tool ->
@@ -255,6 +258,7 @@ object SdgyAppCatalog {
                 SdgyPage.Pay
             id == "native_shot" || name.contains("请销假生成器") -> SdgyPage.Shot
             id == "native_power" || name.contains("宿舍用电") -> SdgyPage.Power
+            id == "dpxt" || id == "native_dpxt" || name.contains("督评") -> SdgyPage.Dpxt
             id == "common_freeclassroom" || id == "native_freeclassroom" ||
                 name.trim().equals("空闲教室", ignoreCase = true) -> SdgyPage.FreeClassroom
             id == "schoolcalendar" || id == "native_schoolcalendar" ||

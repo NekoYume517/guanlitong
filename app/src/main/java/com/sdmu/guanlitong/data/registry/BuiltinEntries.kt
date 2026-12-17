@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.ShoppingBag
@@ -300,6 +301,14 @@ internal object BuiltinEntries {
             subtitle = "生成申请图片",
             icon = Icons.Outlined.EditNote,
             action = FeatureAction.Sdgy(SdgyPage.Shot),
+        ),
+        ServiceFeature(
+            id = "sdgy.dpxt",
+            serviceId = "sdgy",
+            title = "督评评教",
+            subtitle = "评教任务 · 一键评教",
+            icon = Icons.Outlined.RateReview,
+            action = FeatureAction.Sdgy(SdgyPage.Dpxt),
         ),
         ServiceFeature(
             id = "pu.activities",

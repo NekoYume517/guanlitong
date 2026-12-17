@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.ElectricalServices
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
@@ -740,6 +741,7 @@ private fun SdgyPage.icon(): ImageVector = when (this) {
     SdgyPage.Hub -> Icons.Outlined.Search
     SdgyPage.FreeClassroom -> Icons.Outlined.MeetingRoom
     SdgyPage.SchoolCalendar -> Icons.Outlined.CalendarMonth
+    SdgyPage.Dpxt -> Icons.Outlined.RateReview
 }
 
 private fun toast(context: Context, text: String) {

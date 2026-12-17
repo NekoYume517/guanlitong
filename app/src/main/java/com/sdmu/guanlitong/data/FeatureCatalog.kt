@@ -19,7 +19,7 @@ enum class JwxtPage {
 }
 
 /** 山管app 内置的原生页面。 */
-enum class SdgyPage { Hub, Timetable, Pay, Power, Shot, FreeClassroom, SchoolCalendar }
+enum class SdgyPage { Hub, Timetable, Pay, Power, Shot, FreeClassroom, SchoolCalendar, Dpxt }
 
 /** 第二课堂内置的原生页面。 */
 enum class PuPage { Activities, Mine, Credit, Friends, PersonalCode, Scan, SignCode }

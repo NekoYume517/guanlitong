@@ -76,6 +76,7 @@ import com.sdmu.guanlitong.ui.cx.CxSignScreen
 import com.sdmu.guanlitong.ui.cx.CxSignSettingsScreen
 import com.sdmu.guanlitong.ui.cx.CxStudyDetailScreen
 import com.sdmu.guanlitong.ui.cx.CxWorkAnswerScreen
+import com.sdmu.guanlitong.ui.dpxt.DpxtEvalScreen
 import com.sdmu.guanlitong.ui.jwxt.JwxtAcademicScreen
 import com.sdmu.guanlitong.ui.jwxt.JwxtExamsScreen
 import com.sdmu.guanlitong.ui.jwxt.JwxtGradesScreen
@@ -649,6 +650,10 @@ fun SdgyPageRoute(page: SdgyPage, nav: PageNavigator) {
         )
         SdgyPage.SchoolCalendar -> SdgySchoolCalendarScreen(onBack = { nav.back() })
         SdgyPage.Shot -> SdgyShotScreen(onBack = { nav.back() })
+        SdgyPage.Dpxt -> DpxtEvalScreen(
+            onBack = { nav.back() },
+            onOpenAccount = { nav.open(Routes.account("sdgy")) },
+        )
     }
 }
 
