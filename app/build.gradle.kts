@@ -39,8 +39,8 @@ android {
         applicationId = "com.sdmu.guanlitong"
         minSdk = 26
         targetSdk = 36
-        versionCode = 32
-        versionName = "1.7.0"
+        versionCode = 33
+        versionName = "1.7.1"
         buildConfigField("String", "RATING_API_BASE", "\"$ratingApiBaseLiteral\"")
         // 只保留中英两种语言资源，避免依赖库带进来的其他语言打包进 APK。
         resourceConfigurations += listOf("zh", "en")
