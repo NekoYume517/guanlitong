@@ -250,6 +250,7 @@ object PageScreens {
                     appId = query["appId"].orEmpty(),
                     lx = query["lx"] ?: "2",
                     handle = query["key"].orEmpty(),
+                    expand = query["expand"] == "1",
                     nav = nav,
                 )
             } }

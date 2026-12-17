@@ -1,6 +1,5 @@
 package com.sdmu.guanlitong.ui.dpxt
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.AlertDialog
@@ -32,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -53,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sdmu.guanlitong.data.AccountStore
@@ -63,10 +63,12 @@ import com.sdmu.guanlitong.data.dpxt.DpxtException
 import com.sdmu.guanlitong.data.dpxt.DpxtScoring
 import com.sdmu.guanlitong.data.dpxt.DpxtSemester
 import com.sdmu.guanlitong.data.dpxt.DpxtTask
+import com.sdmu.guanlitong.data.jwxt.SelectOption
 import com.sdmu.guanlitong.data.sdgy.SdgyWebAuth
 import com.sdmu.guanlitong.ui.components.CenteredLoading
 import com.sdmu.guanlitong.ui.components.CenteredMessage
 import com.sdmu.guanlitong.ui.components.LoginRequired
+import com.sdmu.guanlitong.ui.jwxt.JwxtSemesterTabs
 import com.sdmu.guanlitong.ui.sdgy.SdgyScaffold
 import com.sdmu.guanlitong.ui.sdgy.rememberSdgyRepository
 import com.sdmu.guanlitong.ui.sdgy.sdgyMessage
@@ -82,13 +84,15 @@ import kotlin.random.Random
  * 流程：山管免密登录 → springboard("dpxt") 换票 → 无界面 WebView 拦 `/api/yidongduan`
  * 拿 JWT → 拉任务/课程 → 选课 + 评分 → 二次确认后逐门提交并回报结果。
  *
- * 未登录山管时走统一登录门；督评系统在校园内网，连不上时提示「可能需要校园网」。
+ * 未登录山管时走统一登录门；督评系统在校园内网，连不上时明确提示连接校园网。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DpxtEvalScreen(
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
+    /** 打开内置网页页（复用山管 WebView 免登），参数为换票地址。 */
+    onOpenBrowser: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -100,6 +104,7 @@ fun DpxtEvalScreen(
 
     var semester by rememberSaveable { mutableStateOf(DpxtSemester.current()) }
     var jwt by remember { mutableStateOf<String?>(null) }
+    var springboardUrl by remember { mutableStateOf("") }
     var catcher by remember { mutableStateOf<CatcherRequest?>(null) }
     var acquiring by remember { mutableStateOf(false) }
     var acquireError by remember { mutableStateOf<String?>(null) }
@@ -116,8 +121,8 @@ fun DpxtEvalScreen(
 
     var scoringDraft by remember { mutableStateOf<List<Int>?>(null) }
     var confirming by remember { mutableStateOf<List<Int>?>(null) }
-    var submitting by remember { mutableStateOf(false) }
-    var results by remember { mutableStateOf<List<Pair<DpxtCourse, Boolean>>?>(null) }
+    var batch by remember { mutableStateOf<BatchState?>(null) }
+    var resultDialog by remember { mutableStateOf<List<BatchItem>?>(null) }
 
     // 退出登录后清空所有会话态。
     LaunchedEffect(loggedIn) {
@@ -126,6 +131,7 @@ fun DpxtEvalScreen(
             catcher = null
             acquiring = false
             acquireError = null
+            batch = null
         }
     }
 
@@ -144,6 +150,7 @@ fun DpxtEvalScreen(
                     )
                 }
             }
+            springboardUrl = request.springboardUrl
             catcher = request
         } catch (e: CancellationException) {
             throw e
@@ -205,50 +212,108 @@ fun DpxtEvalScreen(
         }
     }
 
-    fun submit(scores: List<Int>) {
+    /** 从当前进度继续提交；暂停后再次调用即可继续剩余课程。 */
+    fun launchBatch() {
         val token = jwt ?: return
-        val target = courses.filter { !it.rated && it.xspjId in selected }
-        if (target.isEmpty()) return
-        submitting = true
+        val current = batch ?: return
+        if (current.running) return
+        batch = current.copy(running = true, pauseRequested = false)
         scope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                val api = DpxtClient(token)
-                val list = mutableListOf<Pair<DpxtCourse, Boolean>>()
-                var expired = false
-                for (index in target.indices) {
-                    val course = target[index]
+            val api = DpxtClient(token)
+            while (true) {
+                val state = batch ?: return@launch
+                if (state.pauseRequested) break
+                val course = state.remaining.firstOrNull() ?: break
+                val scores = state.scores
+                val (item, expired) = withContext(Dispatchers.IO) {
                     try {
-                        list += course to api.submit(course, scores, semester)
+                        val ok = api.submit(course, scores, semester)
+                        BatchItem(
+                            course,
+                            if (ok) BatchOutcome.Success else BatchOutcome.Failed,
+                        ) to false
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: DpxtException) {
                         if (e.kind == DpxtException.Kind.TokenExpired) {
-                            for (rest in index until target.size) list += target[rest] to false
-                            expired = true
-                            break
+                            BatchItem(course, BatchOutcome.NotSubmitted) to true
+                        } else {
+                            BatchItem(course, BatchOutcome.Failed) to false
                         }
-                        list += course to false
+                    } catch (e: Throwable) {
+                        BatchItem(course, BatchOutcome.Failed) to false
                     }
                 }
-                list to expired
+                val latest = batch ?: return@launch
+                batch = latest.copy(
+                    results = latest.results + item,
+                    tokenExpired = latest.tokenExpired || expired,
+                )
+                if (expired) break
             }
-            submitting = false
-            results = outcome.first
-            if (outcome.second) {
-                jwt = null
-                tokenRetry++
-                acquireError = "提交时登录态失效，剩余课程请重试"
-            } else {
-                reload++
+            val finalState = batch ?: return@launch
+            when {
+                finalState.tokenExpired -> {
+                    resultDialog = finalState.courses.map { course ->
+                        finalState.results.firstOrNull { it.course.xspjId == course.xspjId }
+                            ?: BatchItem(course, BatchOutcome.NotSubmitted)
+                    }
+                    batch = null
+                    jwt = null
+                    tokenRetry++
+                    acquireError = "提交时登录态失效，剩余课程请重试"
+                }
+
+                finalState.remaining.isEmpty() -> {
+                    resultDialog = finalState.courses.map { course ->
+                        finalState.results.first { it.course.xspjId == course.xspjId }
+                    }
+                    batch = null
+                    reload++
+                }
+
+                // 用户点了暂停：保留进度与选择，等待「继续提交」。
+                else -> batch = finalState.copy(running = false, pauseRequested = false)
             }
         }
     }
+
+    fun startNewBatch(scores: List<Int>) {
+        val target = courses.filter { !it.rated && it.xspjId in selected }
+        if (target.isEmpty() || batch != null) return
+        batch = BatchState(scores = scores, courses = target)
+        launchBatch()
+    }
+
+    fun stopBatch() {
+        val current = batch ?: return
+        if (current.running) return
+        resultDialog = current.courses.map { course ->
+            current.results.firstOrNull { it.course.xspjId == course.xspjId }
+                ?: BatchItem(course, BatchOutcome.NotSubmitted)
+        }
+        batch = null
+        reload++
+    }
+
+    val submitting = batch?.running == true
 
     SdgyScaffold(
         title = "督评评教",
         onBack = onBack,
         modifier = modifier,
         actions = {
+            IconButton(
+                onClick = {
+                    val target = springboardUrl
+                    if (target.isNotBlank()) onOpenBrowser(target)
+                },
+                enabled = springboardUrl.isNotBlank(),
+            ) {
+                Icon(Icons.Outlined.OpenInBrowser, contentDescription = "浏览器打开")
+            }
             if (jwt != null) {
-                IconButton(onClick = { reload++ }, enabled = !loading && !submitting) {
+                IconButton(onClick = { reload++ }, enabled = !loading && batch == null) {
                     Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
                 }
             }
@@ -305,10 +370,14 @@ fun DpxtEvalScreen(
                     onToggleCourse = { id ->
                         selected = if (id in selected) selected - id else selected + id
                     },
+                    toggleEnabled = batch == null,
                     loading = loading || loadingCourses,
                     error = error,
                     onRetry = { error = null; reload++ },
-                    submitting = submitting,
+                    batch = batch,
+                    onPauseBatch = { batch = batch?.copy(pauseRequested = true) },
+                    onResumeBatch = { launchBatch() },
+                    onStopBatch = { stopBatch() },
                     onSubmitClick = { scoringDraft = DpxtScoring.full() },
                 )
             }
@@ -345,7 +414,7 @@ fun DpxtEvalScreen(
                     onClick = {
                         val scoresToSubmit = scores
                         confirming = null
-                        submit(scoresToSubmit)
+                        startNewBatch(scoresToSubmit)
                     },
                 ) { Text("确认提交") }
             },
@@ -353,8 +422,8 @@ fun DpxtEvalScreen(
         )
     }
 
-    results?.let { list ->
-        DpxtResultDialog(list = list, onDismiss = { results = null })
+    resultDialog?.let { list ->
+        DpxtResultDialog(list = list, onDismiss = { resultDialog = null })
     }
 }
 
@@ -362,6 +431,29 @@ private data class CatcherRequest(
     val springboardUrl: String,
     val auth: SdgyWebAuth,
 )
+
+private enum class BatchOutcome { Success, Failed, NotSubmitted }
+
+private data class BatchItem(val course: DpxtCourse, val outcome: BatchOutcome)
+
+/** 一次批量提交的进度；暂停后保留 results，可继续提交剩余课程。 */
+private data class BatchState(
+    val scores: List<Int>,
+    val courses: List<DpxtCourse>,
+    val results: List<BatchItem> = emptyList(),
+    val running: Boolean = false,
+    val pauseRequested: Boolean = false,
+    val tokenExpired: Boolean = false,
+) {
+    val total: Int get() = courses.size
+    val done: Int get() = results.size
+    val remaining: List<DpxtCourse>
+        get() {
+            val finished = results.map { it.course.xspjId }.toSet()
+            return courses.filterNot { it.xspjId in finished }
+        }
+    val paused: Boolean get() = !running && !tokenExpired && remaining.isNotEmpty()
+}
 
 @Composable
 private fun DpxtBody(
@@ -373,50 +465,65 @@ private fun DpxtBody(
     courses: List<DpxtCourse>,
     selected: Set<String>,
     onToggleCourse: (String) -> Unit,
+    toggleEnabled: Boolean,
     loading: Boolean,
     error: String?,
     onRetry: () -> Unit,
-    submitting: Boolean,
+    batch: BatchState?,
+    onPauseBatch: () -> Unit,
+    onResumeBatch: () -> Unit,
+    onStopBatch: () -> Unit,
     onSubmitClick: () -> Unit,
 ) {
     val unrated = courses.count { !it.rated }
+    // 统一学期控件：以真实当前学期为锚点，包含前后若干学期。
+    val semesterOptions = remember(semester) {
+        val base = DpxtSemester.optionsAround(DpxtSemester.current())
+            .map { (code, label) -> SelectOption(code, label) }
+        if (base.any { it.value == semester }) {
+            base
+        } else {
+            listOf(SelectOption(semester, DpxtSemester.label(semester))) + base
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp),
+            Modifier.fillMaxWidth().padding(top = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DpxtSemester.options(semester).forEach { (code, label) ->
-                    FilterChip(
-                        selected = code == semester,
-                        onClick = { onSemesterChange(code) },
-                        label = { Text(label) },
-                    )
-                }
-            }
+            JwxtSemesterTabs(
+                options = semesterOptions,
+                selected = semester,
+                onSelect = onSemesterChange,
+                allLabel = "选择学期",
+                allowAll = false,
+            )
             if (tasks.size > 1) {
-                Text("评教任务", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    tasks.forEach { task ->
-                        AssistChip(
-                            onClick = { onTaskSelect(task.taskId) },
-                            label = {
-                                Text(
-                                    "${task.name.ifBlank { "评教任务" }} · 未评 ${task.pending}",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            leadingIcon = if (task.taskId == selectedTaskId) {
-                                { Text("✓") }
-                            } else null,
-                        )
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        "评教任务",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        tasks.forEach { task ->
+                            AssistChip(
+                                onClick = { onTaskSelect(task.taskId) },
+                                label = {
+                                    Text(
+                                        "${task.name.ifBlank { "评教任务" }} · 未评 ${task.pending}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                leadingIcon = if (task.taskId == selectedTaskId) {
+                                    { Text("✓") }
+                                } else null,
+                            )
+                        }
                     }
                 }
             }
@@ -464,12 +571,23 @@ private fun DpxtBody(
                         DpxtCourseCard(
                             course = course,
                             checked = course.xspjId in selected,
+                            enabled = toggleEnabled,
                             onToggle = { onToggleCourse(course.xspjId) },
                         )
                     }
                 }
-                if (unrated > 0) {
-                    Surface(tonalElevation = 3.dp, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
+                when {
+                    batch != null -> DpxtBatchPanel(
+                        batch = batch,
+                        onPause = onPauseBatch,
+                        onResume = onResumeBatch,
+                        onStop = onStopBatch,
+                    )
+                    unrated > 0 -> Surface(
+                        tonalElevation = 3.dp,
+                        shadowElevation = 8.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Row(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -482,14 +600,62 @@ private fun DpxtBody(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Button(
-                                onClick = onSubmitClick,
-                                enabled = selected.isNotEmpty() && !submitting,
-                            ) {
-                                Text(if (submitting) "提交中…" else "评分并提交")
+                            Button(onClick = onSubmitClick, enabled = selected.isNotEmpty()) {
+                                Text("评分并提交")
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DpxtBatchPanel(
+    batch: BatchState,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onStop: () -> Unit,
+) {
+    Surface(tonalElevation = 3.dp, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when {
+                        batch.running && batch.pauseRequested -> "正在暂停…"
+                        batch.running -> "正在提交…"
+                        batch.paused -> "已暂停"
+                        else -> "提交中"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("已完成 ${batch.done} / ${batch.total}", style = MaterialTheme.typography.labelLarge)
+            }
+            LinearProgressIndicator(
+                progress = { if (batch.total == 0) 0f else batch.done.toFloat() / batch.total },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (batch.paused) {
+                Text(
+                    "剩余 ${batch.remaining.size} 门未提交，可继续提交或结束并查看结果。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (batch.running) {
+                    TextButton(onClick = onPause, enabled = !batch.pauseRequested) {
+                        Text(if (batch.pauseRequested) "暂停中…" else "暂停")
+                    }
+                } else if (batch.paused) {
+                    TextButton(onClick = onStop) { Text("结束") }
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = onResume) { Text("继续提交") }
                 }
             }
         }
@@ -501,12 +667,13 @@ private fun DpxtBody(
 private fun DpxtCourseCard(
     course: DpxtCourse,
     checked: Boolean,
+    enabled: Boolean,
     onToggle: () -> Unit,
 ) {
     Card(
-        onClick = { if (!course.rated) onToggle() },
+        onClick = { if (!course.rated && enabled) onToggle() },
         modifier = Modifier.fillMaxWidth(),
-        enabled = !course.rated,
+        enabled = !course.rated && enabled,
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (course.rated) {
@@ -548,7 +715,11 @@ private fun DpxtCourseCard(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.error,
                 )
-                Checkbox(checked = checked, onCheckedChange = { onToggle() })
+                Checkbox(
+                    checked = checked,
+                    onCheckedChange = { if (enabled) onToggle() },
+                    enabled = enabled,
+                )
             }
         }
     }
@@ -615,7 +786,10 @@ private fun DpxtScoringSheet(
                 }
                 3 -> Column(Modifier.height(260.dp).verticalScroll(rememberScrollState())) {
                     DpxtScoring.ITEMS.forEachIndexed { index, text ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
                                 text,
                                 style = MaterialTheme.typography.bodySmall,
@@ -664,24 +838,44 @@ private fun DpxtScoringSheet(
 
 @Composable
 private fun DpxtResultDialog(
-    list: List<Pair<DpxtCourse, Boolean>>,
+    list: List<BatchItem>,
     onDismiss: () -> Unit,
 ) {
-    val ok = list.count { it.second }
+    val ok = list.count { it.outcome == BatchOutcome.Success }
+    val failed = list.count { it.outcome == BatchOutcome.Failed }
+    val skipped = list.count { it.outcome == BatchOutcome.NotSubmitted }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("提交结果 · 成功 $ok/${list.size}") },
         text = {
-            Column(Modifier.height(280.dp).verticalScroll(rememberScrollState())) {
-                list.forEach { (course, success) ->
+            Column(Modifier.height(300.dp).verticalScroll(rememberScrollState())) {
+                if (failed > 0 || skipped > 0) {
+                    Text(
+                        "失败 $failed · 未提交 $skipped",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                list.forEach { (course, outcome) ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Text(
-                            if (success) "✅" else "❌",
+                            when (outcome) {
+                                BatchOutcome.Success -> "✅"
+                                BatchOutcome.Failed -> "❌"
+                                BatchOutcome.NotSubmitted -> "⏸"
+                            },
                             modifier = Modifier.width(28.dp),
                         )
                         Text(
-                            course.name.ifBlank { "未命名课程" },
+                            course.name.ifBlank { "未命名课程" } +
+                                if (outcome == BatchOutcome.NotSubmitted) "（未提交）" else "",
                             style = MaterialTheme.typography.bodyMedium,
+                            color = if (outcome == BatchOutcome.NotSubmitted) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -696,7 +890,7 @@ private fun DpxtResultDialog(
 /** 把督评异常翻译成可操作提示，绝不把原始异常或协议细节交给用户。 */
 private fun Throwable.dpxtMessage(): String = when {
     this is DpxtException && kind == DpxtException.Kind.NeedCampusNetwork ->
-        "连不上督评系统，可能需要校园网：请连接校园 Wi-Fi 后重试"
+        "打不开，请连接校园网后重试"
     this is DpxtException && kind == DpxtException.Kind.TokenExpired ->
         "督评登录态已失效，请重试"
     this is DpxtException -> "督评系统暂时用不了，请稍后重试"

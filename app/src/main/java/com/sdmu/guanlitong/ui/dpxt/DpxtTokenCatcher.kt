@@ -79,7 +79,7 @@ fun DpxtTokenCatcher(
             delay(250)
             waited += 250
         }
-        if (!delivered[0]) latestOnError("没能拿到督评登录态")
+        if (!delivered[0]) latestOnError("打不开，请连接校园网后重试")
     }
 
     AndroidView(
@@ -130,7 +130,7 @@ fun DpxtTokenCatcher(
                         if (request?.isForMainFrame == true && !delivered[0] &&
                             error?.errorCode != -3
                         ) {
-                            latestOnError("页面打不开，可能需要校园网")
+                            latestOnError("打不开，请连接校园网后重试")
                         }
                     }
                 }

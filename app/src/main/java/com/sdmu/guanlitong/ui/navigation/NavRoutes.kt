@@ -237,9 +237,16 @@ object Routes {
      * 山管网页容器：原始 URL 可能带 token，进内存暂存（[WebRequests]），
      * 路由只带标题、应用 id、受控的 `lx` 与句柄。
      */
-    fun web(title: String, appId: String, lx: String, handle: String): String =
+    fun web(
+        title: String,
+        appId: String,
+        lx: String,
+        handle: String,
+        expand: Boolean = false,
+    ): String =
         "$WEB?title=${encodeComponent(title)}&appId=${encodeComponent(appId)}" +
-            "&lx=${encodeComponent(lx)}&key=${encodeComponent(handle)}"
+            "&lx=${encodeComponent(lx)}&key=${encodeComponent(handle)}" +
+            if (expand) "&expand=1" else ""
 
     /** 插件页面路由；参数不拼进路由，走 Intent extras/内存句柄。 */
     fun pluginPage(pluginId: String, pageId: String): String =

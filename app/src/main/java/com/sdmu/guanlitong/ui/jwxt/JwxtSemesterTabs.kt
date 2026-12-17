@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun JwxtSemesterTabs(
+fun JwxtSemesterTabs(
     options: List<SelectOption>,
     selected: String,
     onSelect: (String) -> Unit,
@@ -59,6 +59,8 @@ internal fun JwxtSemesterTabs(
     showAllWhenEmpty: Boolean = false,
     /** 课表这类「空值=当前学期」的页面：面板不再单独显示空白行，改用带圆点的当前学期行。 */
     allIsCurrent: Boolean = false,
+    /** 没有「全部学期」语义的页面（如督评）关闭这一行，避免选出一个空学期。 */
+    allowAll: Boolean = true,
     /** 当前学期代码，用于在面板里标记和去重；默认按上海时区算。 */
     currentKey: String = JwxtSemesters.currentKey(),
 ) {
@@ -121,7 +123,7 @@ internal fun JwxtSemesterTabs(
                 )
                 LazyColumn {
                     // 课表的空选中值就是「当前学期」，不再额外列一条重复的空白行。
-                    if (!allIsCurrent) {
+                    if (allowAll && !allIsCurrent) {
                         item(key = "all") {
                             TermRow(
                                 label = allLabel,

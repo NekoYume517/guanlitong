@@ -653,6 +653,18 @@ fun SdgyPageRoute(page: SdgyPage, nav: PageNavigator) {
         SdgyPage.Dpxt -> DpxtEvalScreen(
             onBack = { nav.back() },
             onOpenAccount = { nav.open(Routes.account("sdgy")) },
+            onOpenBrowser = { url ->
+                // 复用山管内置网页页：换票地址作为目标，WebView 自带 webAuth 免登；expand 强制撑开题目容器。
+                nav.open(
+                    Routes.web(
+                        title = "督评评教",
+                        appId = "dpxt",
+                        lx = "4",
+                        handle = WebRequests.put(url),
+                        expand = true,
+                    ),
+                )
+            },
         )
     }
 }
@@ -669,7 +681,14 @@ fun SdgyClassroomDetailPage(handle: String, nav: PageNavigator) {
 }
 
 @Composable
-fun WebPage(title: String, appId: String, lx: String, handle: String, nav: PageNavigator) {
+fun WebPage(
+    title: String,
+    appId: String,
+    lx: String,
+    handle: String,
+    nav: PageNavigator,
+    expand: Boolean = false,
+) {
     val url = WebRequests.peek(handle)
     if (url.isNullOrBlank()) {
         // 句柄丢失：不能拿空 URL 调 webAuth/springboard，回来源。
@@ -677,7 +696,14 @@ fun WebPage(title: String, appId: String, lx: String, handle: String, nav: PageN
         return
     }
     ReleasePayloadOnDestroy(handle) { WebRequests.remove(handle) }
-    SdgyWebScreen(title = title, appId = appId, url = url, lx = lx, onBack = { nav.back() })
+    SdgyWebScreen(
+        title = title,
+        appId = appId,
+        url = url,
+        lx = lx,
+        onBack = { nav.back() },
+        forceExpand = expand,
+    )
 }
 
 // ── 口袋校园 ─────────────────────────────────────────────────

@@ -68,6 +68,8 @@ fun SdgyWebScreen(
     lx: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 部分页面（如督评）用固定高度/滚动容器布局，在 WebView 里会算错高度；开启后强制撑开。 */
+    forceExpand: Boolean = false,
 ) {
     val repository = rememberSdgyRepository()
     val context = LocalContext.current
@@ -162,6 +164,7 @@ fun SdgyWebScreen(
                         auth = auth,
                         onBack = onBack,
                         onUrlChanged = { currentUrl = it },
+                        forceExpand = forceExpand,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -177,6 +180,7 @@ private fun SdgyWebView(
     auth: SdgyWebAuth?,
     onBack: () -> Unit,
     onUrlChanged: (String) -> Unit,
+    forceExpand: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -224,7 +228,8 @@ private fun SdgyWebView(
                         domStorageEnabled = true
                         databaseEnabled = true
                         useWideViewPort = true
-                        loadWithOverviewMode = true
+                        // 督评页用固定高度布局，overview 缩放会让中间题目算错高度，改为 100% 初始缩放。
+                        loadWithOverviewMode = !forceExpand
                         builtInZoomControls = true
                         displayZoomControls = false
                         mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
@@ -239,6 +244,7 @@ private fun SdgyWebView(
                     }
                     CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    if (forceExpand) setInitialScale(100)
 
                     webViewClient = object : WebViewClient() {
                         override fun onPageStarted(
@@ -251,6 +257,7 @@ private fun SdgyWebView(
                             pageError = null
                             url?.let(onUrlChanged)
                             canGoBack = view?.canGoBack() == true
+                            if (forceExpand) view?.evaluateJavascript(FORCE_EXPAND_SCRIPT, null)
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
@@ -260,6 +267,7 @@ private fun SdgyWebView(
                             url?.let(onUrlChanged)
                             canGoBack = view?.canGoBack() == true
                             if (auth != null) applyWebCookies(auth, target)
+                            if (forceExpand) view?.evaluateJavascript(FORCE_EXPAND_SCRIPT, null)
                         }
 
                         override fun doUpdateVisitedHistory(
@@ -410,3 +418,36 @@ private fun applyWebCookies(auth: SdgyWebAuth, target: String) {
     }
     manager.flush()
 }
+
+/**
+ * 强制撑开页面：部分页面（督评）依赖「固定高度 + overflow 滚动容器」布局，
+ * WebView 里容器高度会被算成 0，中间的题目被裁掉。这里只放宽 html/body 的
+ * 高度与滚动，并把高度受限的滚动容器改成 auto，不动 position，避免顶栏/底栏错位。
+ */
+private const val FORCE_EXPAND_SCRIPT = """
+(function(){
+  if (window.__gltForceExpand) return;
+  // onPageStarted 时新文档可能还没解析出 head，先不置幂等标记，等 onPageFinished 再注入。
+  if (!document.head) return;
+  window.__gltForceExpand = true;
+  var style = document.createElement('style');
+  style.textContent = 'html,body{height:auto!important;min-height:100%!important;overflow-y:auto!important}';
+  document.head.appendChild(style);
+  var nodes = document.querySelectorAll('body *');
+  for (var i = 0; i < nodes.length; i++) {
+    var el = nodes[i];
+    var cs = window.getComputedStyle(el);
+    var oy = cs.overflowY;
+    if ((oy === 'hidden' || oy === 'auto' || oy === 'scroll') &&
+        el.scrollHeight > el.clientHeight + 4) {
+      el.style.height = 'auto';
+      el.style.maxHeight = 'none';
+      el.style.overflowY = 'visible';
+    }
+    if (cs.contentVisibility === 'auto' || cs.contentVisibility === 'hidden') {
+      el.style.contentVisibility = 'visible';
+    }
+  }
+  window.dispatchEvent(new Event('resize'));
+})();
+"""

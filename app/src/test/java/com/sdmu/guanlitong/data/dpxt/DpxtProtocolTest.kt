@@ -220,6 +220,27 @@ class DpxtProtocolTest {
         assertEquals("请选择学期", DpxtSemester.display(""))
     }
 
+    @Test fun nextSemesterFlipsTermThenAdvancesYear() {
+        assertEquals("2026-2027-2", DpxtSemester.next("2026-2027-1"))
+        assertEquals("2027-2028-1", DpxtSemester.next("2026-2027-2"))
+        // 无法识别的代码原样返回。
+        assertEquals("x", DpxtSemester.next("x"))
+    }
+
+    @Test fun optionsAroundIncludesOneFutureAndPastSemesters() {
+        val codes = DpxtSemester.optionsAround("2026-2027-1", before = 3, after = 1)
+            .map { it.first }
+        assertEquals(
+            listOf("2026-2027-2", "2026-2027-1", "2025-2026-2", "2025-2026-1", "2024-2025-2"),
+            codes,
+        )
+        // 显示名来自统一格式化。
+        assertEquals(
+            "2026-2027学年 第二学期",
+            DpxtSemester.optionsAround("2026-2027-1", before = 0, after = 1).first().second,
+        )
+    }
+
     @Test fun payloadJsonIsSerializable() {
         // 确保组装出的 JSON 可以直接 toString 再解析（发送前的最后一步）。
         val payload = DpxtParsing.buildSavePayload(

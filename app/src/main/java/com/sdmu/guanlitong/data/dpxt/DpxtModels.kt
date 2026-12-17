@@ -277,6 +277,19 @@ object DpxtSemester {
         }
     }
 
+    /** 下一个学期代码；无法识别时返回自身。 */
+    fun next(code: String): String {
+        val parts = code.split('-')
+        if (parts.size != 3) return code
+        val start = parts[0].toIntOrNull() ?: return code
+        val end = parts[1].toIntOrNull() ?: (start + 1)
+        return when (parts[2]) {
+            "1" -> "$start-$end-2"
+            "2" -> "${start + 1}-${end + 1}-1"
+            else -> code
+        }
+    }
+
     /** 当前学期起向前共 [count] 个选项，返回 (code, 显示名)。 */
     fun options(
         currentCode: String = current(),
@@ -288,6 +301,27 @@ object DpxtSemester {
             if (out.containsKey(code)) return@repeat
             out[code] = label(code)
             code = previous(code)
+        }
+        return out.map { it.key to it.value }
+    }
+
+    /**
+     * 以 [code] 为中心，包含之后 [after] 个学期与之前 [before] 个学期，
+     * 按「新 → 旧」排列，供统一学期选择控件使用。
+     */
+    fun optionsAround(
+        code: String = current(),
+        before: Int = 3,
+        after: Int = 1,
+    ): List<Pair<String, String>> {
+        var top = code
+        repeat(after.coerceAtLeast(0)) { top = next(top) }
+        val out = LinkedHashMap<String, String>()
+        var cursor = top
+        repeat(after.coerceAtLeast(0) + before.coerceAtLeast(0) + 1) {
+            if (out.containsKey(cursor)) return@repeat
+            out[cursor] = label(cursor)
+            cursor = previous(cursor)
         }
         return out.map { it.key to it.value }
     }
