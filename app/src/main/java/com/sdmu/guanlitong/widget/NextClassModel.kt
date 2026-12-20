@@ -82,20 +82,11 @@ fun upcomingClasses(
     limit: Int = 5,
 ): List<UpcomingClass> {
     val today = now.toLocalDate()
-    val baseDate = if (cachedAt > 0) {
-        Instant.ofEpochMilli(cachedAt).atZone(CampusZone).toLocalDate()
-    } else {
-        today
-    }
-    val baseMonday = baseDate.minusDays((baseDate.dayOfWeek.value - 1).toLong())
-    fun weekOf(date: LocalDate): Int {
-        val monday = date.minusDays((date.dayOfWeek.value - 1).toLong())
-        return timetable.currentWeek + ChronoUnit.WEEKS.between(baseMonday, monday).toInt()
-    }
+    // 以周次表日期为准算周次；周次表缺失时 weekOf 会退回缓存里的 currentWeek。
     val result = mutableListOf<UpcomingClass>()
     for (offset in 0L..6L) {
         val date = today.plusDays(offset)
-        val courses = timetable.coursesInWeek(weekOf(date))
+        val courses = timetable.coursesInWeek(timetable.weekOf(date))
             .filter { it.dayOfWeek == date.dayOfWeek.value }
             .sortedBy { it.startPeriod }
         for (course in courses) {
@@ -150,14 +141,18 @@ fun formatClock(time: LocalTime): String = String.format(Locale.CHINA, "%02d:%02
  * 缓存学期已经结束（超出课表给出的周数）、或还没开学时返回 null，调用方不要伪造周次。
  */
 fun teachingWeek(timetable: Timetable, cachedAt: Long, now: LocalDate): Int? {
-    val baseDate = if (cachedAt > 0) {
-        Instant.ofEpochMilli(cachedAt).atZone(CampusZone).toLocalDate()
+    val week = if (timetable.weeks.isNotEmpty()) {
+        timetable.weekOf(now)
     } else {
-        now
+        val baseDate = if (cachedAt > 0) {
+            Instant.ofEpochMilli(cachedAt).atZone(CampusZone).toLocalDate()
+        } else {
+            now
+        }
+        val baseMonday = baseDate.minusDays((baseDate.dayOfWeek.value - 1).toLong())
+        val monday = now.minusDays((now.dayOfWeek.value - 1).toLong())
+        timetable.currentWeek + ChronoUnit.WEEKS.between(baseMonday, monday).toInt()
     }
-    val baseMonday = baseDate.minusDays((baseDate.dayOfWeek.value - 1).toLong())
-    val monday = now.minusDays((now.dayOfWeek.value - 1).toLong())
-    val week = timetable.currentWeek + ChronoUnit.WEEKS.between(baseMonday, monday).toInt()
     if (week < 1) return null
     val totalWeeks = timetable.weeks.mapNotNull { it.zs.toIntOrNull() }.maxOrNull()
     if (totalWeeks != null && week > totalWeeks) return null

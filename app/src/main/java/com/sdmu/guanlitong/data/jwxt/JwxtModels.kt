@@ -1,5 +1,8 @@
 package com.sdmu.guanlitong.data.jwxt
 
+import java.time.LocalDate
+import java.time.ZoneId
+
 /** 教务系统的基础学期参数（来自课表首页预渲染字段）。 */
 data class SemesterMeta(
     val xnm: String,
@@ -55,6 +58,51 @@ data class Timetable(
 ) {
     fun coursesInWeek(week: Int): List<Course> =
         courses.filter { it.weeks.isEmpty() || week in it.weeks }
+
+    /**
+     * 按周次表的起止日期算指定日期属于第几周。
+     *
+     * 接口返回的 [currentWeek] 只在拉取当天准确，缓存跨周后概览与桌面小组件会差一周
+     * （例如课表页显示第 18 周、概览还停在第 17 周并误报「今天没课」）。有周次日期时
+     * 一律以日期为准，周次表缺失才退回 [currentWeek]。
+     */
+    fun weekOf(date: LocalDate = LocalDate.now(ZoneId.of("Asia/Shanghai"))): Int {
+        weeks.forEachIndexed { index, week ->
+            val start = parseWeekStart(week.zcrq) ?: return@forEachIndexed
+            if (!date.isBefore(start) && !date.isAfter(start.plusDays(6))) return index + 1
+        }
+        return currentWeek
+    }
+}
+
+/**
+ * 「非标准节次」的连堂课在教务系统里会被拆成多条 kbList（一节一条），
+ * 直接渲染会导致每一节都重复画一张卡片。这里把同一天、同课程信息且节次
+ * 相邻或重叠的条目合并成一个连续区间；中间隔着别的课或信息不同则不合并。
+ */
+fun mergeAdjacentCourses(courses: List<Course>): List<Course> {
+    if (courses.size < 2) return courses
+    val sorted = courses.sortedWith(
+        compareBy({ it.dayOfWeek }, { it.startPeriod }, { it.endPeriod }, { it.name }),
+    )
+    val result = ArrayList<Course>(sorted.size)
+    for (course in sorted) {
+        val last = result.lastOrNull()
+        if (last != null &&
+            last.dayOfWeek == course.dayOfWeek &&
+            last.name == course.name &&
+            last.teacher == course.teacher &&
+            last.room == course.room &&
+            last.className == course.className &&
+            last.weeks == course.weeks &&
+            course.startPeriod <= last.endPeriod + 1
+        ) {
+            result[result.lastIndex] = last.copy(endPeriod = maxOf(last.endPeriod, course.endPeriod))
+        } else {
+            result.add(course)
+        }
+    }
+    return result
 }
 
 /** 教务系统会话失效（Cookie 缺失、被重定向到登录页、返回登录 HTML）。 */

@@ -305,7 +305,8 @@ internal fun parseKbcxCourses(
             code = item.str("kch").ifBlank { item.str("kch_id") },
         )
     }
-    return courses.sortedWith(compareBy({ it.dayOfWeek }, { it.startPeriod }, { it.name }))
+    // 非标准节次的连堂课服务端会拆成一节一条，合并回连续区间，避免课表每节重复显示。
+    return mergeAdjacentCourses(courses)
 }
 
 internal fun parseKbcxHeaderDates(root: JSONObject): Map<Int, String> {

@@ -2220,7 +2220,7 @@ private fun SemesterWidget(
         when (size) {
             WidgetSize.Small -> {
                 Text(
-                    text = "第 ${timetable.currentWeek} 周",
+                    text = "第 ${timetable.weekOf()} 周",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -2236,7 +2236,7 @@ private fun SemesterWidget(
 
             WidgetSize.Medium -> {
                 Text(
-                    text = "${semesterLabel(timetable)} · 第 ${timetable.currentWeek} 周",
+                    text = "${semesterLabel(timetable)} · 第 ${timetable.weekOf()} 周",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                 )
@@ -2254,14 +2254,14 @@ private fun SemesterWidget(
 
             WidgetSize.Large -> {
                 Text(
-                    text = "${semesterLabel(timetable)} · 第 ${timetable.currentWeek} 周",
+                    text = "${semesterLabel(timetable)} · 第 ${timetable.weekOf()} 周",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                 )
                 Spacer(Modifier.height(12.dp))
                 WeekdayLoad(timetable)
                 Spacer(Modifier.height(12.dp))
-                val weekCourses = timetable.coursesInWeek(timetable.currentWeek)
+                val weekCourses = timetable.coursesInWeek(timetable.weekOf())
                 val updated = cached.savedAt
                     .takeIf { it > 0 }
                     ?.let { " · 更新于 ${formatUpdatedAt(it)}" }
@@ -2278,7 +2278,7 @@ private fun SemesterWidget(
 
 @Composable
 private fun WeekdayLoad(timetable: Timetable) {
-    val weekCourses = timetable.coursesInWeek(timetable.currentWeek)
+    val weekCourses = timetable.coursesInWeek(timetable.weekOf())
     val labels = listOf("一", "二", "三", "四", "五", "六", "日")
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -2615,7 +2615,7 @@ private fun DashedPlaceholder(modifier: Modifier = Modifier) {
 // ── 工具 ────────────────────────────────────────────────────
 
 private fun todayCourses(timetable: Timetable, today: LocalDate): List<Course> =
-    timetable.coursesInWeek(timetable.currentWeek)
+    timetable.coursesInWeek(timetable.weekOf(today))
         .filter { it.dayOfWeek == today.dayOfWeek.value }
         .sortedBy { it.startPeriod }
 

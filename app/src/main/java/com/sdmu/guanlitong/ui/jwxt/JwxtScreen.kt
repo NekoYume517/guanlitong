@@ -578,9 +578,12 @@ private fun TimetableContent(
     ratingSource: RatingSource,
     onOpenRating: (RatingCourseTarget) -> Unit,
 ) {
+    val today = remember { LocalDate.now(ZoneId.of("Asia/Shanghai")) }
+    // 缓存里的 currentWeek 可能停在拉取那一周，按周次日期重新算当前周。
+    val currentWeek = remember(timetable, today) { timetable.weekOf(today) }
     val hasWeeks = timetable.weeks.isNotEmpty()
     var selectedWeek by remember(timetable) {
-        mutableIntStateOf(if (hasWeeks) timetable.currentWeek else 0)
+        mutableIntStateOf(if (hasWeeks) currentWeek else 0)
     }
     var detail by remember { mutableStateOf<Course?>(null) }
 
@@ -590,7 +593,6 @@ private fun TimetableContent(
         timetable.coursesInWeek(selectedWeek)
     }
 
-    val today = remember { LocalDate.now(ZoneId.of("Asia/Shanghai")) }
     val weekStart = remember(timetable, selectedWeek) {
         timetable.weeks.getOrNull(selectedWeek - 1)?.let { parseWeekStart(it.zcrq) }
     }
@@ -638,7 +640,7 @@ private fun TimetableContent(
         SemesterHeader(
             timetable = timetable,
             selectedWeek = selectedWeek,
-            currentWeek = timetable.currentWeek,
+            currentWeek = currentWeek,
         )
 
         if (hasWeeks) {
@@ -646,7 +648,7 @@ private fun TimetableContent(
             WeekSelector(
                 weeks = timetable.weeks,
                 selectedWeek = selectedWeek,
-                currentWeek = timetable.currentWeek,
+                currentWeek = currentWeek,
                 onSelect = { selectedWeek = it },
             )
         }
@@ -663,7 +665,7 @@ private fun TimetableContent(
         if (weekCourses.isEmpty()) {
             Text(
                 text = if (hasWeeks) {
-                    if (selectedWeek == timetable.currentWeek) "本周没有课" else "第 $selectedWeek 周没有课"
+                    if (selectedWeek == currentWeek) "本周没有课" else "第 $selectedWeek 周没有课"
                 } else {
                     "本学期还没有课程"
                 },
@@ -683,7 +685,7 @@ private fun TimetableContent(
         CourseDetailDialog(
             course = course,
             jcTimes = timetable.jcTimes,
-            week = if (selectedWeek > 0) selectedWeek else timetable.currentWeek,
+            week = if (selectedWeek > 0) selectedWeek else currentWeek,
             onDismiss = { detail = null },
             onRate = {
                 detail = null

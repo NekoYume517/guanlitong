@@ -85,14 +85,8 @@ object DesktopData {
             ?: com.sdmu.guanlitong.data.sdgy.SdgyTimetableSource.toJwxtTimetable(context)
                 ?.let { com.sdmu.guanlitong.data.jwxt.CachedTimetable(it, 0L) }
         val now = LocalDateTime.now(CampusZone)
-        val baseDate = cached?.savedAt?.takeIf { it > 0 }?.let {
-            java.time.Instant.ofEpochMilli(it).atZone(CampusZone).toLocalDate()
-        } ?: now.toLocalDate()
-        val weekOffset = ChronoUnit.WEEKS.between(
-            baseDate.minusDays((baseDate.dayOfWeek.value - 1).toLong()),
-            now.toLocalDate().minusDays((now.dayOfWeek.value - 1).toLong()),
-        ).toInt()
-        val currentWeek = (cached?.timetable?.currentWeek ?: 1) + weekOffset
+        // 按周次表的起止日期算当前周，缓存跨周后也不会停在旧周导致「没课」。
+        val currentWeek = cached?.timetable?.weekOf(now.toLocalDate()) ?: 1
         val loggedIn = accounts[if (source == JwxtSource.Grab) "grab" else "jwxt"]?.loggedIn == true
         val cxSession = runCatching { CxCredStore(context).session }.getOrNull()
         val cxKey = cxSession?.let(::signAccountKey).orEmpty()
