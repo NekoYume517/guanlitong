@@ -21,6 +21,9 @@
 | ZXing Core | 3.5.3 | Apache-2.0 | 付款码等二维码生成 |
 | ZXing Android Embedded | 4.3.0 | Apache-2.0 | 扫一扫取景器 |
 | ONNX Runtime Android | 1.22.0 | MIT | 验证码识别模型推理 |
+| OkHttp | 4.12.0 | Apache-2.0 | 快递助手各平台协议客户端 |
+| kotlinx.serialization JSON | 1.8.1 | Apache-2.0 | 快递平台接口响应解析 |
+| AndroidX WebKit | 1.12.1 | Apache-2.0 | 顺丰极验本地资产页与请求代理 |
 | Kotlin / kotlinx.coroutines | 2.2.10 | Apache-2.0 | 语言与协程运行时 |
 
 ## 随 APK 分发的资源
@@ -29,6 +32,7 @@
 |---|---|---|
 | ddddocr 模型 `common_old.onnx`、`charset.json` | MIT | 来自 [sml2h3/ddddocr](https://github.com/sml2h3/ddddocr)，用于离线验证码识别；版权与来源见 `app/src/main/assets/ddddocr/NOTICE.txt` |
 | html2canvas 1.4.1 | MIT | 内嵌在 `app/src/main/assets/editor.html`，用于请销假离线编辑器的导出 |
+| 拼多多 anti-content JS 模块与顺丰极验页 | MIT | `app/src/main/assets/pdd/module_*.js`、`app/src/main/assets/sf_geetest.html`，改写自 [zzhouse666/nigong-HAUTers](https://github.com/zzhouse666/nigong-HAUTers)；五平台快递协议适配器（`data/express/pickup`）同样参考该项目并改写为管院通的存储与界面，原项目版权归 Youwu contributors 所有 |
 
 ## 仅用于测试
 
@@ -51,6 +55,7 @@
 - ONNX Runtime — Copyright (c) Microsoft Corporation
 - ddddocr — Copyright (c) 2021 sml2h3
 - html2canvas — Copyright (c) 2012 Niklas von Hertzen
+- nigong-HAUTers 快递协议适配与资源 — Copyright (c) 2026 Youwu contributors；多平台取件码与身份码思路参考 njpemo/MaShangQu-APP
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy

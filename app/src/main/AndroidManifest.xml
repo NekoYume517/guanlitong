@@ -128,6 +128,13 @@
             系统 task/Activity 栈负责返回与 Android 16 预测性返回动画。
             不写自定义窗口动画，不长期启用回调拦系统返回。
         -->
+        <!-- 快递助手：京东滑块 / 顺丰极验的纯 View WebView 承载页。 -->
+        <activity
+            android:name=".ui.express.CaptchaActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name=".ui.page.PageActivity"
             android:exported="false"
