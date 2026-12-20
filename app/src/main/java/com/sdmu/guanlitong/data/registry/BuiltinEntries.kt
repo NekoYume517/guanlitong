@@ -164,16 +164,16 @@ internal object BuiltinEntries {
         SchoolService(
             id = "express",
             name = "快递助手",
-            summary = "查询快递 · 查询取件码 · 出示身份码",
+            summary = "身份码 · 取件码一键直达",
             defaultUrl = "",
-            // 五平台账号各自登录，不依赖通用账密表单；在账号管理里作为独立登录渠道出现。
+            // 不登录也不联网：没有可配置地址，也不出现在账号管理里。
             loginMode = LoginMode.CREDENTIAL,
             icon = Icons.Outlined.LocalShipping,
             accent = Color(0xFF5B6ABF),
             configurable = false,
             requiresAccount = false,
             showInFeatures = true,
-            showInAccounts = true,
+            showInAccounts = false,
         ),
     )
 
@@ -446,40 +446,7 @@ internal object BuiltinEntries {
             icon = Icons.Outlined.Wifi,
             action = FeatureAction.Srun,
         ),
-        // 快递助手：五平台账号登录 + 独立页面（Routes.EXPRESS_PICKUP）。
-        ServiceFeature(
-            id = "express.hub",
-            serviceId = "express",
-            title = "快递助手",
-            subtitle = "查询快递 · 取件码 · 身份码",
-            icon = Icons.Outlined.LocalShipping,
-            action = FeatureAction.Route("express_pickup"),
-        ),
-        ServiceFeature(
-            id = "express.lookup",
-            serviceId = "express",
-            title = "查询快递",
-            subtitle = "按单号查物流与取件码",
-            icon = Icons.Outlined.QrCodeScanner,
-            action = FeatureAction.Route("express_pickup/Lookup"),
-        ),
-        ServiceFeature(
-            id = "express.pickup",
-            serviceId = "express",
-            title = "查询取件码",
-            subtitle = "单号 + 手机尾号查驿站取件码",
-            icon = Icons.Outlined.LocalShipping,
-            action = FeatureAction.Route("express_pickup/Lookup/pickup"),
-        ),
-        ServiceFeature(
-            id = "express.idcode",
-            serviceId = "express",
-            title = "出示身份码",
-            subtitle = "淘宝 · 拼多多 · 京东 · 顺丰 · 如意邻里",
-            icon = Icons.Outlined.QrCode2,
-            action = FeatureAction.Route("express_pickup/Identity"),
-        ),
-        // 快递助手快捷深链：平台、包名与深链全部集中在 ExpressLinks，这里只声明入口。
+        // 快递助手：平台、包名与深链全部集中在 ExpressLinks，这里只声明入口。
         ServiceFeature(
             id = "express.cainiao",
             serviceId = "express",

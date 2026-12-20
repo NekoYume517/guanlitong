@@ -25,8 +25,6 @@ object Routes {
     const val FEATURES = "features"
     const val ME = "me"
     const val ACCOUNT_MANAGEMENT = "account_management"
-    /** 快递助手独立页面：五平台登录、包裹与取件码、单号查询、身份码。 */
-    const val EXPRESS_PICKUP = "express_pickup"
     const val LLM_SETTINGS = "llm_settings"
     const val LLM_EDITOR = "llm_editor"
     const val DEEPSEEK_LOGIN = "deepseek_login"
@@ -92,9 +90,6 @@ object Routes {
 
     /** 根 Tab，顺序即底栏顺序。 */
     val roots: List<String> = listOf(OVERVIEW, FEATURES, ME)
-
-    /** 快递助手受控子页：Parcels / Lookup / Identity / Accounts，可选 Lookup/pickup。 */
-    val EXPRESS_PICKUP_TABS: Set<String> = setOf("Parcels", "Lookup", "Identity", "Accounts")
 
     fun accountManagement(): String = ACCOUNT_MANAGEMENT
 
@@ -302,7 +297,6 @@ object Routes {
             is Dest.Zhs -> FeatureAction.Zhs(dest.page)
             is Dest.Sportsyun -> FeatureAction.Sportsyun(dest.page)
             is Dest.Account -> FeatureAction.Account(dest.serviceId)
-            is Dest.ExpressPickup -> FeatureAction.Route(dest.route)
             Dest.SimpleSrun -> FeatureAction.Srun
             else -> null
         }
@@ -318,14 +312,6 @@ object Routes {
             ONBOARDING -> Dest.Simple(ONBOARDING).takeIf { segments.size == 1 }
             ABOUT -> Dest.Simple(ABOUT).takeIf { segments.size == 1 }
             ACCOUNT_MANAGEMENT -> Dest.Simple(ACCOUNT_MANAGEMENT).takeIf { segments.size == 1 }
-            EXPRESS_PICKUP -> when {
-                segments.size == 1 -> Dest.ExpressPickup("", null)
-                segments.size == 2 && segments[1] in EXPRESS_PICKUP_TABS ->
-                    Dest.ExpressPickup(segments[1], null)
-                segments.size == 3 && segments[1] == "Lookup" && segments[2] == "pickup" ->
-                    Dest.ExpressPickup("Lookup", "pickup")
-                else -> null
-            }
             LLM_SETTINGS -> Dest.Simple(LLM_SETTINGS).takeIf { segments.size == 1 }
             OVERVIEW -> Dest.Root.OVERVIEW.takeIf { segments.size == 1 }
             FEATURES -> Dest.Root.FEATURES.takeIf { segments.size == 1 }
@@ -461,16 +447,6 @@ sealed interface Dest {
 
     data class Account(val serviceId: String) : Dest {
         override val route: String get() = Routes.account(serviceId)
-    }
-
-    /** 快递助手独立页：tab 为受控子页名，focus=pickup 区分「查询取件码」入口。 */
-    data class ExpressPickup(val tab: String, val focus: String?) : Dest {
-        override val route: String
-            get() = buildString {
-                append(Routes.EXPRESS_PICKUP)
-                if (tab.isNotBlank()) append('/').append(tab)
-                if (!focus.isNullOrBlank()) append('/').append(focus)
-            }
     }
 
     data class ServiceWeb(val serviceId: String) : Dest {

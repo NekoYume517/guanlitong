@@ -161,12 +161,6 @@ dependencies {
     // 一卡通付款码的二维码生成，完全离线。
     implementation(libs.zxing.core)
 
-    // 快递助手：五平台官方协议直连（淘宝 MTOP、拼多多、京东、顺丰、如意邻里）。
-    implementation(libs.okhttp)
-    implementation(libs.kotlinx.serialization.json)
-    // 顺丰极验滑块页需要 https://appassets.androidplatform.net 资产映射。
-    implementation(libs.androidx.webkit)
-
     // 口袋校园「扫一扫」的内嵌取景器，完全离线。
     implementation(libs.zxing.android.embedded)
 
