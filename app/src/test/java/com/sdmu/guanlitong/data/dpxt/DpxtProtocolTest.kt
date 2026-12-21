@@ -253,4 +253,12 @@ class DpxtProtocolTest {
         val roundTrip = JSONObject(payload.toString())
         assertNotNull(roundTrip.optJSONArray("resultList"))
     }
+
+    @Test fun coursePaginationStopsAtShortPage() {
+        assertTrue(DpxtParsing.hasMoreCourses(50, 50))
+        assertTrue(DpxtParsing.hasMoreCourses(51, 50))
+        assertFalse(DpxtParsing.hasMoreCourses(49, 50))
+        assertFalse(DpxtParsing.hasMoreCourses(0, 50))
+        assertFalse(DpxtParsing.hasMoreCourses(10, 0))
+    }
 }

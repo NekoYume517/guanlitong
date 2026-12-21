@@ -108,6 +108,10 @@ object DpxtParsing {
         }
     }.getOrDefault(emptyList())
 
+    /** 分页接口判断：本页条数达到页大小说明后面还有，不足一页即最后一页。 */
+    fun hasMoreCourses(returnedOnPage: Int, pageSize: Int): Boolean =
+        pageSize > 0 && returnedOnPage >= pageSize
+
     /** 评价项树：只取 evaltype == 1 的叶子项，返回它们的 zbid 列表。 */
     fun parseTargetIds(raw: String): List<String> = runCatching {
         val list = JSONObject(raw).optJSONArray("list") ?: return@runCatching emptyList()

@@ -65,13 +65,22 @@ class DpxtClient(private val jwt: String) {
     }
 
     fun courses(taskId: String, semester: String): List<DpxtCourse> {
-        val body = pagedBody(pageSize = 50, paginationEnable = true).apply {
-            put("xnxq", semester)
-            put("taskid", taskId)
+        // 服务端分页返回，每页 50 条；必须翻完所有页，否则超过 50 门时后面的课会被静默丢掉。
+        val result = linkedMapOf<String, DpxtCourse>()
+        var page = 1
+        while (page <= MAX_COURSE_PAGES) {
+            val body = pagedBody(pageIndex = page, pageSize = COURSE_PAGE_SIZE, paginationEnable = true).apply {
+                put("xnxq", semester)
+                put("taskid", taskId)
+            }
+            val items = DpxtParsing.parseCourses(
+                request("POST", DpxtConst.PATH_COURSES, jsonBody = body).body,
+            )
+            items.forEach { result.putIfAbsent(it.xspjId, it) }
+            if (!DpxtParsing.hasMoreCourses(items.size, COURSE_PAGE_SIZE)) break
+            page++
         }
-        return DpxtParsing.parseCourses(
-            request("POST", DpxtConst.PATH_COURSES, jsonBody = body).body,
-        )
+        return result.values.toList()
     }
 
     /** 取评价项 id 列表（10 个 zbid）。 */
@@ -119,14 +128,18 @@ class DpxtClient(private val jwt: String) {
         return cachedLibId
     }
 
-    private fun pagedBody(pageSize: Int, paginationEnable: Boolean): JSONObject = JSONObject().apply {
+    private fun pagedBody(
+        pageSize: Int,
+        paginationEnable: Boolean,
+        pageIndex: Int = 1,
+    ): JSONObject = JSONObject().apply {
         put(
             "page",
             JSONObject().apply {
                 put("conditions", "")
                 put("custom", JSONObject())
                 put("orderBy", "")
-                put("pageIndex", 1)
+                put("pageIndex", pageIndex)
                 put("pageSize", pageSize)
                 put("paginationEnable", paginationEnable)
             },
@@ -198,5 +211,8 @@ class DpxtClient(private val jwt: String) {
     companion object {
         private const val CONNECT_TIMEOUT_MS = 12_000
         private const val READ_TIMEOUT_MS = 25_000
+        private const val COURSE_PAGE_SIZE = 50
+        /** 防御性上限：最多翻 20 页（1000 门），避免服务端异常时无限翻页。 */
+        private const val MAX_COURSE_PAGES = 20
     }
 }
