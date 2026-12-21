@@ -579,11 +579,11 @@ private fun TimetableContent(
     onOpenRating: (RatingCourseTarget) -> Unit,
 ) {
     val today = remember { LocalDate.now(ZoneId.of("Asia/Shanghai")) }
-    // 缓存里的 currentWeek 可能停在拉取那一周，按周次日期重新算当前周。
-    val currentWeek = remember(timetable, today) { timetable.weekOf(today) }
+    // 按周次日期实时算当前周；null 表示当前不在教学周次内（学期前后/假期/周次表截断）。
+    val currentWeek = remember(timetable, today) { timetable.weekOfOrNull(today) }
     val hasWeeks = timetable.weeks.isNotEmpty()
     var selectedWeek by remember(timetable) {
-        mutableIntStateOf(if (hasWeeks) currentWeek else 0)
+        mutableIntStateOf(if (hasWeeks) timetable.defaultWeekFor(today) else 0)
     }
     var detail by remember { mutableStateOf<Course?>(null) }
 
@@ -685,7 +685,7 @@ private fun TimetableContent(
         CourseDetailDialog(
             course = course,
             jcTimes = timetable.jcTimes,
-            week = if (selectedWeek > 0) selectedWeek else currentWeek,
+            week = if (selectedWeek > 0) selectedWeek else (currentWeek ?: timetable.currentWeek),
             onDismiss = { detail = null },
             onRate = {
                 detail = null
@@ -714,9 +714,11 @@ private fun TimetableContent(
 private fun SemesterHeader(
     timetable: Timetable,
     selectedWeek: Int,
-    currentWeek: Int,
+    currentWeek: Int?,
 ) {
     val weekLabel = when {
+        currentWeek == null && selectedWeek <= 0 -> null
+        currentWeek == null -> "不在教学周"
         selectedWeek <= 0 -> null
         selectedWeek == currentWeek -> "本周"
         else -> "第 $selectedWeek 周"
@@ -833,7 +835,7 @@ private fun formatUpdatedAt(timestamp: Long): String =
 private fun WeekSelector(
     weeks: List<WeekInfo>,
     selectedWeek: Int,
-    currentWeek: Int,
+    currentWeek: Int?,
     onSelect: (Int) -> Unit,
 ) {
     // 首帧直接从选中周附近开始布局，避免列表从第 0 项一路滑过来。

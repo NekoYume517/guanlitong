@@ -82,11 +82,12 @@ fun upcomingClasses(
     limit: Int = 5,
 ): List<UpcomingClass> {
     val today = now.toLocalDate()
-    // 以周次表日期为准算周次；周次表缺失时 weekOf 会退回缓存里的 currentWeek。
+    // 以周次表日期为准算周次；不在任何教学周（假期/学期前后）该天就没有课。
     val result = mutableListOf<UpcomingClass>()
     for (offset in 0L..6L) {
         val date = today.plusDays(offset)
-        val courses = timetable.coursesInWeek(timetable.weekOf(date))
+        val week = timetable.weekOfOrNull(date) ?: continue
+        val courses = timetable.coursesInWeek(week)
             .filter { it.dayOfWeek == date.dayOfWeek.value }
             .sortedBy { it.startPeriod }
         for (course in courses) {
@@ -142,7 +143,7 @@ fun formatClock(time: LocalTime): String = String.format(Locale.CHINA, "%02d:%02
  */
 fun teachingWeek(timetable: Timetable, cachedAt: Long, now: LocalDate): Int? {
     val week = if (timetable.weeks.isNotEmpty()) {
-        timetable.weekOf(now)
+        timetable.weekOfOrNull(now) ?: return null
     } else {
         val baseDate = if (cachedAt > 0) {
             Instant.ofEpochMilli(cachedAt).atZone(CampusZone).toLocalDate()

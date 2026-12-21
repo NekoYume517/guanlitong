@@ -313,7 +313,7 @@ private fun GenericPreview(state: DesktopState) {
     when (state.type) {
         WidgetType.TodayCourses -> {
             if (state.todayCourses.isEmpty()) {
-                PreviewMessage("今天没有课")
+                PreviewMessage(if (state.inTeachingWeek) "今天没有课" else "当前不在教学周次内")
             } else {
                 state.todayCourses.take(4).forEachIndexed { index, course ->
                     if (index > 0) Spacer(Modifier.height(6.dp))
@@ -328,11 +328,17 @@ private fun GenericPreview(state: DesktopState) {
         WidgetType.Semester -> {
             if (state.cached == null) PreviewMessage("打开一次课表后显示")
             else {
-                Text("第 ${state.currentWeek} 周", style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    if (state.inTeachingWeek) "第 ${state.currentWeek} 周" else "不在教学周",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                )
                 Text(semesterText(state.cached.timetable.xnm, state.cached.timetable.xqm))
-                Text("本周共 ${state.weekCourses} 门课", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (state.inTeachingWeek) "本周共 ${state.weekCourses} 门课" else "当前不在教学周次内",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         WidgetType.QuickActions -> {

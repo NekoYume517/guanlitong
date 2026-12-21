@@ -1640,6 +1640,8 @@ private fun TodayCoursesWidget(
 ) {
     val timetable = cached?.timetable
     val courses = timetable?.let { todayCourses(it, today) }.orEmpty()
+    // 周次表可解析但今天不在其中：不是「今天没课」，而是当前不在教学周。
+    val outOfTeachingWeek = timetable?.let { it.weekOfOrNull(today) == null } == true
 
     WidgetCard(
         title = "今日课程",
@@ -1669,15 +1671,19 @@ private fun TodayCoursesWidget(
 
             courses.isEmpty() -> {
                 if (size == WidgetSize.Small) {
-                    Text("没课", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "今天可以休息",
+                        if (outOfTeachingWeek) "非教学周" else "没课",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = if (outOfTeachingWeek) "当前不在教学周次内" else "今天可以休息",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     Text(
-                        text = "今天没有课。",
+                        text = if (outOfTeachingWeek) "当前不在教学周次内。" else "今天没有课。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2217,10 +2223,12 @@ private fun SemesterWidget(
             return@WidgetCard
         }
 
+        val week = timetable.weekOfOrNull()
+        val weekText = week?.let { "第 $it 周" } ?: "不在教学周"
         when (size) {
             WidgetSize.Small -> {
                 Text(
-                    text = "第 ${timetable.weekOf()} 周",
+                    text = weekText,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -2236,7 +2244,7 @@ private fun SemesterWidget(
 
             WidgetSize.Medium -> {
                 Text(
-                    text = "${semesterLabel(timetable)} · 第 ${timetable.weekOf()} 周",
+                    text = "${semesterLabel(timetable)} · $weekText",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                 )
@@ -2254,14 +2262,14 @@ private fun SemesterWidget(
 
             WidgetSize.Large -> {
                 Text(
-                    text = "${semesterLabel(timetable)} · 第 ${timetable.weekOf()} 周",
+                    text = "${semesterLabel(timetable)} · $weekText",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                 )
                 Spacer(Modifier.height(12.dp))
                 WeekdayLoad(timetable)
                 Spacer(Modifier.height(12.dp))
-                val weekCourses = timetable.coursesInWeek(timetable.weekOf())
+                val weekCourses = week?.let { timetable.coursesInWeek(it) }.orEmpty()
                 val updated = cached.savedAt
                     .takeIf { it > 0 }
                     ?.let { " · 更新于 ${formatUpdatedAt(it)}" }
@@ -2278,7 +2286,7 @@ private fun SemesterWidget(
 
 @Composable
 private fun WeekdayLoad(timetable: Timetable) {
-    val weekCourses = timetable.coursesInWeek(timetable.weekOf())
+    val weekCourses = timetable.weekOfOrNull()?.let { timetable.coursesInWeek(it) }.orEmpty()
     val labels = listOf("一", "二", "三", "四", "五", "六", "日")
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -2615,7 +2623,7 @@ private fun DashedPlaceholder(modifier: Modifier = Modifier) {
 // ── 工具 ────────────────────────────────────────────────────
 
 private fun todayCourses(timetable: Timetable, today: LocalDate): List<Course> =
-    timetable.coursesInWeek(timetable.weekOf(today))
+    timetable.weekOfOrNull(today)?.let { timetable.coursesInWeek(it) }.orEmpty()
         .filter { it.dayOfWeek == today.dayOfWeek.value }
         .sortedBy { it.startPeriod }
 

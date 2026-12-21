@@ -359,7 +359,7 @@ private fun GenericDesktop(state: DesktopState) {
                     if (state.refreshIssue) "刷新失败，打开 App 重试" else "打开一次课表后显示"
                 )
             } else if (state.todayCourses.isEmpty()) {
-                DesktopMessage("今天没有课")
+                DesktopMessage(if (state.inTeachingWeek) "今天没有课" else "当前不在教学周次内")
             } else {
                 if (state.size != DesktopSize.Small) TodayDayTape(state)
                 state.todayCourses.take(if (state.size == DesktopSize.Medium) 2 else 4).forEachIndexed { index, course ->
@@ -380,9 +380,15 @@ private fun GenericDesktop(state: DesktopState) {
                     if (state.refreshIssue) "刷新失败，打开 App 重试" else "打开一次课表后显示"
                 )
             } else {
-                Text("第 ${state.currentWeek} 周", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 26.sp, fontWeight = FontWeight.Bold))
+                Text(
+                    if (state.inTeachingWeek) "第 ${state.currentWeek} 周" else "不在教学周",
+                    style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 26.sp, fontWeight = FontWeight.Bold),
+                )
                 Text(semesterText(timetable.xnm, timetable.xqm), style = bodyStyle())
-                Text("本周共 ${state.weekCourses} 门课", style = captionStyle())
+                Text(
+                    if (state.inTeachingWeek) "本周共 ${state.weekCourses} 门课" else "当前不在教学周次内",
+                    style = captionStyle(),
+                )
                 LastUpdatedLine(state)
             }
         }

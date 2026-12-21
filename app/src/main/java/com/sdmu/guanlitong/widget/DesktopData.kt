@@ -42,6 +42,8 @@ data class DesktopState(
     val todayCourses: List<Course>,
     val weekCourses: Int,
     val currentWeek: Int,
+    /** 今天是否在教学周次内；false 时界面提示「当前不在教学周次内」，不拿旧周课表充数。 */
+    val inTeachingWeek: Boolean = true,
     val accounts: List<Pair<String, Boolean>>,
     /** 最近一次自动刷新失败、但仍保留旧课表；界面据此标注「更新失败」。 */
     val refreshIssue: Boolean = false,
@@ -85,8 +87,11 @@ object DesktopData {
             ?: com.sdmu.guanlitong.data.sdgy.SdgyTimetableSource.toJwxtTimetable(context)
                 ?.let { com.sdmu.guanlitong.data.jwxt.CachedTimetable(it, 0L) }
         val now = LocalDateTime.now(CampusZone)
-        // 按周次表的起止日期算当前周，缓存跨周后也不会停在旧周导致「没课」。
-        val currentWeek = cached?.timetable?.weekOf(now.toLocalDate()) ?: 1
+        // 按周次表的起止日期算当前周；null 表示当前不在教学周（学期前后/假期/周次表截断）。
+        val timetable = cached?.timetable
+        val week = timetable?.weekOfOrNull(now.toLocalDate())
+        val inTeachingWeek = week != null
+        val currentWeek = week ?: timetable?.currentWeek ?: 1
         val loggedIn = accounts[if (source == JwxtSource.Grab) "grab" else "jwxt"]?.loggedIn == true
         val cxSession = runCatching { CxCredStore(context).session }.getOrNull()
         val cxKey = cxSession?.let(::signAccountKey).orEmpty()
@@ -98,10 +103,11 @@ object DesktopData {
             plugin = plugin,
             cached = cached,
             nextClass = nextClassSnapshot(cached, loggedIn, now),
-            todayCourses = cached?.timetable?.coursesInWeek(currentWeek)
+            todayCourses = week?.let { timetable?.coursesInWeek(it) }
                 ?.filter { it.dayOfWeek == now.dayOfWeek.value }?.sortedBy { it.startPeriod }.orEmpty(),
-            weekCourses = cached?.timetable?.coursesInWeek(currentWeek)?.size ?: 0,
+            weekCourses = week?.let { timetable?.coursesInWeek(it)?.size } ?: 0,
             currentWeek = currentWeek,
+            inTeachingWeek = inTeachingWeek,
             accounts = listOf(
                 "教务系统" to (accounts["jwxt"]?.loggedIn == true),
                 "教务助手" to (accounts["grab"]?.loggedIn == true),

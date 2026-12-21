@@ -64,14 +64,36 @@ data class Timetable(
      *
      * 接口返回的 [currentWeek] 只在拉取当天准确，缓存跨周后概览与桌面小组件会差一周
      * （例如课表页显示第 18 周、概览还停在第 17 周并误报「今天没课」）。有周次日期时
-     * 一律以日期为准，周次表缺失才退回 [currentWeek]。
+     * 一律以日期为准。
+     *
+     * 返回 null 表示「周次表可解析，但日期不在其中任何一周」：学期结束、还没开学、
+     * 假期，或周次表本身被截断。调用方不应把旧缓存当成本周，应明确提示不在教学周。
+     * 只有周次表为空或全部日期都无法解析（无从判断）时才退回 [currentWeek]。
      */
-    fun weekOf(date: LocalDate = LocalDate.now(ZoneId.of("Asia/Shanghai"))): Int {
+    fun weekOfOrNull(date: LocalDate = LocalDate.now(ZoneId.of("Asia/Shanghai"))): Int? {
+        if (weeks.isEmpty()) return currentWeek
+        var parsedAny = false
         weeks.forEachIndexed { index, week ->
             val start = parseWeekStart(week.zcrq) ?: return@forEachIndexed
+            parsedAny = true
             if (!date.isBefore(start) && !date.isAfter(start.plusDays(6))) return index + 1
         }
-        return currentWeek
+        return if (parsedAny) null else currentWeek
+    }
+
+    /** 兼容旧调用：不在任何教学周时退回 [currentWeek]。需要区分「非教学周」的界面请用 [weekOfOrNull]。 */
+    fun weekOf(date: LocalDate = LocalDate.now(ZoneId.of("Asia/Shanghai"))): Int =
+        weekOfOrNull(date) ?: currentWeek
+
+    /**
+     * 课表页默认选中的周：今天在教学周内就选今天所在周；学期还没开始选第 1 周，
+     * 已经结束选最后一周；周次日期都无法解析或周次表为空时退回 [currentWeek]。
+     */
+    fun defaultWeekFor(date: LocalDate = LocalDate.now(ZoneId.of("Asia/Shanghai"))): Int {
+        weekOfOrNull(date)?.let { return it }
+        val starts = weeks.mapNotNull { parseWeekStart(it.zcrq) }
+        if (starts.isEmpty()) return currentWeek.coerceAtLeast(1)
+        return if (date.isBefore(starts.min())) 1 else weeks.size
     }
 }
 
@@ -94,6 +116,8 @@ fun mergeAdjacentCourses(courses: List<Course>): List<Course> {
             last.teacher == course.teacher &&
             last.room == course.room &&
             last.className == course.className &&
+            last.campus == course.campus &&
+            last.code == course.code &&
             last.weeks == course.weeks &&
             course.startPeriod <= last.endPeriod + 1
         ) {
