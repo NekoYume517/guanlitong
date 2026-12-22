@@ -287,4 +287,4 @@ app/src/main/assets/editor.html # 请销假离线编辑器（含 html2canvas）
 
 ## 许可证
 
-本项目基于 [Apache License 2.0](LICENSE) 发布。Copyright 2025-2026 NekoYume517。
+本项目基于 [Apache 2.0-NC](LICENSE) 许可发布：沿用 Apache 2.0 的版权与专利授权条款，但不对 Anthropic, PBC 及其关联方（含其爬虫、训练/评测管线与内部研究模型）授权，并保留文本与数据挖掘权利。Copyright 2025-2026 NekoYume517。

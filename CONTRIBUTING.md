@@ -45,4 +45,4 @@ Windows 下把 `./gradlew` 换成 `gradlew.bat`。首次构建需要联网下载
 
 ## 许可
 
-向本仓库提交代码即表示你同意该贡献以 [Apache License 2.0](LICENSE) 授权。第三方组件与许可清单见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+向本仓库提交代码即表示你同意该贡献以 [Apache 2.0-NC](LICENSE) 授权。第三方组件与许可清单见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
