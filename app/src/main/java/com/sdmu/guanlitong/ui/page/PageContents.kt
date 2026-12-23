@@ -50,6 +50,8 @@ import com.sdmu.guanlitong.data.zhs.ZhsRepository
 import com.sdmu.guanlitong.data.zhs.ZhsSessionStore
 import com.sdmu.guanlitong.service.CxSignManualNotify
 import com.sdmu.guanlitong.ui.account.AccountScreen
+import com.sdmu.guanlitong.ui.express.ExpressPickupScreen
+import com.sdmu.guanlitong.ui.express.ExpressPickupTab
 import com.sdmu.guanlitong.ui.mine.AccountManagementScreen
 import com.sdmu.guanlitong.ui.settings.DeepSeekLoginScreen
 import com.sdmu.guanlitong.ui.settings.LlmEditorScreen
@@ -253,7 +255,24 @@ fun AccountManagementPage(nav: PageNavigator) {
         accounts = accounts,
         jwxtSource = jwxtSource,
         onBack = { nav.back() },
-        onOpenAccount = { nav.open(Routes.account(it.id)) },
+        onOpenAccount = { service ->
+            if (service.id == "express") {
+                nav.open(Routes.EXPRESS_PICKUP)
+            } else {
+                nav.open(Routes.account(service.id))
+            }
+        },
+    )
+}
+
+@Composable
+fun ExpressPickupPage(tab: String?, nav: PageNavigator) {
+    val initial = tab?.let { name ->
+        ExpressPickupTab.entries.firstOrNull { it.name == name }
+    } ?: ExpressPickupTab.Parcels
+    ExpressPickupScreen(
+        onBack = { nav.back() },
+        initialTab = initial,
     )
 }
 

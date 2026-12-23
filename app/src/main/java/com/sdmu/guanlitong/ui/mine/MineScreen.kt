@@ -244,6 +244,10 @@ fun AccountManagementScreen(
     fun statusAccountOf(service: SchoolService): Account? =
         accounts[if (service.id == "jwxt" && jwxtSource == JwxtSource.Grab) "grab" else service.id]
 
+    // 快递助手没有单一账号：有任意平台凭据即视为已登录，行内展示平台数量。
+    remember(context) { com.sdmu.guanlitong.data.express.pickup.PickupGraph.init(context) }
+    val expressCredentials by com.sdmu.guanlitong.data.express.pickup.PickupGraph.session.credentials.collectAsState()
+
     val pluginRevision by PluginRegistry.revision.collectAsState()
     val pluginAccounts = remember(pluginRevision) {
         PluginRegistry.all()
@@ -281,7 +285,17 @@ fun AccountManagementScreen(
         ) {
             items(accountServices.size) { index ->
                 val service = accountServices[index]
-                AccountRow(service, statusAccountOf(service)) { onOpenAccount(service) }
+                if (service.id == "express") {
+                    val count = expressCredentials.size
+                    AccountRow(
+                        service = service,
+                        account = statusAccountOf(service),
+                        subtitleOverride = if (count > 0) "已登录 $count 个平台" else "管理五个快递平台账号",
+                        loggedInOverride = count > 0,
+                    ) { onOpenAccount(service) }
+                } else {
+                    AccountRow(service, statusAccountOf(service)) { onOpenAccount(service) }
+                }
             }
             if (pluginAccounts.isNotEmpty()) {
                 item {
@@ -386,9 +400,11 @@ private fun ProfileCard(
 private fun AccountRow(
     service: SchoolService,
     account: Account?,
+    subtitleOverride: String? = null,
+    loggedInOverride: Boolean? = null,
     onClick: () -> Unit,
 ) {
-    val loggedIn = account?.loggedIn == true
+    val loggedIn = loggedInOverride ?: (account?.loggedIn == true)
     OutlinedCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -409,7 +425,9 @@ private fun AccountRow(
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = account?.displayName?.takeIf { it.isNotBlank() } ?: "未登录",
+                    text = subtitleOverride
+                        ?: account?.displayName?.takeIf { it.isNotBlank() }
+                        ?: "未登录",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

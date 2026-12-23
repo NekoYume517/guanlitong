@@ -36,6 +36,9 @@ object PageScreens {
                 com.sdmu.guanlitong.ui.mine.AppIconScreen(onBack = { nav.back() })
             } }
             Routes.ACCOUNT_MANAGEMENT -> { { AccountManagementPage(nav) } }
+            Routes.EXPRESS_PICKUP -> { {
+                ExpressPickupPage(segments.getOrNull(1) ?: query["tab"], nav)
+            } }
             // 正式版始终可用的本地配置页，不依赖登录与网络。
             Routes.LLM_SETTINGS -> { { LlmSettingsPage(nav) } }
             // 插件管理/市场是内部页：只在 PageScreens 映射，不进 Routes.decode 深链白名单。
