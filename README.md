@@ -8,9 +8,9 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF.svg)](https://kotlinlang.org)
 
 <p align="center">
-  <img src="33_overview_only.png" width="240" alt="概览">
-  <img src="34_features_only.png" width="240" alt="功能">
-  <img src="35_mine_only.png" width="240" alt="我的">
+  <img src="docs/screenshots/readme/01-overview.png" width="240" alt="概览">
+  <img src="docs/screenshots/readme/02-features.png" width="240" alt="功能">
+  <img src="docs/screenshots/readme/03-mine.png" width="240" alt="我的">
 </p>
 
 ## 功能
