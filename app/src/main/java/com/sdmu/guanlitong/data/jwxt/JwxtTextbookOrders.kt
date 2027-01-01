@@ -66,9 +66,10 @@ object JwxtTextbookOrders {
         val items = (0 until array.length()).mapNotNull { index ->
             array.optJSONObject(index)?.let(::item)
         }
+        // 官方 jqGrid 的 total 是总页数，记录数在 totalResult；教务助手返回 total 即记录数。
         val total = when {
-            json.has("total") -> json.optInt("total", items.size)
             json.has("totalResult") -> json.optInt("totalResult", items.size)
+            json.has("total") -> json.optInt("total", items.size)
             else -> items.size
         }
         return TextbookOrderPage(items, total)

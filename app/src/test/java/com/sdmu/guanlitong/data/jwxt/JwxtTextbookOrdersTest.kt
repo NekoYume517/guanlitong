@@ -64,6 +64,16 @@ class JwxtTextbookOrdersTest {
         assertTrue(item.ordered)
     }
 
+    @Test fun officialTotalResultWinsOverJqGridPageCount() {
+        // 官方 jqGrid 的 total 是总页数，真实记录数在 totalResult。
+        val json = JSONObject(
+            """{"page":1,"total":1,"records":2,"totalResult":2,"items":[{"jxb_id":"J1"},{"jxb_id":"J2"}]}""",
+        )
+        val page = JwxtTextbookOrders.page(json)
+        assertEquals(2, page.total)
+        assertEquals(2, page.items.size)
+    }
+
     @Test fun missingFieldsDoNotBreakParsing() {
         val page = JwxtTextbookOrders.page(JSONObject("""{"items":[{"kcmc":"无 ID 课程"}]}"""))
         val item = page.items.single()

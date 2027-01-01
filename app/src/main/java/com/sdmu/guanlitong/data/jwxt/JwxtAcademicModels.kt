@@ -192,6 +192,8 @@ object JwxtAcademicParsing {
     private val GPA = Regex("""style="color:\s*red;">\s*([\d.]+)""")
     private val STAT_TIME = Regex("""统计时间[^0-9]*([0-9]{4}-[0-9]{2}-[0-9]{2}\s+[0-9:]+)""")
     private val TITLE_TEXT = Regex("""<p\s+class='title1'[^>]*>([^<&]+)""")
+    // 与教务助手一致：名称可能在下一行 JS 字符串里，如 `"培养方案完成度" +` 或 `" + "培养方案完成度" +`。
+    private val NEXT_LINE_TEXT = Regex("""^\s*"([^"&<]+)""")
 
     fun academicStatus(html: String): AcademicStatus {
         val nodes = creditNodes(html)
@@ -217,21 +219,10 @@ object JwxtAcademicParsing {
             val parent = (index downTo (index - 6).coerceAtLeast(0)).firstNotNullOfOrNull { row ->
                 NODE_PARENT.find(lines[row])?.groupValues?.get(1)
             }.orEmpty()
-            // 名字在节点自己这一行往前几行：遇到上一个节点的 ID 行就停，避免蹭到别的节点。
-            var name = ""
-            var row = index
-            val stop = (index - 8).coerceAtLeast(0)
-            while (row >= stop) {
-                if (row != index && NODE_ID.containsMatchIn(lines[row])) break
-                name = NODE_NAME.find(lines[row])?.groupValues?.get(1)?.trim().orEmpty()
-                if (name.isBlank()) name = TITLE_TEXT.find(lines[row])?.groupValues?.get(1)?.trim().orEmpty()
-                if (name.isNotBlank()) break
-                row--
-            }
             found[id] = CreditNode(
                 id = id,
                 parentId = parent,
-                name = name.ifBlank { id.take(8) },
+                name = nodeName(lines, index),
                 earned = NODE_EARNED.find(line)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0,
                 required = required,
                 passed = (NODE_PASSED.find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 0) != 0,
@@ -239,6 +230,55 @@ object JwxtAcademicParsing {
         }
         return found.values.toList()
     }
+
+    /**
+     * 节点名称：官方页面由 JS 字符串拼接渲染，`<p class='title1'>" +` 这类残留不能当成名字。
+     * 依次看自己这一行、往上 6 行（遇到上一个节点 ID 行就停）、往下 3 行（遇到下一个节点 ID 行就停），
+     * 往下时兼容下一行的 JS 字符串文本（`"名称" +`）；全部取不到时退回节点 ID 前 8 位。
+     */
+    private fun nodeName(lines: List<String>, index: Int): String {
+        fun nameFrom(line: String, allowNextLine: Boolean): String {
+            NODE_NAME.find(line)?.groupValues?.get(1)?.let { raw ->
+                val cleaned = cleanNodeName(raw)
+                if (cleaned.isNotBlank()) return cleaned
+            }
+            TITLE_TEXT.find(line)?.groupValues?.get(1)?.let { raw ->
+                val cleaned = cleanNodeName(raw)
+                if (cleaned.isNotBlank()) return cleaned
+            }
+            if (allowNextLine) {
+                NEXT_LINE_TEXT.find(line)?.groupValues?.get(1)?.let { raw ->
+                    val cleaned = cleanNodeName(raw)
+                    if (cleaned.isNotBlank() && !looksLikeHtml(raw)) return cleaned
+                }
+            }
+            // JS 字符串拼接里名称可能夹在引号中间：`" + "培养方案完成度" +`。
+            // 引号可能被前后拼接共用（`" + "` 与 `"文本"` 相邻），所以按相邻引号两两取文本。
+            val quotes = line.indices.filter { line[it] == '"' }
+            for (i in 0 until quotes.lastIndex) {
+                val raw = line.substring(quotes[i] + 1, quotes[i + 1])
+                val cleaned = cleanNodeName(raw)
+                if (cleaned.isNotBlank() && !looksLikeHtml(raw)) return cleaned
+            }
+            return ""
+        }
+        nameFrom(lines[index], allowNextLine = false).takeIf { it.isNotBlank() }?.let { return it }
+        for (row in index - 1 downTo (index - 6).coerceAtLeast(0)) {
+            if (NODE_ID.containsMatchIn(lines[row])) break
+            nameFrom(lines[row], allowNextLine = false).takeIf { it.isNotBlank() }?.let { return it }
+        }
+        for (row in index + 1..minOf(lines.lastIndex, index + 3)) {
+            if (NODE_ID.containsMatchIn(lines[row])) break
+            nameFrom(lines[row], allowNextLine = true).takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return NODE_ID.find(lines[index])?.groupValues?.get(1)?.take(8)?.ifBlank { "未命名" } ?: "未命名"
+    }
+
+    private fun looksLikeHtml(raw: String): Boolean = raw.any { it == '<' || it == '>' || it == '=' }
+
+    /** 清理 JS 字符串拼接残留（引号、空白、加号），与教务助手解析保持一致。 */
+    private fun cleanNodeName(raw: String): String =
+        raw.trim().trim { it == '"' || it == '\'' || it == '+' || it.isWhitespace() }
 
     private fun withChildren(node: CreditNode, all: List<CreditNode>): CreditNode =
         node.copy(children = all.filter { it.parentId == node.id }.map { withChildren(it, all) })
@@ -252,7 +292,8 @@ object JwxtAcademicParsing {
     private fun creditNode(item: JSONObject): CreditNode = CreditNode(
         id = item.text("id", "xfyqjd_id"),
         parentId = item.text("parent_id", "fxfyqjd_id"),
-        name = item.text("name", "xfyqjdmc", "fxfyqjdmc").ifBlank { item.text("id").take(8) },
+        name = cleanNodeName(item.text("name", "xfyqjdmc", "fxfyqjdmc"))
+            .ifBlank { item.text("id").take(8) },
         earned = item.text("earned_credits", "yxxf").toDoubleOrNull() ?: 0.0,
         required = item.text("required_credits", "yqzdxf").toDoubleOrNull() ?: 0.0,
         passed = item.opt("passed").let { it == true || it?.toString() == "1" || it?.toString() == "true" },
@@ -458,6 +499,15 @@ object JwxtAcademicParsing {
     fun textbookOptions(html: String): TextbookOptions = TextbookOptions(
         years = selects(html, "xnm"),
         terms = selects(html, "xqm"),
+    )
+
+    /**
+     * 教材预订页（xsxk/tjxkyzb_cxXkResultTjxkYzb.html）自身的学年/学期下拉是 xkxnm/xkxqm；
+     * 旧页面或教材明细页仍可能是 xnm/xqm，按顺序兼容。
+     */
+    fun textbookOrderOptions(html: String): TextbookOptions = TextbookOptions(
+        years = selects(html, "xkxnm", "xnm"),
+        terms = selects(html, "xkxqm", "xqm"),
     )
 
     // ── 个人信息 ──────────────────────────────────

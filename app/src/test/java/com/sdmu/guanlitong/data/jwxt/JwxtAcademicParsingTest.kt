@@ -48,6 +48,38 @@ class JwxtAcademicParsingTest {
         assertEquals(9.0, status.totalEarned, 0.001)
     }
 
+    @Test fun academicNamesIgnoreJsConcatenationResidue() {
+        // 官方页面由 JS 拼接渲染：<p class='title1'>" + 不是名字，真正的名字在 data-content 里。
+        val html = """
+            <script>
+            s += "<li><a href='#' data-content='培养方案完成度'>";
+            s += "<p class='title1'>" +
+            s += "<input type='hidden' fxfyqjd_id='' xfyqjd_id='R1' yqzdxf='158' yxxf='65' sftg='0'/>";
+            s += "<li><a href='#' data-content='通识必修课'>";
+            s += "<p class='title1'>" +
+            s += "<input type='hidden' fxfyqjd_id='R1' xfyqjd_id='R2' yqzdxf='54' yxxf='34' sftg='0'/>";
+            </script>
+        """.trimIndent()
+        val status = JwxtAcademicParsing.academicStatus(html)
+        assertEquals("培养方案完成度", status.nodes.single().name)
+        assertEquals("通识必修课", status.nodes.single().children.single().name)
+        assertTrue(status.nodes.none { it.name == "\" +" })
+    }
+
+    @Test fun academicNameFallsBackToTheNextLineJsText() {
+        // 名字在 hidden input 之后、且被包在 JS 字符串里时，取下一行的文本并清理引号与加号。
+        val html = """
+            <script>
+            s += "<input type='hidden' fxfyqjd_id='' xfyqjd_id='S1' yqzdxf='30' yxxf='21' sftg='0'/>" +
+            "<p class='title1'>" +
+            " + "通识选修课" + " +
+            "</p>" +
+            </script>
+        """.trimIndent()
+        val status = JwxtAcademicParsing.academicStatus(html)
+        assertEquals("通识选修课", status.nodes.single().name)
+    }
+
     @Test fun requirementNodesUseTheSameSyntaxWithoutPageHeader() {
         val nodes = JwxtAcademicParsing.creditNodes(statusHtml)
         assertEquals(setOf("N1", "N2", "N3"), nodes.map { it.id }.toSet())
@@ -228,6 +260,23 @@ class JwxtAcademicParsingTest {
         val options = JwxtAcademicParsing.textbookOptions(html)
         assertEquals(listOf("2025"), options.years.map { it.value })
         assertEquals(listOf("3", "12"), options.terms.map { it.value })
+    }
+
+    @Test fun textbookOrderOptionsPreferTheOrderPageSelects() {
+        val html = """
+            <select name="xkxnm"><option value="2025">2025-2026学年</option></select>
+            <select name="xkxqm"><option value="3">第一学期</option></select>
+        """.trimIndent()
+        val options = JwxtAcademicParsing.textbookOrderOptions(html)
+        assertEquals(listOf("2025"), options.years.map { it.value })
+        assertEquals(listOf("3"), options.terms.map { it.value })
+        // 旧页面用 xnm/xqm 时同样能读出来。
+        val legacy = JwxtAcademicParsing.textbookOrderOptions(
+            """<select name="xnm"><option value="2024">2024</option></select>""" +
+                """<select name="xqm"><option value="12">第二学期</option></select>""",
+        )
+        assertEquals(listOf("2024"), legacy.years.map { it.value })
+        assertEquals(listOf("12"), legacy.terms.map { it.value })
     }
 
     // ── 个人信息 ────────────────────────────────

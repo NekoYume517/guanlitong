@@ -118,7 +118,8 @@ internal fun JwxtTextbookOrdersScreen(
             val (year, term) = JwxtTextbookOrders.query(semester.first, semester.second)
             val (fetchedOptions, first) = withContext(Dispatchers.IO) {
                 val client = access.client(access.cookie()) ?: throw JwxtException("数据来源不可用")
-                val fetched = client.fetchTextbookOptions()
+                // 学年/学期下拉只是筛选项，取不到就退回空选项，不影响列表本身。
+                val fetched = runCatching { client.fetchTextbookOptions() }.getOrDefault(TextbookOptions())
                 fetched to client.fetchTextbookOrders(year, term, 1)
             }
             options = fetchedOptions

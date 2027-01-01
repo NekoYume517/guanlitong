@@ -807,8 +807,21 @@ class JwxtApiClient(
 
     suspend fun fetchTextbookOptions(): TextbookOptions = withContext(Dispatchers.IO) {
         requireSession()
-        val html = request("$baseUrl/jcmxcx/jcmxcx_cxJcmxcxIndex.html", null, menuReferer)
-        JwxtAcademicParsing.textbookOptions(html)
+        ensureSession()
+        // 学年/学期下拉在教材预订页自身（xkxnm/xkxqm）；教材明细页的 xnm/xqm 只作兜底。
+        // 下拉只用于筛选，页面取不到时返回空选项，不能让列表跟着失败。
+        val orderPage = "$baseUrl/xsxk/tjxkyzb_cxXkResultTjxkYzb.html?gnmkdm=N253520"
+        val fromOrderPage = runCatching { request(orderPage, null, orderPage) }
+            .getOrNull()
+            ?.let(JwxtAcademicParsing::textbookOrderOptions)
+            ?: TextbookOptions()
+        if (fromOrderPage.years.isNotEmpty() || fromOrderPage.terms.isNotEmpty()) {
+            return@withContext fromOrderPage
+        }
+        runCatching { request("$baseUrl/jcmxcx/jcmxcx_cxJcmxcxIndex.html", null, menuReferer) }
+            .getOrNull()
+            ?.let(JwxtAcademicParsing::textbookOptions)
+            ?: TextbookOptions()
     }
 
     suspend fun fetchTextbooks(
